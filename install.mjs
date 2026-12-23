@@ -10,86 +10,171 @@ const addonDir = path.join(here, "addon");
 const frontendDir = path.join(here, "frontend");
 const asarPath = process.env.T3CODE_ASAR || "/opt/T3 Code (Beta)/resources/app.asar";
 const CLIENT_PREFIX = "/apps/server/dist/client";
+const MAX_ASAR_HEADER_BYTES = 64 * 1024 * 1024;
+
+function fail(message) {
+  console.error(message);
+  process.exit(1);
+}
 
 if (!fs.existsSync(asarPath)) {
-  console.error(`Nie znaleziono app.asar: ${asarPath}`);
-  console.error("Ustaw T3CODE_ASAR wskazując na resources/app.asar swojej instalacji T3 Code.");
-  process.exit(1);
+  fail(
+    `Nie znaleziono app.asar: ${asarPath}\n` +
+      "Ustaw T3CODE_ASAR wskazując na resources/app.asar swojej instalacji T3 Code.",
+  );
 }
+
+const fileSize = fs.statSync(asarPath).size;
+if (fileSize < 16) fail(`app.asar jest za mały: ${asarPath}`);
 
 const fd = fs.openSync(asarPath, "r");
-const head = Buffer.alloc(16);
-fs.readSync(fd, head, 0, 16, 0);
-const headerSize = head.readUInt32LE(4);
-const jsonSize = head.readUInt32LE(12);
-const jsonBuf = Buffer.alloc(jsonSize);
-fs.readSync(fd, jsonBuf, 0, jsonSize, 16);
-const header = JSON.parse(jsonBuf.toString("utf8"));
-const baseOffset = 8 + headerSize;
-
-function findEntry(parts) {
-  let node = header;
-  for (const part of parts) {
-    if (!node.files || !node.files[part]) return null;
-    node = node.files[part];
+let staging = null;
+let backup = null;
+try {
+  const head = Buffer.alloc(16);
+  readExact(fd, head, 0, 16);
+  const headerSize = head.readUInt32LE(4);
+  const jsonSize = head.readUInt32LE(12);
+  const baseOffset = 8 + headerSize;
+  if (
+    headerSize < 8 ||
+    jsonSize <= 0 ||
+    jsonSize > MAX_ASAR_HEADER_BYTES ||
+    baseOffset + jsonSize > fileSize
+  ) {
+    fail("Nieprawidłowy nagłówek app.asar (uszkodzona lub nieobsługiwana instalacja T3 Code).");
   }
-  return node;
-}
+  const jsonBuf = Buffer.alloc(jsonSize);
+  readExact(fd, jsonBuf, 16, jsonSize);
+  let header;
+  try {
+    header = JSON.parse(jsonBuf.toString("utf8"));
+  } catch {
+    fail("Nie udało się odczytać nagłówka app.asar.");
+  }
 
-const clientRoot = findEntry(CLIENT_PREFIX.split("/").filter(Boolean));
-if (!clientRoot || !clientRoot.files) {
-  console.error("Nie znaleziono klienta web w app.asar (apps/server/dist/client).");
-  process.exit(1);
-}
+  function findEntry(parts) {
+    let node = header;
+    for (const part of parts) {
+      if (!node.files || !node.files[part]) return null;
+      node = node.files[part];
+    }
+    return node;
+  }
 
-const staging = `${frontendDir}.tmp-${process.pid}`;
-fs.rmSync(staging, { recursive: true, force: true });
-fs.mkdirSync(staging, { recursive: true });
+  const clientRoot = findEntry(CLIENT_PREFIX.split("/").filter(Boolean));
+  if (!clientRoot || !clientRoot.files) {
+    fail("Nie znaleziono klienta web w app.asar (apps/server/dist/client).");
+  }
 
-let copied = 0;
-function copyTree(entry, relative) {
-  for (const [name, child] of Object.entries(entry.files || {})) {
-    const rel = relative ? `${relative}/${name}` : name;
-    const out = path.join(staging, rel);
-    if (child.files) {
-      fs.mkdirSync(out, { recursive: true });
-      copyTree(child, rel);
-    } else if (child.link) {
-      // skip asar symlinks
-    } else {
-      fs.mkdirSync(path.dirname(out), { recursive: true });
-      const buf = Buffer.alloc(child.size);
-      if (child.size > 0) fs.readSync(fd, buf, 0, child.size, baseOffset + Number(child.offset));
-      fs.writeFileSync(out, buf);
-      copied += 1;
+  staging = `${frontendDir}.tmp-${process.pid}`;
+  backup = `${frontendDir}.backup-${process.pid}`;
+  fs.rmSync(staging, { recursive: true, force: true });
+  fs.rmSync(backup, { recursive: true, force: true });
+  fs.mkdirSync(staging, { recursive: true });
+
+  const unpackedRoot = `${asarPath}.unpacked`;
+  let copied = 0;
+
+  function readEntry(entry, relative) {
+    const size = entry.size;
+    if (entry.unpacked) {
+      return fs.readFileSync(path.join(unpackedRoot, relative));
+    }
+    const buf = Buffer.alloc(size);
+    let done = 0;
+    while (done < size) {
+      const n = fs.readSync(fd, buf, done, size - done, baseOffset + Number(entry.offset) + done);
+      if (n <= 0) throw new Error(`Niepełny odczyt pliku ${relative} z app.asar`);
+      done += n;
+    }
+    return buf;
+  }
+
+  function copyTree(entry, relative) {
+    for (const [name, child] of Object.entries(entry.files || {})) {
+      const rel = relative ? `${relative}/${name}` : name;
+      const out = path.join(staging, rel);
+      if (child.files) {
+        fs.mkdirSync(out, { recursive: true });
+        copyTree(child, rel);
+      } else if (child.link) {
+        // Symlinks are intentionally not copied into the custom frontend.
+      } else {
+        fs.mkdirSync(path.dirname(out), { recursive: true });
+        fs.writeFileSync(out, readEntry(child, rel));
+        copied += 1;
+      }
     }
   }
-}
 
-copyTree(clientRoot, "");
-fs.closeSync(fd);
+  copyTree(clientRoot, "");
 
-const addonJs = fs.readFileSync(path.join(addonDir, "coding-modes.js"), "utf8");
-const addonCss = fs.readFileSync(path.join(addonDir, "coding-modes.css"), "utf8");
-fs.writeFileSync(path.join(staging, "coding-modes.js"), addonJs);
-fs.writeFileSync(path.join(staging, "coding-modes.css"), addonCss);
+  const addonJs = fs.readFileSync(path.join(addonDir, "coding-modes.js"));
+  const addonCss = fs.readFileSync(path.join(addonDir, "coding-modes.css"));
+  fs.writeFileSync(path.join(staging, "coding-modes.js"), addonJs);
+  fs.writeFileSync(path.join(staging, "coding-modes.css"), addonCss);
 
-const indexPath = path.join(staging, "index.html");
-let indexHtml = fs.readFileSync(indexPath, "utf8");
-const tags = `    <link rel="stylesheet" href="/coding-modes.css" />\n    <script type="module" src="/coding-modes.js"></script>\n`;
-if (!indexHtml.includes("/coding-modes.js")) {
+  const indexPath = path.join(staging, "index.html");
+  if (!fs.existsSync(indexPath)) fail("Brak index.html w kliencie T3 Code.");
+  let indexHtml = fs.readFileSync(indexPath, "utf8");
+  if (!indexHtml.includes("</head>")) fail("index.html klienta T3 Code nie zawiera </head>.");
+  const tags = `    <link rel="stylesheet" href="/coding-modes.css" />\n    <script type="module" src="/coding-modes.js"></script>\n`;
+  indexHtml = indexHtml.replace(
+    /\s*<link rel="stylesheet" href="\/coding-modes\.css" \/>\n\s*<script type="module" src="\/coding-modes\.js"><\/script>\n?/,
+    "\n",
+  );
   indexHtml = indexHtml.replace("</head>", `${tags}  </head>`);
-} else {
-  indexHtml = indexHtml.replace(/    <link rel="stylesheet" href="\/coding-modes\.css" \/>\n    <script type="module" src="\/coding-modes\.js"><\/script>\n/, tags);
+  fs.writeFileSync(indexPath, indexHtml);
+
+  // Swap directories only after the new tree is complete. Roll back on failure.
+  const hadOld = fs.existsSync(frontendDir);
+  if (hadOld) fs.renameSync(frontendDir, backup);
+  try {
+    fs.renameSync(staging, frontendDir);
+  } catch (error) {
+    if (hadOld && fs.existsSync(backup) && !fs.existsSync(frontendDir)) {
+      fs.renameSync(backup, frontendDir);
+    }
+    throw error;
+  }
+  staging = null;
+  fs.rmSync(backup, { recursive: true, force: true });
+  backup = null;
+
+  // Remove stale staging directories left by interrupted runs.
+  for (const name of fs.readdirSync(here)) {
+    if (name.startsWith("frontend.tmp-") || name.startsWith("frontend.backup-")) {
+      fs.rmSync(path.join(here, name), { recursive: true, force: true });
+    }
+  }
+
+  console.log(`Gotowe: ${frontendDir}`);
+  console.log(`Skopiowano ${copied} plików klienta T3 Code i dodano dodatek Coding Modes.`);
+  console.log("");
+  console.log("W T3 Code: View → Use Custom Frontend… → wklej ścieżkę:");
+  console.log(`  ${frontendDir}`);
+  console.log("i wybierz Trust and Use. Cofnięcie: View → Restore Bundled Frontend.");
+} catch (error) {
+  console.error(error instanceof Error ? error.message : String(error));
+  process.exitCode = 1;
+} finally {
+  try {
+    fs.closeSync(fd);
+  } catch {}
+  if (staging) fs.rmSync(staging, { recursive: true, force: true });
+  if (backup && fs.existsSync(backup) && !fs.existsSync(frontendDir)) {
+    try {
+      fs.renameSync(backup, frontendDir);
+    } catch {}
+  }
 }
-fs.writeFileSync(indexPath, indexHtml);
 
-fs.rmSync(frontendDir, { recursive: true, force: true });
-fs.renameSync(staging, frontendDir);
-
-console.log(`Gotowe: ${frontendDir}`);
-console.log(`Skopiowano ${copied} plików klienta T3 Code i dodano dodatek Coding Modes.`);
-console.log("");
-console.log("W T3 Code: View → Use Custom Frontend… → wklej ścieżkę:");
-console.log(`  ${frontendDir}`);
-console.log("i wybierz Trust and Use. Cofnięcie: View → Restore Bundled Frontend.");
+function readExact(fd, buffer, position, length) {
+  let done = 0;
+  while (done < length) {
+    const n = fs.readSync(fd, buffer, done, length - done, position + done);
+    if (n <= 0) throw new Error("Niepełny odczyt nagłówka app.asar");
+    done += n;
+  }
+}

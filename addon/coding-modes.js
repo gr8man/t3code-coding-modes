@@ -10,7 +10,6 @@
   const STORAGE_KEY = "t3code:coding-modes:v2";
   const STORAGE_KEY_V1 = "t3code:coding-modes:v1";
   const MODELS_CACHE_KEY = "t3code:coding-modes:models:v1";
-  const PANEL_WIDTH = 380;
 
   const MODE_IDS = ["auto", "plan", "code", "review", "fast", "orchestrator"];
   const CATEGORY_IDS = ["plan", "code", "review", "fast", "orchestrator"];
@@ -46,6 +45,18 @@
       promptHint: "The prompt will be inserted into the message field — you can edit it before sending.",
       panelFooter: "Auto mode detects the task type from the message and switches the model. Settings are saved locally in this client.",
       autoDetected: "Auto detected: {category}",
+      sectionAccess: "Access & MCP",
+      columnMode: "Mode",
+      roTitle: "Read-only: do not modify files or run state-changing commands.",
+      mcpAria: "MCP access",
+      mcpInherit: "Inherit",
+      mcpAllow: "On",
+      mcpOff: "Off",
+      accessHint: "RO and MCP constraints are appended to the prompt when inserted.",
+      constraintReadOnly: "Read-only mode: do not modify files or run state-changing commands; only read, analyze, and plan.",
+      constraintDelegateReadOnly: "Delegate every subagent in read-only mode (T3 interactionMode: \"plan\") unless the user explicitly asks for implementation.",
+      constraintMcpAllow: "You may use MCP servers and tools.",
+      constraintMcpOff: "Do not use MCP servers or tools.",
       categories: { plan: "Plan / analysis", code: "Code / implementation", review: "Review / debug", fast: "Fast / simple", orchestrator: "Orchestrator / subagents" },
       modes: {
         auto: { label: "Auto", desc: "Detects the task type from the message and picks the model." },
@@ -94,6 +105,18 @@
       promptHint: "Prompt zostanie wstawiony do pola wiadomości — możesz go przed wysłaniem poprawić.",
       panelFooter: "Tryb Auto wykrywa typ zadania z treści wiadomości i przełącza model. Ustawienia zapisują się lokalnie w tym kliencie.",
       autoDetected: "Auto wykrył: {category}",
+      sectionAccess: "Dostęp i MCP",
+      columnMode: "Tryb",
+      roTitle: "Tylko do odczytu: nie modyfikuj plików ani nie uruchamiaj komend zmieniających stan.",
+      mcpAria: "Dostęp MCP",
+      mcpInherit: "Dziedzicz",
+      mcpAllow: "Włączone",
+      mcpOff: "Wyłączone",
+      accessHint: "Ograniczenia RO i MCP są dopisywane do prompta przy wstawianiu.",
+      constraintReadOnly: "Tryb tylko do odczytu (RO): nie modyfikuj plików ani nie uruchamiaj komend zmieniających stan; tylko czytaj, analizuj i planuj.",
+      constraintDelegateReadOnly: "Każdego subagenta deleguj w trybie tylko do odczytu (T3 interactionMode: \"plan\"), chyba że użytkownik wyraźnie poprosi o implementację.",
+      constraintMcpAllow: "Możesz korzystać z serwerów i narzędzi MCP.",
+      constraintMcpOff: "Nie korzystaj z serwerów ani narzędzi MCP.",
       categories: { plan: "Plan / analiza", code: "Kod / implementacja", review: "Review / debug", fast: "Fast / proste", orchestrator: "Orkiestrator / subagenci" },
       modes: {
         auto: { label: "Auto", desc: "Wykrywa typ zadania z treści wiadomości i dobiera model." },
@@ -142,6 +165,18 @@
       promptHint: "Der Prompt wird in das Nachrichtenfeld eingefügt — du kannst ihn vor dem Senden bearbeiten.",
       panelFooter: "Der Auto-Modus erkennt die Aufgabenart aus der Nachricht und wechselt das Modell. Einstellungen werden lokal in diesem Client gespeichert.",
       autoDetected: "Auto erkannt: {category}",
+      sectionAccess: "Zugriff & MCP",
+      columnMode: "Modus",
+      roTitle: "Nur lesen: keine Dateien ändern und keine zustandsändernden Befehle ausführen.",
+      mcpAria: "MCP-Zugriff",
+      mcpInherit: "Erben",
+      mcpAllow: "An",
+      mcpOff: "Aus",
+      accessHint: "RO- und MCP-Regeln werden beim Einfügen an den Prompt angehängt.",
+      constraintReadOnly: "Nur-Lese-Modus: Dateien nicht ändern und keine zustandsändernden Befehle ausführen; nur lesen, analysieren und planen.",
+      constraintDelegateReadOnly: "Delegiere jeden Subagenten im Nur-Lese-Modus (T3 interactionMode: \"plan\"), es sei denn, der Benutzer verlangt ausdrücklich eine Umsetzung.",
+      constraintMcpAllow: "Du darfst MCP-Server und -Tools verwenden.",
+      constraintMcpOff: "Verwende keine MCP-Server oder -Tools.",
       categories: { plan: "Plan / Analyse", code: "Code / Implementierung", review: "Review / Debug", fast: "Schnell / einfach", orchestrator: "Orchestrator / Subagenten" },
       modes: {
         auto: { label: "Auto", desc: "Erkennt die Aufgabenart aus der Nachricht und wählt das Modell." },
@@ -190,6 +225,18 @@
       promptHint: "El prompt se insertará en el campo del mensaje; puedes editarlo antes de enviar.",
       panelFooter: "El modo Auto detecta el tipo de tarea en el mensaje y cambia el modelo. La configuración se guarda localmente en este cliente.",
       autoDetected: "Auto detectó: {category}",
+      sectionAccess: "Acceso y MCP",
+      columnMode: "Modo",
+      roTitle: "Solo lectura: no modifiques archivos ni ejecutes comandos que cambien el estado.",
+      mcpAria: "Acceso a MCP",
+      mcpInherit: "Heredar",
+      mcpAllow: "Activado",
+      mcpOff: "Desactivado",
+      accessHint: "Las restricciones de RO y MCP se añaden al prompt al insertarlo.",
+      constraintReadOnly: "Modo de solo lectura: no modifiques archivos ni ejecutes comandos que cambien el estado; solo lee, analiza y planifica.",
+      constraintDelegateReadOnly: "Delega cada subagente en modo de solo lectura (T3 interactionMode: \"plan\") salvo que el usuario pida explícitamente la implementación.",
+      constraintMcpAllow: "Puedes usar servidores y herramientas MCP.",
+      constraintMcpOff: "No uses servidores ni herramientas MCP.",
       categories: { plan: "Plan / análisis", code: "Código / implementación", review: "Revisión / depuración", fast: "Rápido / simple", orchestrator: "Orquestador / subagentes" },
       modes: {
         auto: { label: "Auto", desc: "Detecta el tipo de tarea en el mensaje y elige el modelo." },
@@ -238,6 +285,18 @@
       promptHint: "Le prompt sera inséré dans le champ du message — vous pourrez le modifier avant l’envoi.",
       panelFooter: "Le mode Auto détecte le type de tâche dans le message et change de modèle. Les réglages sont enregistrés localement dans ce client.",
       autoDetected: "Auto détecté : {category}",
+      sectionAccess: "Accès et MCP",
+      columnMode: "Mode",
+      roTitle: "Lecture seule : ne modifiez pas de fichiers et n’exécutez pas de commandes qui changent l’état.",
+      mcpAria: "Accès MCP",
+      mcpInherit: "Hériter",
+      mcpAllow: "Activé",
+      mcpOff: "Désactivé",
+      accessHint: "Les contraintes RO et MCP sont ajoutées au prompt lors de l’insertion.",
+      constraintReadOnly: "Mode lecture seule : ne modifiez pas de fichiers et n’exécutez pas de commandes qui changent l’état ; lisez, analysez et planifiez uniquement.",
+      constraintDelegateReadOnly: "Délègue chaque sous-agent en lecture seule (T3 interactionMode : \"plan\"), sauf si l’utilisateur demande explicitement une implémentation.",
+      constraintMcpAllow: "Tu peux utiliser les serveurs et outils MCP.",
+      constraintMcpOff: "N’utilise pas les serveurs ni les outils MCP.",
       categories: { plan: "Plan / analyse", code: "Code / implémentation", review: "Revue / débogage", fast: "Rapide / simple", orchestrator: "Orchestrateur / sous-agents" },
       modes: {
         auto: { label: "Auto", desc: "Détecte le type de tâche dans le message et choisit le modèle." },
@@ -286,6 +345,18 @@
       promptHint: "プロンプトはメッセージ欄に挿入されます。送信前に編集できます。",
       panelFooter: "Auto モードはメッセージからタスクの種類を検出してモデルを切り替えます。設定はこのクライアントにローカル保存されます。",
       autoDetected: "Auto 検出: {category}",
+      sectionAccess: "アクセスと MCP",
+      columnMode: "モード",
+      roTitle: "読み取り専用：ファイルを変更したり、状態を変えるコマンドを実行したりしないでください。",
+      mcpAria: "MCP アクセス",
+      mcpInherit: "継承",
+      mcpAllow: "オン",
+      mcpOff: "オフ",
+      accessHint: "RO と MCP の制約は、挿入時にプロンプトへ追加されます。",
+      constraintReadOnly: "読み取り専用モード：ファイルを変更したり状態を変えるコマンドを実行したりせず、読む・分析する・計画することだけを行ってください。",
+      constraintDelegateReadOnly: "ユーザーが明示的に実装を求めない限り、すべてのサブエージェントを読み取り専用モード（T3 interactionMode: \"plan\"）で委任してください。",
+      constraintMcpAllow: "MCP サーバーとツールを使用できます。",
+      constraintMcpOff: "MCP サーバーやツールを使用しないでください。",
       categories: { plan: "計画 / 分析", code: "コード / 実装", review: "レビュー / デバッグ", fast: "高速 / 簡単", orchestrator: "オーケストレーター / サブエージェント" },
       modes: {
         auto: { label: "Auto", desc: "メッセージからタスクの種類を検出し、モデルを選びます。" },
@@ -334,6 +405,18 @@
       promptHint: "프롬프트가 메시지 입력란에 삽입됩니다. 보내기 전에 수정할 수 있습니다.",
       panelFooter: "Auto 모드는 메시지에서 작업 유형을 감지해 모델을 전환합니다. 설정은 이 클라이언트에 로컬로 저장됩니다.",
       autoDetected: "Auto 감지: {category}",
+      sectionAccess: "접근 및 MCP",
+      columnMode: "모드",
+      roTitle: "읽기 전용: 파일을 수정하거나 상태를 변경하는 명령을 실행하지 마세요.",
+      mcpAria: "MCP 접근",
+      mcpInherit: "상속",
+      mcpAllow: "켜기",
+      mcpOff: "끄기",
+      accessHint: "RO 및 MCP 제약은 삽입 시 프롬프트에 추가됩니다.",
+      constraintReadOnly: "읽기 전용 모드: 파일을 수정하거나 상태를 변경하는 명령을 실행하지 말고 읽기, 분석, 계획만 하세요.",
+      constraintDelegateReadOnly: "사용자가 명시적으로 구현을 요청하지 않는 한 모든 서브에이전트를 읽기 전용 모드(T3 interactionMode: \"plan\")로 위임하세요.",
+      constraintMcpAllow: "MCP 서버와 도구를 사용할 수 있습니다.",
+      constraintMcpOff: "MCP 서버나 도구를 사용하지 마세요.",
       categories: { plan: "계획 / 분석", code: "코드 / 구현", review: "리뷰 / 디버그", fast: "빠름 / 간단", orchestrator: "오케스트레이터 / 서브에이전트" },
       modes: {
         auto: { label: "Auto", desc: "메시지에서 작업 유형을 감지하고 모델을 선택합니다." },
@@ -382,6 +465,18 @@
       promptHint: "O prompt será inserido no campo da mensagem — você pode editá-lo antes de enviar.",
       panelFooter: "O modo Auto detecta o tipo de tarefa na mensagem e troca o modelo. As configurações são salvas localmente neste cliente.",
       autoDetected: "Auto detectou: {category}",
+      sectionAccess: "Acesso e MCP",
+      columnMode: "Modo",
+      roTitle: "Somente leitura: não modifique arquivos nem execute comandos que alterem o estado.",
+      mcpAria: "Acesso ao MCP",
+      mcpInherit: "Herdar",
+      mcpAllow: "Ativado",
+      mcpOff: "Desativado",
+      accessHint: "As restrições de RO e MCP são anexadas ao prompt ao inserir.",
+      constraintReadOnly: "Modo somente leitura: não modifique arquivos nem execute comandos que alterem o estado; apenas leia, analise e planeje.",
+      constraintDelegateReadOnly: "Delegue cada subagente em modo somente leitura (T3 interactionMode: \"plan\") a menos que o usuário peça explicitamente a implementação.",
+      constraintMcpAllow: "Você pode usar servidores e ferramentas MCP.",
+      constraintMcpOff: "Não use servidores nem ferramentas MCP.",
       categories: { plan: "Plano / análise", code: "Código / implementação", review: "Revisão / depuração", fast: "Rápido / simples", orchestrator: "Orquestrador / subagentes" },
       modes: {
         auto: { label: "Auto", desc: "Detecta o tipo de tarefa na mensagem e escolhe o modelo." },
@@ -430,6 +525,18 @@
       promptHint: "Промпт будет вставлен в поле сообщения — его можно отредактировать перед отправкой.",
       panelFooter: "Режим Auto определяет тип задачи по тексту сообщения и переключает модель. Настройки сохраняются локально в этом клиенте.",
       autoDetected: "Auto определил: {category}",
+      sectionAccess: "Доступ и MCP",
+      columnMode: "Режим",
+      roTitle: "Только чтение: не изменяйте файлы и не запускайте команды, меняющие состояние.",
+      mcpAria: "Доступ к MCP",
+      mcpInherit: "Наследовать",
+      mcpAllow: "Вкл.",
+      mcpOff: "Выкл.",
+      accessHint: "Ограничения RO и MCP добавляются к промпту при вставке.",
+      constraintReadOnly: "Режим только чтения: не изменяйте файлы и не запускайте команды, меняющие состояние; только читайте, анализируйте и планируйте.",
+      constraintDelegateReadOnly: "Делегируй каждому субагенту режим только чтения (T3 interactionMode: \"plan\"), если пользователь явно не попросил реализацию.",
+      constraintMcpAllow: "Ты можешь использовать серверы и инструменты MCP.",
+      constraintMcpOff: "Не используй серверы и инструменты MCP.",
       categories: { plan: "План / анализ", code: "Код / реализация", review: "Ревью / отладка", fast: "Быстро / просто", orchestrator: "Оркестратор / субагенты" },
       modes: {
         auto: { label: "Auto", desc: "Определяет тип задачи по сообщению и выбирает модель." },
@@ -478,6 +585,18 @@
       promptHint: "Promptern infogas i meddelandefältet — du kan redigera den innan du skickar.",
       panelFooter: "Auto-läget identifierar uppgiftstypen från meddelandet och byter modell. Inställningar sparas lokalt i den här klienten.",
       autoDetected: "Auto identifierade: {category}",
+      sectionAccess: "Åtkomst och MCP",
+      columnMode: "Läge",
+      roTitle: "Endast läsning: ändra inte filer och kör inga tillståndsändrande kommandon.",
+      mcpAria: "MCP-åtkomst",
+      mcpInherit: "Ärv",
+      mcpAllow: "På",
+      mcpOff: "Av",
+      accessHint: "RO- och MCP-regler läggs till i prompten när den infogas.",
+      constraintReadOnly: "Endast läsning: ändra inte filer och kör inga tillståndsändrande kommandon; läs, analysera och planera bara.",
+      constraintDelegateReadOnly: "Delegera varje underagent i endast läsning (T3 interactionMode: \"plan\") om inte användaren uttryckligen ber om implementation.",
+      constraintMcpAllow: "Du får använda MCP-servrar och verktyg.",
+      constraintMcpOff: "Använd inte MCP-servrar eller verktyg.",
       categories: { plan: "Plan / analys", code: "Kod / implementering", review: "Granskning / felsökning", fast: "Snabb / enkel", orchestrator: "Orkestrerare / underagenter" },
       modes: {
         auto: { label: "Auto", desc: "Identifierar uppgiftstypen från meddelandet och väljer modell." },
@@ -526,6 +645,18 @@
       promptHint: "提示词将插入到消息输入框，你可以在发送前编辑。",
       panelFooter: "Auto 模式会根据消息内容识别任务类型并切换模型。设置保存在此客户端本地。",
       autoDetected: "Auto 识别为：{category}",
+      sectionAccess: "访问与 MCP",
+      columnMode: "模式",
+      roTitle: "只读：不要修改文件或运行会改变状态的命令。",
+      mcpAria: "MCP 访问",
+      mcpInherit: "继承",
+      mcpAllow: "开启",
+      mcpOff: "关闭",
+      accessHint: "插入时会将 RO 和 MCP 约束追加到提示词中。",
+      constraintReadOnly: "只读模式：不要修改文件或运行会改变状态的命令，只进行阅读、分析和规划。",
+      constraintDelegateReadOnly: "除非用户明确要求实现，否则将所有子代理都按只读模式（T3 interactionMode: \"plan\"）委派。",
+      constraintMcpAllow: "你可以使用 MCP 服务器和工具。",
+      constraintMcpOff: "不要使用 MCP 服务器或工具。",
       categories: { plan: "计划 / 分析", code: "代码 / 实现", review: "审查 / 调试", fast: "快速 / 简单", orchestrator: "编排器 / 子代理" },
       modes: {
         auto: { label: "Auto", desc: "根据消息内容识别任务类型并选择模型。" },
@@ -615,6 +746,14 @@
     fast: ["Claude Haiku 5.5", "GLM-5.3-Flash", "DeepSeek V4.1 Flash 1214 Fast", "Gemini Neon", "Gemini Helium"],
     orchestrator: ["Orchestrator (Neon)", "Orchestrator (Carbon)", "Gemini Hydrogen", "Gemini Neon", "Claude Opus 5.5"],
   };
+  const DEFAULT_OPTIONS = {
+    auto: { readOnly: false, mcp: "inherit" },
+    plan: { readOnly: true, mcp: "inherit" },
+    code: { readOnly: false, mcp: "inherit" },
+    review: { readOnly: true, mcp: "inherit" },
+    fast: { readOnly: false, mcp: "inherit" },
+    orchestrator: { readOnly: true, mcp: "allow" },
+  };
 
   const ICONS = {
     sliders:
@@ -631,49 +770,84 @@
   // Config
   // ---------------------------------------------------------------------------
 
+  function cloneDefaultOptions() {
+    const options = {};
+    for (const modeId of MODE_IDS) {
+      options[modeId] = { ...(DEFAULT_OPTIONS[modeId] || { readOnly: false, mcp: "inherit" }) };
+    }
+    return options;
+  }
+
   function defaultConfig() {
     return {
       mode: "auto",
-      models: { plan: null, code: null, review: null, fast: null },
+      models: { plan: null, code: null, review: null, fast: null, orchestrator: null },
       prompts: {},
+      options: cloneDefaultOptions(),
       open: false,
       promptFor: "auto",
     };
   }
 
+  function parseConfigRaw(key) {
+    try {
+      const raw = JSON.parse(localStorage.getItem(key) || "null");
+      return raw && typeof raw === "object" ? raw : null;
+    } catch {
+      return null;
+    }
+  }
+
   function loadConfig() {
     const base = defaultConfig();
-    try {
-      let raw = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
-      if (!raw || typeof raw !== "object") {
-        const legacy = JSON.parse(localStorage.getItem(STORAGE_KEY_V1) || "null");
-        if (legacy && typeof legacy === "object") {
-          raw = {
-            mode: legacy.mode,
-            models: legacy.models,
-            open: legacy.open,
-            promptFor: legacy.promptFor,
-          };
+    let raw = parseConfigRaw(STORAGE_KEY);
+    let migrated = false;
+    if (!raw) {
+      const legacy = parseConfigRaw(STORAGE_KEY_V1);
+      if (legacy) {
+        raw = {
+          mode: legacy.mode,
+          models: legacy.models,
+          open: legacy.open,
+          promptFor: legacy.promptFor,
+        };
+        migrated = true;
+      }
+    }
+    if (!raw) return base;
+    if (MODE_IDS.includes(raw.mode)) base.mode = raw.mode;
+    if (raw.models && typeof raw.models === "object") {
+      for (const id of CATEGORY_IDS) {
+        const m = raw.models[id];
+        if (m && typeof m.label === "string") {
+          base.models[id] = { label: m.label, meta: typeof m.meta === "string" ? m.meta : "" };
         }
       }
-      if (!raw || typeof raw !== "object") return base;
-      if (MODE_IDS.includes(raw.mode)) base.mode = raw.mode;
-      if (raw.models && typeof raw.models === "object") {
-        for (const id of CATEGORY_IDS) {
-          const m = raw.models[id];
-          if (m && typeof m.label === "string") base.models[id] = m;
+    }
+    if (raw.prompts && typeof raw.prompts === "object") {
+      for (const key of MODE_IDS) {
+        if (typeof raw.prompts[key] === "string") base.prompts[key] = raw.prompts[key];
+      }
+    }
+    if (raw.options && typeof raw.options === "object") {
+      for (const key of MODE_IDS) {
+        const opt = raw.options[key];
+        if (!opt || typeof opt !== "object") continue;
+        if (typeof opt.readOnly === "boolean") base.options[key].readOnly = opt.readOnly;
+        if (opt.mcp === "inherit" || opt.mcp === "allow" || opt.mcp === "off") {
+          base.options[key].mcp = opt.mcp;
         }
       }
-      if (raw.prompts && typeof raw.prompts === "object") {
-        for (const key of MODE_IDS) {
-          if (typeof raw.prompts[key] === "string") base.prompts[key] = raw.prompts[key];
-        }
-      }
-      if (typeof raw.open === "boolean") base.open = raw.open;
-      if (typeof raw.promptFor === "string" && MODE_IDS.includes(raw.promptFor)) {
-        base.promptFor = raw.promptFor;
-      }
-    } catch {}
+    }
+    if (typeof raw.open === "boolean") base.open = raw.open;
+    if (typeof raw.promptFor === "string" && MODE_IDS.includes(raw.promptFor)) {
+      base.promptFor = raw.promptFor;
+    }
+    if (migrated) {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(base));
+      } catch {}
+    }
     return base;
   }
 
@@ -686,7 +860,13 @@
   function loadModelsCache() {
     try {
       const raw = JSON.parse(localStorage.getItem(MODELS_CACHE_KEY) || "null");
-      return Array.isArray(raw) ? raw.filter((m) => m && m.label) : [];
+      if (!Array.isArray(raw)) return [];
+      return raw
+        .filter((m) => m && typeof m.label === "string" && m.label.trim())
+        .map((m) => {
+          const meta = typeof m.meta === "string" ? m.meta : "";
+          return { key: modelKey(m.label, meta), label: m.label, meta };
+        });
     } catch {
       return [];
     }
@@ -715,6 +895,11 @@
   let autoTimer = null;
   let activeModelsStatus = null;
   let pickingCategory = null;
+  let scrapePromise = null;
+  let startupApplied = false;
+  let lastAppliedModelKey = null;
+  let saveTimer = null;
+  let ensureTimer = null;
 
   // ---------------------------------------------------------------------------
   // Helpers
@@ -762,12 +947,37 @@
   function setPrompt(modeId, value) {
     if (value === defaultPrompt(modeId)) delete config.prompts[modeId];
     else config.prompts[modeId] = value;
-    saveConfig();
+    scheduleSaveConfig();
   }
 
   function resetPrompt(modeId) {
     delete config.prompts[modeId];
     saveConfig();
+  }
+
+  function scheduleSaveConfig() {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => {
+      saveTimer = null;
+      saveConfig();
+    }, 180);
+  }
+
+  function modeOptions(modeId) {
+    return config.options[modeId] || DEFAULT_OPTIONS[modeId] || { readOnly: false, mcp: "inherit" };
+  }
+
+  function getEffectivePrompt(modeId) {
+    const base = getPrompt(modeId).trim();
+    const opts = modeOptions(modeId);
+    const parts = base ? [base] : [];
+    if (opts.readOnly) {
+      parts.push(L("constraintReadOnly"));
+      if (modeId === "orchestrator") parts.push(L("constraintDelegateReadOnly"));
+    }
+    if (opts.mcp === "allow") parts.push(L("constraintMcpAllow"));
+    else if (opts.mcp === "off") parts.push(L("constraintMcpOff"));
+    return parts.join("\n\n");
   }
 
   function categoryForMode(modeId) {
@@ -784,21 +994,35 @@
     return (editor.innerText || editor.textContent || "").trim();
   }
 
+  const CATEGORY_RULES = [
+    [
+      "orchestrator",
+      /(orkiestr|orchestrat|orchestr|subagent|sub-agent|podagent|subagente|sous-agent|underagent|субагент|子代理|서브에이전트|하위\s*에이전트|オーケストレーター|オーケストレータ|오케스트레이터|делегир|deleguj|delegate|délégu|delegier|delegue|委任|위임|równoleg|parallel|paralel|parallell|并行|並列|병렬|multi-agent|swarm)/i,
+    ],
+    [
+      "review",
+      /(\breview\b|code review|audyt|\baudit\b|sprawdź|sprawdz|sprawdzić|debugg?|depur|\bbugs?\b|błąd|blad|błęd|bled|fehler|\berrors?\b|erreur|\berro\b|ошибк|баг|バグ|エラー|버그|오류|错误|錯誤|napraw|\bfix\b|regresj|regress|regresión|регресс|回帰|회귀|testy|testów|teste|\btests?\b|тест|テスト|테스트|测试|測試|refactor|refaktor|refactoring|bezpieczeń|security|seguridad|sécurit|sicherheit|säkerhet|безопасн|セキュリティ|보안|安全|wydajnoś|performance|rendimiento|leistung|производительн|パフォーマンス|성능|性能|optymaliz|optimiz|optimis|оптимиз|最適化|최적화|优化|優化)/i,
+    ],
+    [
+      "plan",
+      /(\bplan\b|zaplanuj|planowanie|planifi|planung|planifica|планир|計画|계획|计划|規劃|architekt|architect|arquitect|architecture|architektur|архитектур|アーキテクチャ|아키텍처|架构|架構|\bdesign\b|diseño|projektuj|przeanalizuj|analiz|analys|análisis|analyse|анализ|分析|분석|strategi|research|zbadaj|dlaczego|jak zrobi|rozbij|podziel|wymagania|requirements|anforderungen|requisitos|exigences|要件|요구사항|需求)/i,
+    ],
+    [
+      "fast",
+      /(\brename\b|renombr|renomm|переимен|名前を変更|이름\s*변경|重命名|zmień|zmien|zmiany|zmiana|dodaj|dodać|usuń|usun|literówk|literowk|\btypo\b|formatuj|\bformat\b|formatier|formatear|formater|форматир|整形|포맷|格式化|komentarz|\bcomments?\b|commentaire|comentario|коммент|コメント|주석|注释|註釋|readme|dokumentacj|\bdocs\b|commit|tłumacz|przetłumacz|tradu|übersetz|перевед|翻訳|번역|翻译|翻譯|podmień|podmien)/i,
+    ],
+  ];
+
   function detectCategory(text) {
     const t = (text || "").trim();
     if (!t) return "code";
-    const planRe =
-      /(\bplan\b|zaplanuj|planowanie|architekt|architektura|\bdesign\b|projektuj|przeanalizuj|analiza|analizę|strategi|research|zbadaj|dlaczego|jak zrobi|jak zrobić|rozbij|podziel|wymagania)/i;
-    const reviewRe =
-      /(\breview\b|code review|audyt|\baudit\b|sprawdź|sprawdz|debug|\bbug\b|błąd|blad|błędy|bledy|napraw|\bfix\b|regresj|\btest(y|y|ach)?\b|refactor|refaktor|bezpieczeństw|security|wydajnoś|performance|optymalizuj)/i;
-    const fastRe =
-      /(\brename\b|zmień|zmien|dodaj|dodać|usuń|usun|literówk|literowk|formatuj|\bformat\b|komentarz|\bcomment\b|readme|dokumentacj|\bdocs\b|commit|tłumacz|przetłumacz|podmień|podmien)/i;
-    const orchestratorRe =
-      /(orkiestr|orchestrat|subagent|sub-agent|podagent|deleguj|delegate|równoleg|parallel|multi-agent|swarm)/i;
-    if (orchestratorRe.test(t)) return "orchestrator";
-    if (planRe.test(t)) return "plan";
-    if (reviewRe.test(t)) return "review";
-    if (t.length <= 140 && fastRe.test(t)) return "fast";
+    for (const [category, rule] of CATEGORY_RULES) {
+      if (category === "fast") {
+        if (t.length <= 140 && rule.test(t)) return "fast";
+        continue;
+      }
+      if (rule.test(t)) return category;
+    }
     return "code";
   }
 
@@ -844,7 +1068,10 @@
     const aria = trigger.getAttribute("aria-label") || "";
     const labelSpan = trigger.querySelector("[data-chat-provider-model-picker-label]");
     const label = (labelSpan?.textContent || aria.split(",")[0] || "").trim();
-    return label === model.label;
+    if (label !== model.label) return false;
+    const sameLabel = modelsCache.filter((m) => m.label === model.label);
+    if (sameLabel.length <= 1) return true;
+    return lastAppliedModelKey === modelKey(model.label, model.meta);
   }
 
   // ---------------------------------------------------------------------------
@@ -864,38 +1091,48 @@
   function getPickerOptions() {
     const dialog = getPickerDialog();
     if (!dialog) return [];
-    return Array.from(dialog.querySelectorAll('[role="option"]'));
+    const content = dialog.querySelector("[data-model-picker-content]");
+    const root = content && content.querySelector('[role="option"]') ? content : dialog;
+    return Array.from(root.querySelectorAll('[role="option"]'));
+  }
+
+  function getPickerSearchInput() {
+    const dialog = getPickerDialog();
+    if (!dialog) return null;
+    return (
+      dialog.querySelector('input[role="searchbox"]') ||
+      dialog.querySelector('input[type="text"]') ||
+      dialog.querySelector("input:not([type])")
+    );
   }
 
   function pressEscape() {
     const dialog = getPickerDialog();
-    const targets = [dialog, document.activeElement, document].filter(Boolean);
-    for (const target of targets) {
-      target.dispatchEvent(
-        new KeyboardEvent("keydown", {
-          key: "Escape",
-          code: "Escape",
-          keyCode: 27,
-          which: 27,
-          bubbles: true,
-          cancelable: true,
-        }),
-      );
-    }
+    const target = dialog || document.activeElement || document;
+    target.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "Escape",
+        code: "Escape",
+        keyCode: 27,
+        which: 27,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
   }
 
   async function closePicker() {
     if (!isPickerOpen()) return;
-    const trigger = document.querySelector('[data-chat-provider-model-picker="true"]');
     pressEscape();
-    await sleep(120);
-    if (isPickerOpen() && trigger) {
-      trigger.click();
-      await sleep(120);
+    await sleep(140);
+    if (isPickerOpen()) {
+      const trigger = document.querySelector('[data-chat-provider-model-picker="true"]');
+      if (trigger) trigger.click();
+      await sleep(140);
     }
     if (isPickerOpen()) {
       pressEscape();
-      await sleep(100);
+      await sleep(120);
     }
   }
 
@@ -912,40 +1149,83 @@
     const options = getPickerOptions();
     const wantedLabel = target.label.trim();
     const wantedMeta = normalizeMeta(target.meta || "");
+    let labelMatches = 0;
     let fallback = null;
     for (const option of options) {
       const parsed = optionToModel(option);
       if (!parsed) continue;
       if (parsed.label.trim() !== wantedLabel) continue;
+      labelMatches += 1;
       if (!wantedMeta || normalizeMeta(parsed.meta) === wantedMeta) return option;
       if (!fallback) fallback = option;
     }
-    return fallback;
+    return !wantedMeta || labelMatches === 1 ? fallback : null;
+  }
+
+  function saveComposerSelection(active) {
+    if (!active || !active.closest || !active.closest('[data-testid="composer-editor"]')) return null;
+    const selection = window.getSelection();
+    if (!selection || selection.rangeCount === 0) return null;
+    try {
+      return selection.getRangeAt(0).cloneRange();
+    } catch {
+      return null;
+    }
+  }
+
+  function restoreFocusAndSelection(active, range) {
+    if (!active || !active.isConnected) return;
+    if (document.activeElement === active) return;
+    try {
+      active.focus({ preventScroll: true });
+      if (range) {
+        const selection = window.getSelection();
+        selection.removeAllRanges();
+        selection.addRange(range);
+      }
+    } catch {}
   }
 
   async function selectModel(target, opts = {}) {
     if (!target || !target.label) return false;
-    const trigger = document.querySelector('[data-chat-provider-model-picker="true"]');
-    if (!trigger) return false;
-    if (modelMatchesTrigger(trigger, target)) return true;
-    if (selectingModel) return false;
-    if (opts.quiet === false) flashChip(L("chipFlash"));
+    while (selectingModel || scrapingModels || pickingCategory) await sleep(60);
     selectingModel = true;
+    const activeBefore = document.activeElement;
+    const savedRange = saveComposerSelection(activeBefore);
+    let portal = null;
+    let prevOpacity = null;
+    let prevPointer = null;
+    let bounceFocus = null;
+    if (opts.quiet !== true) flashChip(L("chipFlash"));
     try {
+      const trigger = document.querySelector('[data-chat-provider-model-picker="true"]');
+      if (!trigger || modelMatchesTrigger(trigger, target)) return true;
+      bounceFocus = (event) => {
+        if (!activeBefore || activeBefore === document.body || !activeBefore.isConnected) return;
+        if (event.target === activeBefore) return;
+        if (event.target && event.target.closest && event.target.closest('[role="dialog"]')) {
+          activeBefore.focus({ preventScroll: true });
+        }
+      };
+      document.addEventListener("focusin", bounceFocus, true);
       if (isPickerOpen()) await closePicker();
       trigger.click();
-      const input = await waitFor(
-        () => document.querySelector('input[placeholder="Search models..."]') || document.querySelector('[data-slot="popover-popup"] input[type="text"]'),
-        2200,
-      );
+      const input = await waitFor(() => getPickerSearchInput(), 2200);
       if (!input) return false;
-      input.focus();
+      const dialog = getPickerDialog();
+      portal = dialog?.closest("[data-base-ui-portal]") || dialog;
+      if (portal) {
+        prevOpacity = portal.style.opacity;
+        prevPointer = portal.style.pointerEvents;
+        portal.style.opacity = "0";
+        portal.style.pointerEvents = "none";
+      }
       setNativeInputValue(input, "");
-      await sleep(60);
+      await sleep(50);
       setNativeInputValue(input, target.label);
       let option = null;
       for (let i = 0; i < 24; i++) {
-        await sleep(80);
+        await sleep(70);
         option = findModelOption(target);
         if (option) break;
       }
@@ -954,24 +1234,55 @@
         return false;
       }
       option.click();
-      await sleep(260);
+      await sleep(220);
       if (isPickerOpen()) await closePicker();
-      await sleep(140);
-      return modelMatchesTrigger(document.querySelector('[data-chat-provider-model-picker="true"]'), target);
+      await sleep(100);
+      const freshTrigger = document.querySelector('[data-chat-provider-model-picker="true"]');
+      if (!freshTrigger || !freshTrigger.querySelector("[data-chat-provider-model-picker-label]")?.textContent) return false;
+      const labelMatches = (freshTrigger.querySelector("[data-chat-provider-model-picker-label]")?.textContent || "").trim() === target.label;
+      if (!labelMatches) return false;
+      lastAppliedModelKey = modelKey(target.label, target.meta);
+      return true;
     } catch (error) {
       console.warn("[coding-modes] selectModel failed", error);
       await closePicker().catch(() => {});
       return false;
     } finally {
+      document.removeEventListener("focusin", bounceFocus, true);
+      if (portal) {
+        portal.style.opacity = prevOpacity ?? "";
+        portal.style.pointerEvents = prevPointer ?? "";
+      }
+      if (isPickerOpen()) await closePicker().catch(() => {});
       selectingModel = false;
       flashChip(null);
       refreshUi();
+      restoreFocusAndSelection(activeBefore, savedRange);
     }
   }
 
-  async function scrapeModels() {
-    if (scrapingModels) return modelsCache;
-    scrapingModels = true;
+  function scrapeModels() {
+    if (scrapePromise) return scrapePromise;
+    const run = async () => {
+      while (selectingModel || pickingCategory) await sleep(60);
+      scrapingModels = true;
+      try {
+        return await doScrapeModels();
+      } finally {
+        scrapingModels = false;
+        refreshUi();
+      }
+    };
+    scrapePromise = run().finally(() => {
+      scrapePromise = null;
+    });
+    return scrapePromise;
+  }
+
+  async function doScrapeModels() {
+    let portal = null;
+    let prevOpacity = null;
+    let prevPointer = null;
     try {
       const trigger = document.querySelector('[data-chat-provider-model-picker="true"]');
       if (!trigger) return modelsCache;
@@ -979,9 +1290,9 @@
       trigger.click();
       const dialog = await waitFor(() => getPickerDialog(), 2200);
       if (!dialog) return modelsCache;
-      const portal = dialog.closest("[data-base-ui-portal]") || dialog;
-      const prevOpacity = portal.style.opacity;
-      const prevPointer = portal.style.pointerEvents;
+      portal = dialog.closest("[data-base-ui-portal]") || dialog;
+      prevOpacity = portal.style.opacity;
+      prevPointer = portal.style.pointerEvents;
       portal.style.opacity = "0";
       portal.style.pointerEvents = "none";
       const found = new Map();
@@ -992,21 +1303,20 @@
         }
       };
       collect();
-      const providers = Array.from(document.querySelectorAll("[data-model-picker-provider]"));
+      const providers = Array.from(dialog.querySelectorAll("[data-model-picker-provider]"));
       for (const provider of providers) {
+        if (!isPickerOpen()) break;
         const btn = provider.querySelector("button");
         if (!btn) continue;
+        if (btn.disabled || btn.getAttribute("aria-disabled") === "true") continue;
         const aria = btn.getAttribute("aria-label") || "";
         if (/unavailable/i.test(aria)) continue;
         const before = getPickerOptions().map((o) => o.innerText).join("|");
         btn.click();
-        await waitFor(() => getPickerOptions().map((o) => o.innerText).join("|") !== before, 250, 40);
-        await sleep(60);
+        await waitFor(() => !isPickerOpen() || getPickerOptions().map((o) => o.innerText).join("|") !== before, 200, 40);
+        await sleep(40);
         collect();
       }
-      portal.style.opacity = prevOpacity;
-      portal.style.pointerEvents = prevPointer;
-      await closePicker();
       modelsCache = Array.from(found.values()).sort((a, b) => {
         const l = a.label.localeCompare(b.label, undefined, { numeric: true });
         return l !== 0 ? l : a.meta.localeCompare(b.meta);
@@ -1016,12 +1326,28 @@
       return modelsCache;
     } catch (error) {
       console.warn("[coding-modes] scrapeModels failed", error);
-      await closePicker().catch(() => {});
       return modelsCache;
     } finally {
-      scrapingModels = false;
-      refreshUi();
+      if (portal) {
+        portal.style.opacity = prevOpacity ?? "";
+        portal.style.pointerEvents = prevPointer ?? "";
+      }
+      if (isPickerOpen()) await closePicker().catch(() => {});
     }
+  }
+
+  async function ensureModelsReady(waitMs = 0) {
+    if (modelsCache.length) {
+      ensureDefaultModels();
+      return true;
+    }
+    let trigger = document.querySelector('[data-chat-provider-model-picker="true"]');
+    if (!trigger && waitMs > 0) {
+      trigger = await waitFor(() => document.querySelector('[data-chat-provider-model-picker="true"]'), waitMs);
+    }
+    if (!trigger) return false;
+    await scrapeModels();
+    return modelsCache.length > 0;
   }
 
   function chooseDefaultModel(category) {
@@ -1080,7 +1406,10 @@
       config.mode === "auto"
         ? L("chipAuto", { category: modeLabel(detectedCategory) })
         : L("chipMode", { mode: modeLabel(config.mode) });
-    const modeForAria = config.mode === "auto" ? `Auto · ${modeLabel(detectedCategory)}` : modeLabel(config.mode);
+    const modeForAria =
+      config.mode === "auto"
+        ? `${modeLabel("auto")} · ${modeLabel(detectedCategory)}`
+        : modeLabel(config.mode);
     label.textContent = text;
     chipEl.setAttribute("aria-label", L("chipAria", { mode: modeForAria }));
     chipEl.title = modeDesc(config.mode);
@@ -1098,10 +1427,12 @@
     updateChipLabel();
   }
 
-  async function applyMode(modeId, opts = {}) {
+  async function applyMode(modeId) {
     if (!MODE_IDS.includes(modeId)) return;
+    clearTimeout(autoTimer);
+    autoTimer = null;
     config.mode = modeId;
-    if (!opts.keepPromptFor) config.promptFor = modeId;
+    config.promptFor = modeId;
     if (modeId === "auto") {
       detectedCategory = detectCategory(getComposerText());
       lastAutoCategory = detectedCategory;
@@ -1109,9 +1440,10 @@
     saveConfig();
     updateChipLabel();
     refreshUi();
+    await ensureModelsReady(1500);
     const category = categoryForMode(modeId);
     const target = config.models[category];
-    if (target) await selectModel(target);
+    if (target) await selectModel(target, { quiet: modeId === "auto" });
     updateDetectionHint();
   }
 
@@ -1119,16 +1451,18 @@
     if (config.mode !== "auto") return;
     clearTimeout(autoTimer);
     autoTimer = setTimeout(async () => {
-      const text = getComposerText();
-      const next = detectCategory(text);
+      autoTimer = null;
+      if (config.mode !== "auto") return;
+      const next = detectCategory(getComposerText());
       if (next === detectedCategory && next === lastAutoCategory) return;
       detectedCategory = next;
       lastAutoCategory = next;
       updateDetectionHint();
       refreshUi();
+      await ensureModelsReady(0);
       const target = config.models[next];
-      if (target) await selectModel(target);
-    }, 550);
+      if (target) await selectModel(target, { quiet: true });
+    }, 600);
   }
 
   // ---------------------------------------------------------------------------
@@ -1137,14 +1471,14 @@
 
   async function pickModelForCategory(categoryId) {
     if (pickingCategory) return;
-    if (scrapingModels) await waitFor(() => !scrapingModels, 8000);
+    while (selectingModel || scrapingModels) await sleep(60);
+    if (pickingCategory) return;
     const trigger = document.querySelector('[data-chat-provider-model-picker="true"]');
     if (!trigger) return;
     if (isPickerOpen()) await closePicker();
     pickingCategory = categoryId;
     refreshUi();
     let picked = null;
-    let closedByCapture = false;
 
     function cleanupCapture() {
       document.removeEventListener("click", onClickCapture, true);
@@ -1155,38 +1489,41 @@
       const model = optionToModel(option);
       if (!model) return;
       picked = model;
-      closedByCapture = true;
+      cleanupCapture();
     }
 
     function onClickCapture(event) {
       const target = event.target;
+      if (target && target.closest && target.closest("button")) return;
       const option = target && target.closest ? target.closest('[role="option"]') : null;
       if (!option) return;
       const dialog = getPickerDialog();
       if (!dialog || !dialog.contains(option)) return;
+      const parsed = optionToModel(option);
+      if (!parsed || !parsed.label) return;
       event.preventDefault();
       event.stopPropagation();
       event.stopImmediatePropagation();
       takeOption(option);
-      cleanupCapture();
     }
 
     function onKeyDownCapture(event) {
-      if (event.key !== "Enter") return;
+      if (event.isComposing || event.keyCode === 229 || event.key !== "Enter") return;
       const dialog = getPickerDialog();
-      if (!dialog) return;
+      if (!dialog || !dialog.contains(document.activeElement)) return;
       const active = document.activeElement;
       const activeId = active && active.getAttribute ? active.getAttribute("aria-activedescendant") : null;
       let option = activeId ? document.getElementById(activeId) : null;
       if (!option || option.getAttribute("role") !== "option") {
-        option = dialog.querySelector('[role="option"][data-highlighted], [role="option"][aria-selected="true"]');
+        option = dialog.querySelector('[role="option"][data-highlighted]');
       }
       if (!option) return;
+      const parsed = optionToModel(option);
+      if (!parsed || !parsed.label) return;
       event.preventDefault();
       event.stopPropagation();
       event.stopImmediatePropagation();
       takeOption(option);
-      cleanupCapture();
     }
 
     document.addEventListener("click", onClickCapture, true);
@@ -1194,10 +1531,10 @@
 
     try {
       trigger.click();
+      await waitFor(() => isPickerOpen(), 1800);
       const started = Date.now();
-      while (!picked && Date.now() - started < 120000) {
-        await sleep(100);
-        if (!picked && !isPickerOpen()) break;
+      while (!picked && isPickerOpen() && Date.now() - started < 60000) {
+        await sleep(80);
       }
     } finally {
       cleanupCapture();
@@ -1225,6 +1562,7 @@
     range.selectNodeContents(editor);
     range.collapse(false);
     const sel = window.getSelection();
+    if (!sel) return;
     sel.removeAllRanges();
     sel.addRange(range);
   }
@@ -1233,20 +1571,26 @@
     const editor = getComposerEditor();
     if (!editor || !text) return false;
     editor.focus();
-    await sleep(40);
-    if (replace) {
-      const range = document.createRange();
-      range.selectNodeContents(editor);
-      const sel = window.getSelection();
-      sel.removeAllRanges();
-      sel.addRange(range);
-      document.execCommand("insertText", false, text);
-    } else {
-      const current = (editor.innerText || editor.textContent || "").trim();
-      placeCaretAtEnd(editor);
-      document.execCommand("insertText", false, current ? "\n\n" + text : text);
+    await sleep(30);
+    let inserted = false;
+    try {
+      if (replace) {
+        const range = document.createRange();
+        range.selectNodeContents(editor);
+        const sel = window.getSelection();
+        if (!sel) return false;
+        sel.removeAllRanges();
+        sel.addRange(range);
+        inserted = document.execCommand("insertText", false, text);
+      } else {
+        const current = (editor.innerText || editor.textContent || "").trim();
+        placeCaretAtEnd(editor);
+        inserted = document.execCommand("insertText", false, current ? "\n\n" + text : text);
+      }
+    } catch {
+      inserted = false;
     }
-    editor.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText", data: text }));
+    if (!inserted) return false;
     handleComposerInput();
     return true;
   }
@@ -1348,21 +1692,59 @@
     if (left < 8) left = 8;
     menu.style.left = `${left}px`;
     menu.style.top = `${top}px`;
+    const menuItems = Array.from(menu.querySelectorAll(".t3cm-menu-item"));
+    const initialItem = menuItems.find((item) => item.classList.contains("is-active")) || menuItems[0];
+    if (initialItem) initialItem.focus({ preventScroll: true });
+    menu.addEventListener("keydown", (event) => {
+      if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+      const items = Array.from(menu.querySelectorAll(".t3cm-menu-item"));
+      if (!items.length) return;
+      const index = items.indexOf(document.activeElement);
+      let next = index;
+      if (event.key === "ArrowDown") next = (index + 1) % items.length;
+      else if (event.key === "ArrowUp") next = (index - 1 + items.length) % items.length;
+      else if (event.key === "Home") next = 0;
+      else if (event.key === "End") next = items.length - 1;
+      event.preventDefault();
+      items[next]?.focus({ preventScroll: true });
+    });
   }
 
   document.addEventListener(
     "pointerdown",
     (event) => {
-      if (!chipMenuEl) return;
-      if (chipMenuEl.contains(event.target) || (chipEl && chipEl.contains(event.target))) return;
-      closeChipMenu();
+      const target = event.target;
+      if (chipMenuEl && !chipMenuEl.contains(target) && !(chipEl && chipEl.contains(target))) {
+        closeChipMenu();
+      }
+    },
+    true,
+  );
+  document.addEventListener(
+    "click",
+    (event) => {
+      const target = event.target;
+      if (!config.open || !target || !target.closest) return;
+      if (
+        target.closest(
+          '#t3cm-panel, #t3cm-header-btn, #t3cm-chip, .t3cm-menu, [data-base-ui-portal], [data-chat-provider-model-picker="true"]',
+        )
+      ) {
+        return;
+      }
+      setPanelOpen(false);
     },
     true,
   );
   document.addEventListener(
     "keydown",
     (event) => {
-      if (event.key === "Escape" && chipMenuEl) closeChipMenu();
+      if (event.key !== "Escape") return;
+      if (chipMenuEl) {
+        closeChipMenu();
+        return;
+      }
+      if (config.open && !isPickerOpen()) setPanelOpen(false);
     },
     true,
   );
@@ -1386,22 +1768,31 @@
         ensureDefaultModels();
         refreshUi();
       } else {
-        setModelsStatus(L("loadingModels"));
+        setModelsStatus("loadingModels");
         refreshUi();
-        scrapeModels().then(() => setModelsStatus(null));
+        ensureModelsReady(10000).then((ready) => {
+          setModelsStatus(null);
+          if (ready) ensureDefaultModels();
+          refreshUi();
+        });
       }
     } else {
       refreshUi();
     }
+    syncPanelTop();
   }
 
   function ensureHeaderButton() {
     if (headerBtn && headerBtn.isConnected) {
       headerBtn.setAttribute("aria-label", L("headerAria"));
       headerBtn.title = L("headerTitle");
+      headerBtn.setAttribute("aria-controls", "t3cm-panel");
+      headerBtn.setAttribute("aria-expanded", config.open ? "true" : "false");
       return;
     }
-    const rightToggle = document.querySelector('button[aria-label="Toggle right panel"]');
+    const rightToggle =
+      document.querySelector("[data-right-panel-toggle]") ||
+      document.querySelector('button[aria-label="Toggle right panel"]');
     if (!rightToggle || !rightToggle.parentElement) return;
     headerBtn = h("button", {
       type: "button",
@@ -1410,6 +1801,8 @@
       "data-slot": "toggle",
       "aria-label": L("headerAria"),
       title: L("headerTitle"),
+      "aria-controls": "t3cm-panel",
+      "aria-expanded": config.open ? "true" : "false",
     });
     headerBtn.innerHTML = ICONS.sliders;
     headerBtn.addEventListener("click", (event) => {
@@ -1423,6 +1816,23 @@
       headerBtn.setAttribute("aria-pressed", "true");
     } else {
       headerBtn.setAttribute("aria-pressed", "false");
+    }
+  }
+
+  function syncPanelTop() {
+    const anchor = headerBtn || document.querySelector("[data-right-panel-toggle]");
+    if (!anchor) return;
+    let el = anchor;
+    let bottom = 0;
+    for (let i = 0; i < 8 && el && el !== document.body; i += 1) {
+      const rect = el.getBoundingClientRect();
+      if (rect.height >= 24 && rect.height <= 96 && rect.top <= 8) {
+        bottom = Math.max(bottom, rect.bottom);
+      }
+      el = el.parentElement;
+    }
+    if (bottom > 0) {
+      document.documentElement.style.setProperty("--t3cm-panel-top", `${Math.ceil(bottom)}px`);
     }
   }
 
@@ -1493,7 +1903,7 @@
       class: "t3cm-small-btn",
       title: L("refreshTitle"),
       onclick: async () => {
-        setModelsStatus(L("loadingModels"));
+        setModelsStatus("loadingModels");
         await scrapeModels();
         setModelsStatus(null);
         refreshUi();
@@ -1522,6 +1932,58 @@
       );
     }
     body.appendChild(modelsSection);
+
+    // Access & MCP section
+    const accessSection = h("section", { class: "t3cm-section" });
+    accessSection.appendChild(h("div", { class: "t3cm-section-title" }, L("sectionAccess")));
+    accessSection.appendChild(
+      h(
+        "div",
+        { class: "t3cm-access-row t3cm-access-head" },
+        h("span", { class: "t3cm-access-mode" }, L("columnMode")),
+        h("span", { class: "t3cm-access-ro" }, "RO"),
+        h("span", { class: "t3cm-access-mcp" }, "MCP"),
+      ),
+    );
+    for (const modeId of MODE_IDS) {
+      const label = modeLabel(modeId);
+      const ro = h("input", {
+        type: "checkbox",
+        class: "t3cm-checkbox",
+        "data-t3cm-ro": modeId,
+        "aria-label": `${L("roTitle")}: ${label}`,
+        title: L("roTitle"),
+      });
+      ro.addEventListener("change", () => {
+        config.options[modeId].readOnly = ro.checked;
+        saveConfig();
+        refreshUi();
+      });
+      const mcp = h("select", {
+        class: "t3cm-select t3cm-select-sm",
+        "data-t3cm-mcp": modeId,
+        "aria-label": `${L("mcpAria")}: ${label}`,
+      });
+      mcp.appendChild(h("option", { value: "inherit" }, L("mcpInherit")));
+      mcp.appendChild(h("option", { value: "allow" }, L("mcpAllow")));
+      mcp.appendChild(h("option", { value: "off" }, L("mcpOff")));
+      mcp.addEventListener("change", () => {
+        config.options[modeId].mcp = mcp.value;
+        saveConfig();
+        refreshUi();
+      });
+      accessSection.appendChild(
+        h(
+          "div",
+          { class: "t3cm-access-row" },
+          h("span", { class: "t3cm-access-mode", title: label }, label),
+          h("span", { class: "t3cm-access-ro" }, ro),
+          h("span", { class: "t3cm-access-mcp" }, mcp),
+        ),
+      );
+    }
+    accessSection.appendChild(h("div", { class: "t3cm-hint" }, L("accessHint")));
+    body.appendChild(accessSection);
 
     // Prompt section
     const promptSection = h("section", { class: "t3cm-section" });
@@ -1555,13 +2017,13 @@
     const promptActions = h("div", { class: "t3cm-actions" });
     const insertBtn = h("button", { type: "button", class: "t3cm-btn t3cm-btn-primary" }, L("insertMessage"));
     insertBtn.addEventListener("click", async () => {
-      const text = getPrompt(config.promptFor).trim();
+      const text = getEffectivePrompt(config.promptFor).trim();
       if (!text) return;
       await insertPrompt(text, false);
     });
     const replaceBtn = h("button", { type: "button", class: "t3cm-btn" }, L("replaceMessage"));
     replaceBtn.addEventListener("click", async () => {
-      const text = getPrompt(config.promptFor).trim();
+      const text = getEffectivePrompt(config.promptFor).trim();
       if (!text) return;
       await insertPrompt(text, true);
     });
@@ -1587,10 +2049,11 @@
     return panelEl;
   }
 
-  function setModelsStatus(text) {
-    activeModelsStatus = text || null;
+  function setModelsStatus(key) {
+    activeModelsStatus = key || null;
     if (modelsStatusEl) {
-      modelsStatusEl.textContent = text || "";
+      const text = key ? L(key) : "";
+      modelsStatusEl.textContent = text;
       modelsStatusEl.style.display = text ? "" : "none";
     }
   }
@@ -1623,15 +2086,35 @@
         const next = getPrompt(config.promptFor);
         if (promptTextarea.value !== next) promptTextarea.value = next;
       }
-      if (modelsStatusEl && activeModelsStatus) {
-        modelsStatusEl.textContent = activeModelsStatus;
-        modelsStatusEl.style.display = "";
+      for (const modeId of MODE_IDS) {
+        const opts = modeOptions(modeId);
+        const ro = panelEl.querySelector(`input[data-t3cm-ro="${modeId}"]`);
+        if (ro) {
+          ro.checked = !!opts.readOnly;
+          ro.title = L("roTitle");
+          ro.setAttribute("aria-label", `${L("roTitle")}: ${modeLabel(modeId)}`);
+        }
+        const mcp = panelEl.querySelector(`select[data-t3cm-mcp="${modeId}"]`);
+        if (mcp) {
+          mcp.value = opts.mcp;
+          mcp.setAttribute("aria-label", `${L("mcpAria")}: ${modeLabel(modeId)}`);
+          mcp.options[0].textContent = L("mcpInherit");
+          mcp.options[1].textContent = L("mcpAllow");
+          mcp.options[2].textContent = L("mcpOff");
+        }
+      }
+      if (modelsStatusEl) {
+        const text = activeModelsStatus ? L(activeModelsStatus) : "";
+        modelsStatusEl.textContent = text;
+        modelsStatusEl.style.display = text ? "" : "none";
       }
       updateDetectionHint();
     }
     if (headerBtn) {
       headerBtn.setAttribute("aria-label", L("headerAria"));
       headerBtn.title = L("headerTitle");
+      headerBtn.setAttribute("aria-controls", "t3cm-panel");
+      headerBtn.setAttribute("aria-expanded", config.open ? "true" : "false");
       if (config.open) headerBtn.setAttribute("data-pressed", "");
       else headerBtn.removeAttribute("data-pressed");
       headerBtn.setAttribute("aria-pressed", config.open ? "true" : "false");
@@ -1640,6 +2123,7 @@
 
   function rebuildForLocale() {
     const wasOpen = config.open;
+    const previousStatus = activeModelsStatus;
     closeChipMenu();
     if (panelEl) {
       panelEl.remove();
@@ -1657,10 +2141,23 @@
     if (wasOpen) {
       panelEl.classList.add("is-open");
       document.documentElement.classList.add("t3cm-panel-open");
-      ensureDefaultModels();
-      setModelsStatus(null);
+      if (modelsCache.length) ensureDefaultModels();
+      refreshUi();
+      if (!modelsCache.length && !scrapePromise) {
+        setModelsStatus("loadingModels");
+        ensureModelsReady(10000).then((ready) => {
+          setModelsStatus(null);
+          if (ready) ensureDefaultModels();
+          refreshUi();
+        });
+      } else if (previousStatus) {
+        setModelsStatus(previousStatus);
+        refreshUi();
+      }
+    } else {
+      refreshUi();
     }
-    refreshUi();
+    syncPanelTop();
   }
 
   function checkLocale() {
@@ -1678,36 +2175,61 @@
       .replace(/"/g, "&quot;");
   }
 
-  function escapeAttr(value) {
-    return escapeHtml(value);
-  }
-
   // ---------------------------------------------------------------------------
   // Boot / observers
   // ---------------------------------------------------------------------------
 
-  function ensureAll() {
+  function maybeApplyStartupMode() {
+    if (startupApplied || !modelsCache.length) return;
+    const trigger = document.querySelector('[data-chat-provider-model-picker="true"]');
+    if (!trigger) return;
+    startupApplied = true;
+    ensureDefaultModels();
+    if (config.mode === "auto") {
+      detectedCategory = detectCategory(getComposerText());
+      lastAutoCategory = detectedCategory;
+    }
+    refreshUi();
+    const target = config.models[categoryForMode(config.mode)];
+    if (target && !modelMatchesTrigger(trigger, target)) {
+      selectModel(target, { quiet: true });
+    }
+  }
+
+  function runEnsure() {
+    checkLocale();
     ensureHeaderButton();
     ensureChip();
     if (!panelEl || !panelEl.isConnected) ensurePanel();
-    if (config.open && panelEl && !panelEl.classList.contains("is-open")) panelEl.classList.add("is-open");
+    if (config.open && panelEl && !panelEl.classList.contains("is-open")) {
+      panelEl.classList.add("is-open");
+      document.documentElement.classList.add("t3cm-panel-open");
+    }
+    syncPanelTop();
+    maybeApplyStartupMode();
+  }
+
+  function scheduleEnsure() {
+    if (ensureTimer !== null) return;
+    ensureTimer = setTimeout(() => {
+      ensureTimer = null;
+      runEnsure();
+    }, 120);
+  }
+
+  function ensureAll() {
+    runEnsure();
   }
 
   function start() {
     ensureAll();
     const observer = new MutationObserver(() => {
-      if (!document.getElementById("t3cm-chip")) ensureChip();
-      if (!document.getElementById("t3cm-header-btn")) ensureHeaderButton();
-      if (!document.getElementById("t3cm-panel")) ensurePanel();
+      scheduleEnsure();
     });
     observer.observe(document.body, { childList: true, subtree: true });
 
-    setInterval(() => {
-      checkLocale();
-      ensureHeaderButton();
-      ensureChip();
-      if (!panelEl || !panelEl.isConnected) ensurePanel();
-    }, 700);
+    setInterval(runEnsure, 1000);
+    window.addEventListener("resize", scheduleEnsure);
 
     document.addEventListener("input", (event) => {
       const target = event.target;
