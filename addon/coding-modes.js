@@ -12,8 +12,8 @@
   const MODELS_CACHE_KEY = "t3code:coding-modes:models:v1";
   const PANEL_WIDTH = 380;
 
-  const MODE_IDS = ["auto", "plan", "code", "review", "fast"];
-  const CATEGORY_IDS = ["plan", "code", "review", "fast"];
+  const MODE_IDS = ["auto", "plan", "code", "review", "fast", "orchestrator"];
+  const CATEGORY_IDS = ["plan", "code", "review", "fast", "orchestrator"];
 
   const MESSAGES = {
     en: {
@@ -46,13 +46,14 @@
       promptHint: "The prompt will be inserted into the message field — you can edit it before sending.",
       panelFooter: "Auto mode detects the task type from the message and switches the model. Settings are saved locally in this client.",
       autoDetected: "Auto detected: {category}",
-      categories: { plan: "Plan / analysis", code: "Code / implementation", review: "Review / debug", fast: "Fast / simple" },
+      categories: { plan: "Plan / analysis", code: "Code / implementation", review: "Review / debug", fast: "Fast / simple", orchestrator: "Orchestrator / subagents" },
       modes: {
         auto: { label: "Auto", desc: "Detects the task type from the message and picks the model." },
         plan: { label: "Plan", desc: "Planning, architecture, analysis before coding." },
         code: { label: "Code", desc: "Implementation, refactoring, code changes." },
         review: { label: "Review", desc: "Code review, debugging, tests, security." },
         fast: { label: "Fast", desc: "Quick simple changes and short answers." },
+        orchestrator: { label: "Orchestrator", desc: "Single coordinator model that delegates subtasks to subagents." },
       },
       prompts: {
         auto: "Briefly classify the task and handle it in the best way.",
@@ -60,6 +61,7 @@
         code: "Implement the change directly in the code. Follow the project conventions, add or update tests, and verify the result.",
         review: "Review the code for bugs, regressions, security issues, and edge cases. Give concrete findings with location and a suggested fix.",
         fast: "Make a simple, quick change. Keep answers concise, without unnecessary analysis.",
+        orchestrator: "Act as an orchestrator: break the task into independent subtasks, delegate them to subagents, coordinate their results, and verify the final outcome.",
       },
     },
     pl: {
@@ -92,13 +94,14 @@
       promptHint: "Prompt zostanie wstawiony do pola wiadomości — możesz go przed wysłaniem poprawić.",
       panelFooter: "Tryb Auto wykrywa typ zadania z treści wiadomości i przełącza model. Ustawienia zapisują się lokalnie w tym kliencie.",
       autoDetected: "Auto wykrył: {category}",
-      categories: { plan: "Plan / analiza", code: "Kod / implementacja", review: "Review / debug", fast: "Fast / proste" },
+      categories: { plan: "Plan / analiza", code: "Kod / implementacja", review: "Review / debug", fast: "Fast / proste", orchestrator: "Orkiestrator / subagenci" },
       modes: {
         auto: { label: "Auto", desc: "Wykrywa typ zadania z treści wiadomości i dobiera model." },
         plan: { label: "Plan", desc: "Planowanie, architektura, analiza przed kodowaniem." },
         code: { label: "Kod", desc: "Implementacja, refaktor, zmiany w kodzie." },
         review: { label: "Review", desc: "Przegląd kodu, debug, testy, bezpieczeństwo." },
         fast: { label: "Fast", desc: "Szybkie, proste zmiany i krótkie odpowiedzi." },
+        orchestrator: { label: "Orkiestrator", desc: "Jeden model koordynujący, który wywołuje subagentów do podzadań." },
       },
       prompts: {
         auto: "Krótko zaklasyfikuj zadanie i wykonaj je w najlepszy sposób.",
@@ -106,6 +109,7 @@
         code: "Zaimplementuj zmianę bezpośrednio w kodzie. Trzymaj się konwencji projektu, dodaj lub zaktualizuj testy i sprawdź wynik.",
         review: "Przeanalizuj kod pod kątem błędów, regresji, bezpieczeństwa i przypadków brzegowych. Podaj konkretne uwagi z lokalizacją i propozycją poprawki.",
         fast: "Wykonaj prostą, szybką zmianę. Odpowiadaj zwięźle, bez zbędnych analiz.",
+        orchestrator: "Działaj jako orkiestrator: podziel zadanie na niezależne podzadania, deleguj je do subagentów, skoordynuj ich wyniki i zweryfikuj efekt końcowy.",
       },
     },
     de: {
@@ -138,13 +142,14 @@
       promptHint: "Der Prompt wird in das Nachrichtenfeld eingefügt — du kannst ihn vor dem Senden bearbeiten.",
       panelFooter: "Der Auto-Modus erkennt die Aufgabenart aus der Nachricht und wechselt das Modell. Einstellungen werden lokal in diesem Client gespeichert.",
       autoDetected: "Auto erkannt: {category}",
-      categories: { plan: "Plan / Analyse", code: "Code / Implementierung", review: "Review / Debug", fast: "Schnell / einfach" },
+      categories: { plan: "Plan / Analyse", code: "Code / Implementierung", review: "Review / Debug", fast: "Schnell / einfach", orchestrator: "Orchestrator / Subagenten" },
       modes: {
         auto: { label: "Auto", desc: "Erkennt die Aufgabenart aus der Nachricht und wählt das Modell." },
         plan: { label: "Plan", desc: "Planung, Architektur, Analyse vor dem Programmieren." },
         code: { label: "Code", desc: "Implementierung, Refactoring, Codeänderungen." },
         review: { label: "Review", desc: "Code-Review, Debugging, Tests, Sicherheit." },
         fast: { label: "Schnell", desc: "Schnelle einfache Änderungen und kurze Antworten." },
+        orchestrator: { label: "Orchestrator", desc: "Ein Koordinatormodell, das Teilaufgaben an Subagenten delegiert." },
       },
       prompts: {
         auto: "Klassifiziere die Aufgabe kurz und erledige sie bestmöglich.",
@@ -152,6 +157,7 @@
         code: "Setze die Änderung direkt im Code um. Halte dich an die Projektkonventionen, ergänze oder aktualisiere Tests und prüfe das Ergebnis.",
         review: "Prüfe den Code auf Fehler, Regressionen, Sicherheitsprobleme und Randfälle. Nenne konkrete Fundstellen mit Ort und Korrekturvorschlag.",
         fast: "Führe eine einfache, schnelle Änderung durch. Antworte knapp, ohne unnötige Analyse.",
+        orchestrator: "Handle als Orchestrator: zerlege die Aufgabe in unabhängige Teilaufgaben, delegiere sie an Subagenten, koordiniere die Ergebnisse und prüfe das Endergebnis.",
       },
     },
     es: {
@@ -184,13 +190,14 @@
       promptHint: "El prompt se insertará en el campo del mensaje; puedes editarlo antes de enviar.",
       panelFooter: "El modo Auto detecta el tipo de tarea en el mensaje y cambia el modelo. La configuración se guarda localmente en este cliente.",
       autoDetected: "Auto detectó: {category}",
-      categories: { plan: "Plan / análisis", code: "Código / implementación", review: "Revisión / depuración", fast: "Rápido / simple" },
+      categories: { plan: "Plan / análisis", code: "Código / implementación", review: "Revisión / depuración", fast: "Rápido / simple", orchestrator: "Orquestador / subagentes" },
       modes: {
         auto: { label: "Auto", desc: "Detecta el tipo de tarea en el mensaje y elige el modelo." },
         plan: { label: "Plan", desc: "Planificación, arquitectura y análisis antes de programar." },
         code: { label: "Código", desc: "Implementación, refactorización, cambios en código." },
         review: { label: "Revisión", desc: "Revisión de código, depuración, pruebas, seguridad." },
         fast: { label: "Rápido", desc: "Cambios simples y rápidos y respuestas breves." },
+        orchestrator: { label: "Orquestador", desc: "Un modelo coordinador que delega subtareas a subagentes." },
       },
       prompts: {
         auto: "Clasifica brevemente la tarea y resuélvela de la mejor manera.",
@@ -198,6 +205,7 @@
         code: "Implementa el cambio directamente en el código. Sigue las convenciones del proyecto, añade o actualiza pruebas y verifica el resultado.",
         review: "Revisa el código en busca de errores, regresiones, problemas de seguridad y casos límite. Da hallazgos concretos con ubicación y corrección sugerida.",
         fast: "Haz un cambio simple y rápido. Responde de forma concisa, sin análisis innecesario.",
+        orchestrator: "Actúa como orquestador: divide la tarea en subtareas independientes, delégalas a subagentes, coordina sus resultados y verifica el resultado final.",
       },
     },
     fr: {
@@ -230,13 +238,14 @@
       promptHint: "Le prompt sera inséré dans le champ du message — vous pourrez le modifier avant l’envoi.",
       panelFooter: "Le mode Auto détecte le type de tâche dans le message et change de modèle. Les réglages sont enregistrés localement dans ce client.",
       autoDetected: "Auto détecté : {category}",
-      categories: { plan: "Plan / analyse", code: "Code / implémentation", review: "Revue / débogage", fast: "Rapide / simple" },
+      categories: { plan: "Plan / analyse", code: "Code / implémentation", review: "Revue / débogage", fast: "Rapide / simple", orchestrator: "Orchestrateur / sous-agents" },
       modes: {
         auto: { label: "Auto", desc: "Détecte le type de tâche dans le message et choisit le modèle." },
         plan: { label: "Plan", desc: "Planification, architecture, analyse avant de coder." },
         code: { label: "Code", desc: "Implémentation, refactorisation, modifications du code." },
         review: { label: "Revue", desc: "Revue de code, débogage, tests, sécurité." },
         fast: { label: "Rapide", desc: "Modifications simples et rapides, réponses courtes." },
+        orchestrator: { label: "Orchestrateur", desc: "Un modèle coordinateur qui délègue les sous-tâches aux sous-agents." },
       },
       prompts: {
         auto: "Classe brièvement la tâche et traite-la de la meilleure façon.",
@@ -244,6 +253,7 @@
         code: "Implémente la modification directement dans le code. Respecte les conventions du projet, ajoute ou mets à jour les tests et vérifie le résultat.",
         review: "Analyse le code pour trouver des bugs, régressions, problèmes de sécurité et cas limites. Donne des constats concrets avec l’emplacement et une correction suggérée.",
         fast: "Effectue une modification simple et rapide. Réponds de façon concise, sans analyse inutile.",
+        orchestrator: "Agis en tant qu’orchestrateur : découpe la tâche en sous-tâches indépendantes, délègue-les aux sous-agents, coordonne leurs résultats et vérifie le résultat final.",
       },
     },
     ja: {
@@ -276,13 +286,14 @@
       promptHint: "プロンプトはメッセージ欄に挿入されます。送信前に編集できます。",
       panelFooter: "Auto モードはメッセージからタスクの種類を検出してモデルを切り替えます。設定はこのクライアントにローカル保存されます。",
       autoDetected: "Auto 検出: {category}",
-      categories: { plan: "計画 / 分析", code: "コード / 実装", review: "レビュー / デバッグ", fast: "高速 / 簡単" },
+      categories: { plan: "計画 / 分析", code: "コード / 実装", review: "レビュー / デバッグ", fast: "高速 / 簡単", orchestrator: "オーケストレーター / サブエージェント" },
       modes: {
         auto: { label: "Auto", desc: "メッセージからタスクの種類を検出し、モデルを選びます。" },
         plan: { label: "計画", desc: "コーディング前の計画、設計、分析。" },
         code: { label: "コード", desc: "実装、リファクタリング、コード変更。" },
         review: { label: "レビュー", desc: "コードレビュー、デバッグ、テスト、セキュリティ。" },
         fast: { label: "高速", desc: "素早い簡単な変更と短い回答。" },
+        orchestrator: { label: "オーケストレーター", desc: "サブエージェントにサブタスクを委任する単一の調整モデル。" },
       },
       prompts: {
         auto: "タスクを簡単に分類し、最適な方法で対応してください。",
@@ -290,6 +301,7 @@
         code: "変更をコードに直接実装してください。プロジェクトの規約に従い、テストを追加または更新して結果を確認してください。",
         review: "バグ、リグレッション、セキュリティ、エッジケースを観点にコードをレビューし、場所と修正案を具体的に示してください。",
         fast: "シンプルですぐ終わる変更を行い、余計な分析なしで簡潔に回答してください。",
+        orchestrator: "オーケストレーターとして動作してください：タスクを独立したサブタスクに分割し、サブエージェントに委任して結果を調整し、最終結果を検証してください。",
       },
     },
     ko: {
@@ -322,13 +334,14 @@
       promptHint: "프롬프트가 메시지 입력란에 삽입됩니다. 보내기 전에 수정할 수 있습니다.",
       panelFooter: "Auto 모드는 메시지에서 작업 유형을 감지해 모델을 전환합니다. 설정은 이 클라이언트에 로컬로 저장됩니다.",
       autoDetected: "Auto 감지: {category}",
-      categories: { plan: "계획 / 분석", code: "코드 / 구현", review: "리뷰 / 디버그", fast: "빠름 / 간단" },
+      categories: { plan: "계획 / 분석", code: "코드 / 구현", review: "리뷰 / 디버그", fast: "빠름 / 간단", orchestrator: "오케스트레이터 / 서브에이전트" },
       modes: {
         auto: { label: "Auto", desc: "메시지에서 작업 유형을 감지하고 모델을 선택합니다." },
         plan: { label: "계획", desc: "코딩 전 계획, 설계, 분석." },
         code: { label: "코드", desc: "구현, 리팩터링, 코드 변경." },
         review: { label: "리뷰", desc: "코드 리뷰, 디버깅, 테스트, 보안." },
         fast: { label: "빠름", desc: "빠르고 간단한 변경과 짧은 답변." },
+        orchestrator: { label: "오케스트레이터", desc: "서브에이전트에게 하위 작업을 위임하는 단일 조정 모델." },
       },
       prompts: {
         auto: "작업을 간단히 분류하고 가장 적절한 방법으로 처리하세요.",
@@ -336,6 +349,7 @@
         code: "변경 사항을 코드에 직접 구현하세요. 프로젝트 규칙을 따르고 테스트를 추가하거나 갱신한 뒤 결과를 확인하세요.",
         review: "버그, 회귀, 보안 문제, 경계 조건을 중심으로 코드를 검토하고 위치와 수정 제안을 구체적으로 제시하세요.",
         fast: "간단하고 빠른 변경을 수행하고 불필요한 분석 없이 간결하게 답하세요.",
+        orchestrator: "오케스트레이터로 동작하세요: 작업을 독립적인 하위 작업으로 나누고 서브에이전트에게 위임한 뒤 결과를 조율하고 최종 결과를 검증하세요.",
       },
     },
     "pt-BR": {
@@ -368,13 +382,14 @@
       promptHint: "O prompt será inserido no campo da mensagem — você pode editá-lo antes de enviar.",
       panelFooter: "O modo Auto detecta o tipo de tarefa na mensagem e troca o modelo. As configurações são salvas localmente neste cliente.",
       autoDetected: "Auto detectou: {category}",
-      categories: { plan: "Plano / análise", code: "Código / implementação", review: "Revisão / depuração", fast: "Rápido / simples" },
+      categories: { plan: "Plano / análise", code: "Código / implementação", review: "Revisão / depuração", fast: "Rápido / simples", orchestrator: "Orquestrador / subagentes" },
       modes: {
         auto: { label: "Auto", desc: "Detecta o tipo de tarefa na mensagem e escolhe o modelo." },
         plan: { label: "Plano", desc: "Planejamento, arquitetura e análise antes de codar." },
         code: { label: "Código", desc: "Implementação, refatoração, alterações de código." },
         review: { label: "Revisão", desc: "Revisão de código, depuração, testes, segurança." },
         fast: { label: "Rápido", desc: "Alterações simples e rápidas e respostas curtas." },
+        orchestrator: { label: "Orquestrador", desc: "Um modelo coordenador que delega subtarefas para subagentes." },
       },
       prompts: {
         auto: "Classifique brevemente a tarefa e resolva da melhor forma.",
@@ -382,6 +397,7 @@
         code: "Implemente a mudança diretamente no código. Siga as convenções do projeto, adicione ou atualize testes e verifique o resultado.",
         review: "Revise o código em busca de bugs, regressões, problemas de segurança e casos de borda. Dê achados concretos com localização e correção sugerida.",
         fast: "Faça uma alteração simples e rápida. Responda de forma concisa, sem análise desnecessária.",
+        orchestrator: "Atue como orquestrador: divida a tarefa em subtarefas independentes, delegue-as a subagentes, coordene os resultados e verifique o resultado final.",
       },
     },
     ru: {
@@ -414,13 +430,14 @@
       promptHint: "Промпт будет вставлен в поле сообщения — его можно отредактировать перед отправкой.",
       panelFooter: "Режим Auto определяет тип задачи по тексту сообщения и переключает модель. Настройки сохраняются локально в этом клиенте.",
       autoDetected: "Auto определил: {category}",
-      categories: { plan: "План / анализ", code: "Код / реализация", review: "Ревью / отладка", fast: "Быстро / просто" },
+      categories: { plan: "План / анализ", code: "Код / реализация", review: "Ревью / отладка", fast: "Быстро / просто", orchestrator: "Оркестратор / субагенты" },
       modes: {
         auto: { label: "Auto", desc: "Определяет тип задачи по сообщению и выбирает модель." },
         plan: { label: "План", desc: "Планирование, архитектура, анализ перед кодом." },
         code: { label: "Код", desc: "Реализация, рефакторинг, изменения кода." },
         review: { label: "Ревью", desc: "Ревью кода, отладка, тесты, безопасность." },
         fast: { label: "Быстро", desc: "Простые быстрые изменения и короткие ответы." },
+        orchestrator: { label: "Оркестратор", desc: "Единая модель-координатор, делегирующая подзадачи субагентам." },
       },
       prompts: {
         auto: "Кратко классифицируй задачу и выполни её наилучшим образом.",
@@ -428,6 +445,7 @@
         code: "Реализуй изменение прямо в коде. Следуй соглашениям проекта, добавь или обнови тесты и проверь результат.",
         review: "Проверь код на ошибки, регрессии, проблемы безопасности и краевые случаи. Дай конкретные замечания с адресом и предложенным исправлением.",
         fast: "Внеси простое быстрое изменение. Отвечай кратко, без лишнего анализа.",
+        orchestrator: "Действуй как оркестратор: разбей задачу на независимые подзадачи, делегируй их субагентам, скоординируй результаты и проверь итог.",
       },
     },
     sv: {
@@ -460,13 +478,14 @@
       promptHint: "Promptern infogas i meddelandefältet — du kan redigera den innan du skickar.",
       panelFooter: "Auto-läget identifierar uppgiftstypen från meddelandet och byter modell. Inställningar sparas lokalt i den här klienten.",
       autoDetected: "Auto identifierade: {category}",
-      categories: { plan: "Plan / analys", code: "Kod / implementering", review: "Granskning / felsökning", fast: "Snabb / enkel" },
+      categories: { plan: "Plan / analys", code: "Kod / implementering", review: "Granskning / felsökning", fast: "Snabb / enkel", orchestrator: "Orkestrerare / underagenter" },
       modes: {
         auto: { label: "Auto", desc: "Identifierar uppgiftstypen från meddelandet och väljer modell." },
         plan: { label: "Plan", desc: "Planering, arkitektur, analys innan kodning." },
         code: { label: "Kod", desc: "Implementering, refaktorering, kodändringar." },
         review: { label: "Granskning", desc: "Kodgranskning, felsökning, tester, säkerhet." },
         fast: { label: "Snabb", desc: "Snabba enkla ändringar och korta svar." },
+        orchestrator: { label: "Orkestrerare", desc: "En samordnande modell som delegerar deluppgifter till underagenter." },
       },
       prompts: {
         auto: "Klassificera uppgiften kort och hantera den på bästa sätt.",
@@ -474,6 +493,7 @@
         code: "Implementera ändringen direkt i koden. Följ projektets konventioner, lägg till eller uppdatera tester och verifiera resultatet.",
         review: "Granska koden efter buggar, regressioner, säkerhetsproblem och kantfall. Ge konkreta fynd med plats och föreslagen rättning.",
         fast: "Gör en enkel, snabb ändring. Svara kortfattat utan onödig analys.",
+        orchestrator: "Agera som orkestrerare: dela upp uppgiften i oberoende deluppgifter, delegera dem till underagenter, samordna resultaten och verifiera slutresultatet.",
       },
     },
     zh: {
@@ -506,13 +526,14 @@
       promptHint: "提示词将插入到消息输入框，你可以在发送前编辑。",
       panelFooter: "Auto 模式会根据消息内容识别任务类型并切换模型。设置保存在此客户端本地。",
       autoDetected: "Auto 识别为：{category}",
-      categories: { plan: "计划 / 分析", code: "代码 / 实现", review: "审查 / 调试", fast: "快速 / 简单" },
+      categories: { plan: "计划 / 分析", code: "代码 / 实现", review: "审查 / 调试", fast: "快速 / 简单", orchestrator: "编排器 / 子代理" },
       modes: {
         auto: { label: "Auto", desc: "根据消息内容识别任务类型并选择模型。" },
         plan: { label: "计划", desc: "编码前的规划、架构和分析。" },
         code: { label: "代码", desc: "实现、重构和代码修改。" },
         review: { label: "审查", desc: "代码审查、调试、测试和安全。" },
         fast: { label: "快速", desc: "快速简单修改和简短回答。" },
+        orchestrator: { label: "编排器", desc: "单个协调模型，将子任务委派给子代理。" },
       },
       prompts: {
         auto: "简要分类任务并以最佳方式完成。",
@@ -520,6 +541,7 @@
         code: "直接在代码中实现更改。遵循项目约定，添加或更新测试并验证结果。",
         review: "检查代码中的错误、回归、安全问题和边界情况。给出包含位置和修复建议的具体发现。",
         fast: "进行简单快速的更改。回答简洁，不做多余分析。",
+        orchestrator: "作为编排器工作：将任务拆分为独立的子任务，委派给子代理执行，协调各自结果并验证最终成果。",
       },
     },
   };
@@ -591,6 +613,7 @@
     code: ["DeepSeek V4.1 Flash 1214", "DeepSeek V4 Pro", "Claude Sonnet 5.5", "GLM-5.3", "Gemini Hydrogen"],
     review: ["Gemini Hydrogen", "Claude Opus 5.5", "Claude Sonnet 5.5", "DeepSeek V4 Pro"],
     fast: ["Claude Haiku 5.5", "GLM-5.3-Flash", "DeepSeek V4.1 Flash 1214 Fast", "Gemini Neon", "Gemini Helium"],
+    orchestrator: ["Orchestrator (Neon)", "Orchestrator (Carbon)", "Gemini Hydrogen", "Gemini Neon", "Claude Opus 5.5"],
   };
 
   const ICONS = {
@@ -770,6 +793,9 @@
       /(\breview\b|code review|audyt|\baudit\b|sprawdź|sprawdz|debug|\bbug\b|błąd|blad|błędy|bledy|napraw|\bfix\b|regresj|\btest(y|y|ach)?\b|refactor|refaktor|bezpieczeństw|security|wydajnoś|performance|optymalizuj)/i;
     const fastRe =
       /(\brename\b|zmień|zmien|dodaj|dodać|usuń|usun|literówk|literowk|formatuj|\bformat\b|komentarz|\bcomment\b|readme|dokumentacj|\bdocs\b|commit|tłumacz|przetłumacz|podmień|podmien)/i;
+    const orchestratorRe =
+      /(orkiestr|orchestrat|subagent|sub-agent|podagent|deleguj|delegate|równoleg|parallel|multi-agent|swarm)/i;
+    if (orchestratorRe.test(t)) return "orchestrator";
     if (planRe.test(t)) return "plan";
     if (reviewRe.test(t)) return "review";
     if (t.length <= 140 && fastRe.test(t)) return "fast";
