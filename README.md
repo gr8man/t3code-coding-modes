@@ -1,24 +1,24 @@
 # T3 Code — Coding Modes
 
-Lokalny dodatek do T3 Code 0.1.17 (Custom Frontend), który dodaje:
+A local add-on for T3 Code 0.1.17 (Custom Frontend) that adds:
 
-- **selektor trybu obok wyboru modelu** w composerze: `Auto`, `Plan`, `Kod`, `Review`, `Fast`, `Orkiestrator`,
-- **panel po prawej stronie** z wyborem modelu dla każdego typu zadania, edycją prompta oraz opcjami **RO / MCP** per tryb,
-- **tryb Auto**, który wykrywa typ zadania z treści wiadomości (wielojęzycznie) i przełącza model na przypisany do kategorii,
-- **tryb Orkiestrator** — jeden model koordynujący, który deleguje podzadania do subagentów,
-- wstawianie/zastępowanie prompta w polu wiadomości wraz z automatycznymi ograniczeniami RO/MCP.
+- a **mode selector next to the model picker** in the composer: `Auto`, `Plan`, `Code`, `Review`, `Fast`, `Orchestrator`,
+- a **right-side panel** with per-task model selection, editable prompts, and **RO / MCP** options per mode,
+- **Auto mode**, which detects the task type from the message (multilingual) and switches to the model mapped to that category,
+- an **Orchestrator mode** — one coordinating model that delegates subtasks to subagents,
+- prompt insertion/replacement in the message box, with automatic RO/MCP constraints appended.
 
-> Oficjalne API pluginów T3 Code (PR #40222) nie jest jeszcze wydane w wersji 0.1.17, dlatego dodatek działa jako nakładka na frontend ładowana przez wspierany mechanizm **Custom Frontend**.
+> T3 Code's official plugin API (PR #40222) is not available in 0.1.17 yet, so this add-on works as a frontend overlay loaded through the supported **Custom Frontend** mechanism.
 
-## Instalacja
+## Installation
 
-> **Uwaga:** okno **View → Use Custom Frontend…** w T3 Code nie przyjmuje adresu repozytorium GitHub. Akceptuje tylko:
-> - ścieżkę do lokalnego folderu z `index.html` (czyli wygenerowany `frontend/`), albo
-> - URL działającego serwera developerskiego T3 Code (`vp run dev:web`, podpisany przez wtyczkę Vite T3).
+> **Note:** T3 Code's **View → Use Custom Frontend…** dialog does not accept a GitHub repository URL. It only accepts:
+> - a path to a local folder containing `index.html` (the generated `frontend/` directory), or
+> - a URL of a running T3 Code development server (`vp run dev:web`, signed by the T3 Vite plugin).
 >
-> Sam link `https://github.com/gr8man/t3code-coding-modes` nie zainstaluje dodatku w tym oknie — trzeba najpierw sklonować repo i zbudować `frontend/` lokalnie.
+> The plain link `https://github.com/gr8man/t3code-coding-modes` will not install the add-on in that dialog — you need to clone the repo and build `frontend/` locally first.
 
-Wymagania: zainstalowana aplikacja T3 Code Desktop (Linux: `/opt/T3 Code (Beta)/resources/app.asar`, można nadpisać przez `T3CODE_ASAR`) oraz Node.js 22+.
+Requirements: installed T3 Code Desktop (on Linux: `/opt/T3 Code (Beta)/resources/app.asar`, override with `T3CODE_ASAR`) and Node.js 22+.
 
 ```bash
 git clone https://github.com/gr8man/t3code-coding-modes.git
@@ -26,77 +26,77 @@ cd t3code-coding-modes
 ./install.sh
 ```
 
-Wersja jednolinijkowa:
+One-liner version:
 
 ```bash
 git clone https://github.com/gr8man/t3code-coding-modes.git ~/.local/share/t3code-custom-frontends/coding-modes && ~/.local/share/t3code-custom-frontends/coding-modes/install.sh
 ```
 
-Skrypt wyciąga aktualny frontend z zainstalowanej aplikacji T3 Code, kopiuje go do `frontend/` i wstrzykuje dodatek (`addon/coding-modes.js`, `addon/coding-modes.css`).
+The script extracts the current frontend from the installed T3 Code app, copies it to `frontend/`, and injects the add-on (`addon/coding-modes.js`, `addon/coding-modes.css`).
 
-Następnie w T3 Code:
+Then in T3 Code:
 
-1. `View → Use Custom Frontend…` (Linux: najpierw tapnij `Alt`, żeby pokazać menu).
-2. Wklej ścieżkę wypisaną przez `install.sh` (zwykle `<repo>/frontend`).
-3. `Trust and Use` — okno się przeładuje.
+1. `View → Use Custom Frontend…` (on Linux, tap `Alt` first to show the menu).
+2. Paste the path printed by `install.sh` (usually `<repo>/frontend`).
+3. `Trust and Use` — the window reloads.
 
-Cofnięcie: `View → Restore Bundled Frontend`.
+To undo: `View → Restore Bundled Frontend`.
 
-Po aktualizacji T3 Code uruchom ponownie:
+After updating T3 Code, run again:
 
 ```bash
 ./install.sh
 ```
 
-## Co jest w panelu po prawej
+## Right-side panel
 
-- **Tryb** — Auto / Plan / Kod / Review / Fast / Orkiestrator.
-- **Modele do zadań** — model dla: Plan/analiza, Kod/implementacja, Review/debug, Fast/proste, Orkiestrator/subagenci. Kliknięcie w model otwiera okno wyboru modeli T3 (z wyszukiwarką i providerami); wybór zapisuje się dla danej kategorii bez zmiany bieżącego modelu w composerze, jeśli kategoria nie jest aktualnie używana. `Odśwież` pobiera aktualną listę modeli z pickera.
-- **Dostęp i MCP** — dla każdego trybu:
-  - `RO` — tryb tylko do odczytu (domyślnie włączony dla `Plan`, `Review`, `Orkiestrator`),
-  - `MCP` — `Dziedzicz` / `Włączone` / `Wyłączone` (domyślnie `Włączone` dla `Orkiestrator`, `Dziedzicz` dla pozostałych).
-  - Ograniczenia RO/MCP są automatycznie dopisywane do prompta przy wstawianiu/zastępowaniu. Dla `Orkiestratora` z RO prompt dodatkowo instruuje delegowanie każdego subagenta w trybie tylko do odczytu (`T3 interactionMode: "plan"`).
-- **Prompt** — wybór prompta per tryb, edycja treści, `Wstaw do wiadomości`, `Zastąp wiadomość`, `Przywróć domyślny`. Domyślne prompty są tylko fallbackiem — własne edycje zapisują się jako nadpisania.
+- **Mode** — Auto / Plan / Code / Review / Fast / Orchestrator.
+- **Models for tasks** — model for: Plan/analysis, Code/implementation, Review/debug, Fast/simple, Orchestrator/subagents. Clicking a model opens T3's model picker (with search and providers); the choice is saved for that category without changing the current composer model unless the category is active. `Refresh` fetches the current model list from the picker.
+- **Access & MCP** — for each mode:
+  - `RO` — read-only mode (enabled by default for `Plan`, `Review`, `Orchestrator`),
+  - `MCP` — `Inherit` / `On` / `Off` (defaults to `On` for `Orchestrator`, `Inherit` for the rest).
+  - RO/MCP constraints are automatically appended to the prompt on insert/replace. For `Orchestrator` with RO enabled, the prompt additionally instructs delegating every subagent in read-only mode (`T3 interactionMode: "plan"`).
+- **Prompt** — per-mode prompt selection, text editing, `Insert into message`, `Replace message`, `Restore default`. Default prompts are fallbacks only — your edits are stored as overrides.
 
-### Zamykanie panelu
+### Closing the panel
 
-Panel można zamknąć na cztery sposoby: przyciskiem `×` w nagłówku panelu, ponownym kliknięciem ikony suwaków w górnym pasku T3, klawiszem `Esc` albo kliknięciem poza panelem. Panel zaczyna się poniżej górnego paska, więc ikona w nagłówku pozostaje zawsze dostępna.
+You can close the panel in four ways: the `×` button in the panel header, clicking the sliders icon in T3's top bar again, pressing `Esc`, or clicking outside the panel. The panel starts below the top bar, so the header icon always stays accessible.
 
-## Język
+## Language
 
-Interfejs dodatku i domyślne prompty podążają za językiem wybranym w T3 Code (cookie `generaltranslation.locale` / `lang` dokumentu). Obsługiwane języki T3: `en`, `de`, `es`, `fr`, `ja`, `ko`, `pl`, `pt-BR`, `ru`, `sv`, `zh`. Zmiana języka w T3 przebudowuje chip i panel w ciągu maksymalnie ~1 s (lub od razu po przeładowaniu okna).
+The add-on UI and default prompts follow the language selected in T3 Code (`generaltranslation.locale` cookie / document `lang`). Supported T3 languages: `en`, `de`, `es`, `fr`, `ja`, `ko`, `pl`, `pt-BR`, `ru`, `sv`, `zh`. Switching the T3 language rebuilds the chip and panel within about 1 second (or immediately after the window reload).
 
-Domyślne przypisanie modeli (do zmiany w panelu):
+Default model mapping (editable in the panel):
 
-| Kategoria | Domyślny model |
+| Category | Default model |
 | --- | --- |
-| Plan / analiza | Gemini Hydrogen (Antigravity) |
-| Kod / implementacja | bieżący model w composerze, w praktyce DeepSeek V4.1 Flash 1214 (OpenCode Go) |
+| Plan / analysis | Gemini Hydrogen (Antigravity) |
+| Code / implementation | current composer model, in practice DeepSeek V4.1 Flash 1214 (OpenCode Go) |
 | Review / debug | Gemini Hydrogen (Antigravity) |
-| Fast / proste | Claude Haiku 5.5 (OpenCode Go) |
-| Orkiestrator / subagenci | Orchestrator (Neon) (Antigravity) |
+| Fast / simple | Claude Haiku 5.5 (OpenCode Go) |
+| Orchestrator / subagents | Orchestrator (Neon) (Antigravity) |
 
-Ustawienia (tryb, mapowanie modeli, prompty, opcje RO/MCP) zapisują się w `localStorage` (`t3code:coding-modes:v2`); stary klucz `v1` jest migrowany bez zapisanych promptów, żeby domyślne prompty mogły iść za językiem T3.
+Settings (mode, model mapping, prompts, RO/MCP options) are stored in `localStorage` (`t3code:coding-modes:v2`). The old `v1` key is migrated without stored prompts so default prompts can follow the T3 language.
 
-## Jak działa wykrywanie zadania w trybie Auto
+## How Auto detection works
 
-`Auto` klasyfikuje treść wiadomości heurystycznie, ze słowami kluczowymi w językach T3:
+`Auto` classifies the message heuristically, with keywords in the T3 languages:
 
-- orkiestracja/subagenci/równoległość → `Orkiestrator`,
-- review/debug/testy/bezpieczeństwo/wydajność → `Review`,
-- planowanie/architektura/analiza → `Plan`,
-- krótkie proste zmiany (literówka, README, rename, komentarz) → `Fast`,
-- pozostałe → `Kod`.
+- orchestration/subagents/parallel work → `Orchestrator`,
+- review/debug/tests/security/performance → `Review`,
+- planning/architecture/analysis → `Plan`,
+- short simple changes (typo, README, rename, comment) → `Fast`,
+- everything else → `Code`.
 
-Model w trybie Auto przełącza się ~0,6 s po zmianie treści wiadomości. Przełączanie odbywa się w tle (ukryty picker) i nie zabiera fokusu z pola wiadomości — można pisać dalej.
+In Auto mode the model switches about 0.6 s after the message text changes. Switching happens in the background (hidden picker) and never steals focus from the message field — you can keep typing.
 
-## Struktura
+## Structure
 
-- `addon/coding-modes.js` — logika dodatku.
-- `addon/coding-modes.css` — style chipu, menu i panelu (zmienne motywu T3).
-- `install.mjs` / `install.sh` — budowa folderu `frontend/` z zainstalowanej wersji T3 Code.
-- `frontend/` — generowany lokalnie, ignorowany przez git.
+- `addon/coding-modes.js` — add-on logic.
+- `addon/coding-modes.css` — chip, menu, and panel styles (using T3 theme variables).
+- `install.mjs` / `install.sh` — builds the `frontend/` folder from the installed T3 Code app.
+- `frontend/` — generated locally, ignored by git.
 
-## Licencja
+## License
 
 MIT
