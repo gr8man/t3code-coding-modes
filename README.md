@@ -11,12 +11,24 @@ Lokalny dodatek do T3 Code 0.1.17 (Custom Frontend), który dodaje:
 
 ## Instalacja
 
+> **Uwaga:** okno **View → Use Custom Frontend…** w T3 Code nie przyjmuje adresu repozytorium GitHub. Akceptuje tylko:
+> - ścieżkę do lokalnego folderu z `index.html` (czyli wygenerowany `frontend/`), albo
+> - URL działającego serwera developerskiego T3 Code (`vp run dev:web`, podpisany przez wtyczkę Vite T3).
+>
+> Sam link `https://github.com/gr8man/t3code-coding-modes` nie zainstaluje dodatku w tym oknie — trzeba najpierw sklonować repo i zbudować `frontend/` lokalnie.
+
 Wymagania: zainstalowana aplikacja T3 Code Desktop (Linux: `/opt/T3 Code (Beta)/resources/app.asar`, można nadpisać przez `T3CODE_ASAR`) oraz Node.js 22+.
 
 ```bash
 git clone https://github.com/gr8man/t3code-coding-modes.git
 cd t3code-coding-modes
 ./install.sh
+```
+
+Wersja jednolinijkowa:
+
+```bash
+git clone https://github.com/gr8man/t3code-coding-modes.git ~/.local/share/t3code-custom-frontends/coding-modes && ~/.local/share/t3code-custom-frontends/coding-modes/install.sh
 ```
 
 Skrypt wyciąga aktualny frontend z zainstalowanej aplikacji T3 Code, kopiuje go do `frontend/` i wstrzykuje dodatek (`addon/coding-modes.js`, `addon/coding-modes.css`).
