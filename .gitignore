@@ -1,0 +1,7 @@
+# Generated locally from the installed T3 Code app by install.sh
+frontend/
+frontend.tmp-*/
+*.tmp-*
+
+.DS_Store
+node_modules/
