@@ -7,30 +7,585 @@
 (function () {
   "use strict";
 
-  const STORAGE_KEY = "t3code:coding-modes:v1";
+  const STORAGE_KEY = "t3code:coding-modes:v2";
+  const STORAGE_KEY_V1 = "t3code:coding-modes:v1";
   const MODELS_CACHE_KEY = "t3code:coding-modes:models:v1";
   const PANEL_WIDTH = 380;
 
-  const MODES = [
-    { id: "auto", label: "Auto", desc: "Wykrywa typ zadania z treści wiadomości i dobiera model." },
-    { id: "plan", label: "Plan", desc: "Planowanie, architektura, analiza przed kodowaniem." },
-    { id: "code", label: "Kod", desc: "Implementacja, refaktor, zmiany w kodzie." },
-    { id: "review", label: "Review", desc: "Przegląd kodu, debug, testy, bezpieczeństwo." },
-    { id: "fast", label: "Fast", desc: "Szybkie, proste zmiany i krótkie odpowiedzi." },
-  ];
-  const CATEGORIES = [
-    { id: "plan", label: "Plan / analiza" },
-    { id: "code", label: "Kod / implementacja" },
-    { id: "review", label: "Review / debug" },
-    { id: "fast", label: "Fast / proste" },
-  ];
-  const DEFAULT_PROMPTS = {
-    auto: "Krótko zaklasyfikuj zadanie i wykonaj je w najlepszy sposób.",
-    plan: "Najpierw przeanalizuj zadanie i przedstaw plan krok po kroku. Nie edytuj plików, dopóki nie poproszę o implementację.",
-    code: "Zaimplementuj zmianę bezpośrednio w kodzie. Trzymaj się konwencji projektu, dodaj lub zaktualizuj testy i sprawdź wynik.",
-    review: "Przeanalizuj kod pod kątem błędów, regresji, bezpieczeństwa i przypadków brzegowych. Podaj konkretne uwagi z lokalizacją i propozycją poprawki.",
-    fast: "Wykonaj prostą, szybką zmianę. Odpowiadaj zwięźle, bez zbędnych analiz.",
+  const MODE_IDS = ["auto", "plan", "code", "review", "fast"];
+  const CATEGORY_IDS = ["plan", "code", "review", "fast"];
+
+  const MESSAGES = {
+    en: {
+      chipMode: "Mode: {mode}",
+      chipAuto: "Mode: Auto · {category}",
+      chipAria: "Coding mode: {mode}",
+      chipFlash: "Switching model…",
+      menuAria: "Coding mode",
+      menuPanel: "Set models and prompts…",
+      headerAria: "Coding modes",
+      headerTitle: "Coding modes — models and prompts",
+      panelTitle: "Coding modes",
+      panelSubtitle: "Model and prompt for the task",
+      close: "Close",
+      sectionMode: "Mode",
+      sectionModels: "Models for tasks",
+      sectionPrompt: "Prompt",
+      refresh: "Refresh",
+      refreshTitle: "Refresh model list from picker",
+      loadingModels: "Loading models…",
+      chooseModel: "— choose a model —",
+      modelFor: "Model for",
+      pickModelTitle: "Choose a model in the T3 picker",
+      choosePrompt: "Choose prompt",
+      promptOptionSuffix: "mode prompt",
+      promptAria: "Prompt text",
+      insertMessage: "Insert into message",
+      replaceMessage: "Replace message",
+      restoreDefault: "Restore default",
+      promptHint: "The prompt will be inserted into the message field — you can edit it before sending.",
+      panelFooter: "Auto mode detects the task type from the message and switches the model. Settings are saved locally in this client.",
+      autoDetected: "Auto detected: {category}",
+      categories: { plan: "Plan / analysis", code: "Code / implementation", review: "Review / debug", fast: "Fast / simple" },
+      modes: {
+        auto: { label: "Auto", desc: "Detects the task type from the message and picks the model." },
+        plan: { label: "Plan", desc: "Planning, architecture, analysis before coding." },
+        code: { label: "Code", desc: "Implementation, refactoring, code changes." },
+        review: { label: "Review", desc: "Code review, debugging, tests, security." },
+        fast: { label: "Fast", desc: "Quick simple changes and short answers." },
+      },
+      prompts: {
+        auto: "Briefly classify the task and handle it in the best way.",
+        plan: "First analyze the task and present a step-by-step plan. Do not edit files until I ask for implementation.",
+        code: "Implement the change directly in the code. Follow the project conventions, add or update tests, and verify the result.",
+        review: "Review the code for bugs, regressions, security issues, and edge cases. Give concrete findings with location and a suggested fix.",
+        fast: "Make a simple, quick change. Keep answers concise, without unnecessary analysis.",
+      },
+    },
+    pl: {
+      chipMode: "Tryb: {mode}",
+      chipAuto: "Tryb: Auto · {category}",
+      chipAria: "Tryb kodowania: {mode}",
+      chipFlash: "Zmieniam model…",
+      menuAria: "Tryb kodowania",
+      menuPanel: "Ustaw modele i prompty…",
+      headerAria: "Tryby kodowania",
+      headerTitle: "Tryby kodowania — modele i prompty",
+      panelTitle: "Tryby kodowania",
+      panelSubtitle: "Model i prompt do zadania",
+      close: "Zamknij",
+      sectionMode: "Tryb",
+      sectionModels: "Modele do zadań",
+      sectionPrompt: "Prompt",
+      refresh: "Odśwież",
+      refreshTitle: "Odśwież listę modeli z pickera",
+      loadingModels: "Wczytywanie modeli…",
+      chooseModel: "— wybierz model —",
+      modelFor: "Model dla",
+      pickModelTitle: "Wybierz model w oknie T3",
+      choosePrompt: "Wybierz prompt",
+      promptOptionSuffix: "prompt trybu",
+      promptAria: "Treść prompta",
+      insertMessage: "Wstaw do wiadomości",
+      replaceMessage: "Zastąp wiadomość",
+      restoreDefault: "Przywróć domyślny",
+      promptHint: "Prompt zostanie wstawiony do pola wiadomości — możesz go przed wysłaniem poprawić.",
+      panelFooter: "Tryb Auto wykrywa typ zadania z treści wiadomości i przełącza model. Ustawienia zapisują się lokalnie w tym kliencie.",
+      autoDetected: "Auto wykrył: {category}",
+      categories: { plan: "Plan / analiza", code: "Kod / implementacja", review: "Review / debug", fast: "Fast / proste" },
+      modes: {
+        auto: { label: "Auto", desc: "Wykrywa typ zadania z treści wiadomości i dobiera model." },
+        plan: { label: "Plan", desc: "Planowanie, architektura, analiza przed kodowaniem." },
+        code: { label: "Kod", desc: "Implementacja, refaktor, zmiany w kodzie." },
+        review: { label: "Review", desc: "Przegląd kodu, debug, testy, bezpieczeństwo." },
+        fast: { label: "Fast", desc: "Szybkie, proste zmiany i krótkie odpowiedzi." },
+      },
+      prompts: {
+        auto: "Krótko zaklasyfikuj zadanie i wykonaj je w najlepszy sposób.",
+        plan: "Najpierw przeanalizuj zadanie i przedstaw plan krok po kroku. Nie edytuj plików, dopóki nie poproszę o implementację.",
+        code: "Zaimplementuj zmianę bezpośrednio w kodzie. Trzymaj się konwencji projektu, dodaj lub zaktualizuj testy i sprawdź wynik.",
+        review: "Przeanalizuj kod pod kątem błędów, regresji, bezpieczeństwa i przypadków brzegowych. Podaj konkretne uwagi z lokalizacją i propozycją poprawki.",
+        fast: "Wykonaj prostą, szybką zmianę. Odpowiadaj zwięźle, bez zbędnych analiz.",
+      },
+    },
+    de: {
+      chipMode: "Modus: {mode}",
+      chipAuto: "Modus: Auto · {category}",
+      chipAria: "Kodierungsmodus: {mode}",
+      chipFlash: "Modell wird gewechselt…",
+      menuAria: "Kodierungsmodus",
+      menuPanel: "Modelle und Prompts festlegen…",
+      headerAria: "Kodierungsmodi",
+      headerTitle: "Kodierungsmodi — Modelle und Prompts",
+      panelTitle: "Kodierungsmodi",
+      panelSubtitle: "Modell und Prompt für die Aufgabe",
+      close: "Schließen",
+      sectionMode: "Modus",
+      sectionModels: "Modelle für Aufgaben",
+      sectionPrompt: "Prompt",
+      refresh: "Aktualisieren",
+      refreshTitle: "Modellliste aus dem Picker aktualisieren",
+      loadingModels: "Modelle werden geladen…",
+      chooseModel: "— Modell wählen —",
+      modelFor: "Modell für",
+      pickModelTitle: "Modell im T3-Picker wählen",
+      choosePrompt: "Prompt wählen",
+      promptOptionSuffix: "Modus-Prompt",
+      promptAria: "Prompt-Text",
+      insertMessage: "In Nachricht einfügen",
+      replaceMessage: "Nachricht ersetzen",
+      restoreDefault: "Standard wiederherstellen",
+      promptHint: "Der Prompt wird in das Nachrichtenfeld eingefügt — du kannst ihn vor dem Senden bearbeiten.",
+      panelFooter: "Der Auto-Modus erkennt die Aufgabenart aus der Nachricht und wechselt das Modell. Einstellungen werden lokal in diesem Client gespeichert.",
+      autoDetected: "Auto erkannt: {category}",
+      categories: { plan: "Plan / Analyse", code: "Code / Implementierung", review: "Review / Debug", fast: "Schnell / einfach" },
+      modes: {
+        auto: { label: "Auto", desc: "Erkennt die Aufgabenart aus der Nachricht und wählt das Modell." },
+        plan: { label: "Plan", desc: "Planung, Architektur, Analyse vor dem Programmieren." },
+        code: { label: "Code", desc: "Implementierung, Refactoring, Codeänderungen." },
+        review: { label: "Review", desc: "Code-Review, Debugging, Tests, Sicherheit." },
+        fast: { label: "Schnell", desc: "Schnelle einfache Änderungen und kurze Antworten." },
+      },
+      prompts: {
+        auto: "Klassifiziere die Aufgabe kurz und erledige sie bestmöglich.",
+        plan: "Analysiere zuerst die Aufgabe und präsentiere einen Schritt-für-Schritt-Plan. Bearbeite keine Dateien, bis ich um die Umsetzung bitte.",
+        code: "Setze die Änderung direkt im Code um. Halte dich an die Projektkonventionen, ergänze oder aktualisiere Tests und prüfe das Ergebnis.",
+        review: "Prüfe den Code auf Fehler, Regressionen, Sicherheitsprobleme und Randfälle. Nenne konkrete Fundstellen mit Ort und Korrekturvorschlag.",
+        fast: "Führe eine einfache, schnelle Änderung durch. Antworte knapp, ohne unnötige Analyse.",
+      },
+    },
+    es: {
+      chipMode: "Modo: {mode}",
+      chipAuto: "Modo: Auto · {category}",
+      chipAria: "Modo de programación: {mode}",
+      chipFlash: "Cambiando modelo…",
+      menuAria: "Modo de programación",
+      menuPanel: "Configurar modelos y prompts…",
+      headerAria: "Modos de programación",
+      headerTitle: "Modos de programación — modelos y prompts",
+      panelTitle: "Modos de programación",
+      panelSubtitle: "Modelo y prompt para la tarea",
+      close: "Cerrar",
+      sectionMode: "Modo",
+      sectionModels: "Modelos para tareas",
+      sectionPrompt: "Prompt",
+      refresh: "Actualizar",
+      refreshTitle: "Actualizar la lista de modelos desde el selector",
+      loadingModels: "Cargando modelos…",
+      chooseModel: "— elige un modelo —",
+      modelFor: "Modelo para",
+      pickModelTitle: "Elige un modelo en el selector de T3",
+      choosePrompt: "Elige un prompt",
+      promptOptionSuffix: "prompt del modo",
+      promptAria: "Texto del prompt",
+      insertMessage: "Insertar en el mensaje",
+      replaceMessage: "Reemplazar mensaje",
+      restoreDefault: "Restaurar predeterminado",
+      promptHint: "El prompt se insertará en el campo del mensaje; puedes editarlo antes de enviar.",
+      panelFooter: "El modo Auto detecta el tipo de tarea en el mensaje y cambia el modelo. La configuración se guarda localmente en este cliente.",
+      autoDetected: "Auto detectó: {category}",
+      categories: { plan: "Plan / análisis", code: "Código / implementación", review: "Revisión / depuración", fast: "Rápido / simple" },
+      modes: {
+        auto: { label: "Auto", desc: "Detecta el tipo de tarea en el mensaje y elige el modelo." },
+        plan: { label: "Plan", desc: "Planificación, arquitectura y análisis antes de programar." },
+        code: { label: "Código", desc: "Implementación, refactorización, cambios en código." },
+        review: { label: "Revisión", desc: "Revisión de código, depuración, pruebas, seguridad." },
+        fast: { label: "Rápido", desc: "Cambios simples y rápidos y respuestas breves." },
+      },
+      prompts: {
+        auto: "Clasifica brevemente la tarea y resuélvela de la mejor manera.",
+        plan: "Primero analiza la tarea y presenta un plan paso a paso. No edites archivos hasta que pida la implementación.",
+        code: "Implementa el cambio directamente en el código. Sigue las convenciones del proyecto, añade o actualiza pruebas y verifica el resultado.",
+        review: "Revisa el código en busca de errores, regresiones, problemas de seguridad y casos límite. Da hallazgos concretos con ubicación y corrección sugerida.",
+        fast: "Haz un cambio simple y rápido. Responde de forma concisa, sin análisis innecesario.",
+      },
+    },
+    fr: {
+      chipMode: "Mode : {mode}",
+      chipAuto: "Mode : Auto · {category}",
+      chipAria: "Mode de programmation : {mode}",
+      chipFlash: "Changement de modèle…",
+      menuAria: "Mode de programmation",
+      menuPanel: "Définir les modèles et prompts…",
+      headerAria: "Modes de programmation",
+      headerTitle: "Modes de programmation — modèles et prompts",
+      panelTitle: "Modes de programmation",
+      panelSubtitle: "Modèle et prompt pour la tâche",
+      close: "Fermer",
+      sectionMode: "Mode",
+      sectionModels: "Modèles par tâche",
+      sectionPrompt: "Prompt",
+      refresh: "Actualiser",
+      refreshTitle: "Actualiser la liste des modèles depuis le sélecteur",
+      loadingModels: "Chargement des modèles…",
+      chooseModel: "— choisir un modèle —",
+      modelFor: "Modèle pour",
+      pickModelTitle: "Choisir un modèle dans le sélecteur T3",
+      choosePrompt: "Choisir un prompt",
+      promptOptionSuffix: "prompt du mode",
+      promptAria: "Texte du prompt",
+      insertMessage: "Insérer dans le message",
+      replaceMessage: "Remplacer le message",
+      restoreDefault: "Rétablir par défaut",
+      promptHint: "Le prompt sera inséré dans le champ du message — vous pourrez le modifier avant l’envoi.",
+      panelFooter: "Le mode Auto détecte le type de tâche dans le message et change de modèle. Les réglages sont enregistrés localement dans ce client.",
+      autoDetected: "Auto détecté : {category}",
+      categories: { plan: "Plan / analyse", code: "Code / implémentation", review: "Revue / débogage", fast: "Rapide / simple" },
+      modes: {
+        auto: { label: "Auto", desc: "Détecte le type de tâche dans le message et choisit le modèle." },
+        plan: { label: "Plan", desc: "Planification, architecture, analyse avant de coder." },
+        code: { label: "Code", desc: "Implémentation, refactorisation, modifications du code." },
+        review: { label: "Revue", desc: "Revue de code, débogage, tests, sécurité." },
+        fast: { label: "Rapide", desc: "Modifications simples et rapides, réponses courtes." },
+      },
+      prompts: {
+        auto: "Classe brièvement la tâche et traite-la de la meilleure façon.",
+        plan: "Analyse d’abord la tâche et présente un plan étape par étape. Ne modifie aucun fichier avant que je demande l’implémentation.",
+        code: "Implémente la modification directement dans le code. Respecte les conventions du projet, ajoute ou mets à jour les tests et vérifie le résultat.",
+        review: "Analyse le code pour trouver des bugs, régressions, problèmes de sécurité et cas limites. Donne des constats concrets avec l’emplacement et une correction suggérée.",
+        fast: "Effectue une modification simple et rapide. Réponds de façon concise, sans analyse inutile.",
+      },
+    },
+    ja: {
+      chipMode: "モード: {mode}",
+      chipAuto: "モード: Auto · {category}",
+      chipAria: "コーディングモード: {mode}",
+      chipFlash: "モデルを切り替え中…",
+      menuAria: "コーディングモード",
+      menuPanel: "モデルとプロンプトを設定…",
+      headerAria: "コーディングモード",
+      headerTitle: "コーディングモード — モデルとプロンプト",
+      panelTitle: "コーディングモード",
+      panelSubtitle: "タスクに応じたモデルとプロンプト",
+      close: "閉じる",
+      sectionMode: "モード",
+      sectionModels: "タスク別モデル",
+      sectionPrompt: "プロンプト",
+      refresh: "更新",
+      refreshTitle: "ピッカーからモデル一覧を更新",
+      loadingModels: "モデルを読み込み中…",
+      chooseModel: "— モデルを選択 —",
+      modelFor: "モデル:",
+      pickModelTitle: "T3 のピッカーでモデルを選択",
+      choosePrompt: "プロンプトを選択",
+      promptOptionSuffix: "モードのプロンプト",
+      promptAria: "プロンプト本文",
+      insertMessage: "メッセージに挿入",
+      replaceMessage: "メッセージを置換",
+      restoreDefault: "デフォルトに戻す",
+      promptHint: "プロンプトはメッセージ欄に挿入されます。送信前に編集できます。",
+      panelFooter: "Auto モードはメッセージからタスクの種類を検出してモデルを切り替えます。設定はこのクライアントにローカル保存されます。",
+      autoDetected: "Auto 検出: {category}",
+      categories: { plan: "計画 / 分析", code: "コード / 実装", review: "レビュー / デバッグ", fast: "高速 / 簡単" },
+      modes: {
+        auto: { label: "Auto", desc: "メッセージからタスクの種類を検出し、モデルを選びます。" },
+        plan: { label: "計画", desc: "コーディング前の計画、設計、分析。" },
+        code: { label: "コード", desc: "実装、リファクタリング、コード変更。" },
+        review: { label: "レビュー", desc: "コードレビュー、デバッグ、テスト、セキュリティ。" },
+        fast: { label: "高速", desc: "素早い簡単な変更と短い回答。" },
+      },
+      prompts: {
+        auto: "タスクを簡単に分類し、最適な方法で対応してください。",
+        plan: "まずタスクを分析し、手順を段階的に提示してください。実装を頼むまでファイルは編集しないでください。",
+        code: "変更をコードに直接実装してください。プロジェクトの規約に従い、テストを追加または更新して結果を確認してください。",
+        review: "バグ、リグレッション、セキュリティ、エッジケースを観点にコードをレビューし、場所と修正案を具体的に示してください。",
+        fast: "シンプルですぐ終わる変更を行い、余計な分析なしで簡潔に回答してください。",
+      },
+    },
+    ko: {
+      chipMode: "모드: {mode}",
+      chipAuto: "모드: Auto · {category}",
+      chipAria: "코딩 모드: {mode}",
+      chipFlash: "모델 변경 중…",
+      menuAria: "코딩 모드",
+      menuPanel: "모델 및 프롬프트 설정…",
+      headerAria: "코딩 모드",
+      headerTitle: "코딩 모드 — 모델 및 프롬프트",
+      panelTitle: "코딩 모드",
+      panelSubtitle: "작업에 맞는 모델과 프롬프트",
+      close: "닫기",
+      sectionMode: "모드",
+      sectionModels: "작업별 모델",
+      sectionPrompt: "프롬프트",
+      refresh: "새로고침",
+      refreshTitle: "선택기에서 모델 목록 새로고침",
+      loadingModels: "모델 불러오는 중…",
+      chooseModel: "— 모델 선택 —",
+      modelFor: "모델:",
+      pickModelTitle: "T3 선택기에서 모델 선택",
+      choosePrompt: "프롬프트 선택",
+      promptOptionSuffix: "모드 프롬프트",
+      promptAria: "프롬프트 내용",
+      insertMessage: "메시지에 삽입",
+      replaceMessage: "메시지 대체",
+      restoreDefault: "기본값 복원",
+      promptHint: "프롬프트가 메시지 입력란에 삽입됩니다. 보내기 전에 수정할 수 있습니다.",
+      panelFooter: "Auto 모드는 메시지에서 작업 유형을 감지해 모델을 전환합니다. 설정은 이 클라이언트에 로컬로 저장됩니다.",
+      autoDetected: "Auto 감지: {category}",
+      categories: { plan: "계획 / 분석", code: "코드 / 구현", review: "리뷰 / 디버그", fast: "빠름 / 간단" },
+      modes: {
+        auto: { label: "Auto", desc: "메시지에서 작업 유형을 감지하고 모델을 선택합니다." },
+        plan: { label: "계획", desc: "코딩 전 계획, 설계, 분석." },
+        code: { label: "코드", desc: "구현, 리팩터링, 코드 변경." },
+        review: { label: "리뷰", desc: "코드 리뷰, 디버깅, 테스트, 보안." },
+        fast: { label: "빠름", desc: "빠르고 간단한 변경과 짧은 답변." },
+      },
+      prompts: {
+        auto: "작업을 간단히 분류하고 가장 적절한 방법으로 처리하세요.",
+        plan: "먼저 작업을 분석하고 단계별 계획을 제시하세요. 구현을 요청하기 전까지 파일을 수정하지 마세요.",
+        code: "변경 사항을 코드에 직접 구현하세요. 프로젝트 규칙을 따르고 테스트를 추가하거나 갱신한 뒤 결과를 확인하세요.",
+        review: "버그, 회귀, 보안 문제, 경계 조건을 중심으로 코드를 검토하고 위치와 수정 제안을 구체적으로 제시하세요.",
+        fast: "간단하고 빠른 변경을 수행하고 불필요한 분석 없이 간결하게 답하세요.",
+      },
+    },
+    "pt-BR": {
+      chipMode: "Modo: {mode}",
+      chipAuto: "Modo: Auto · {category}",
+      chipAria: "Modo de programação: {mode}",
+      chipFlash: "Trocando modelo…",
+      menuAria: "Modo de programação",
+      menuPanel: "Definir modelos e prompts…",
+      headerAria: "Modos de programação",
+      headerTitle: "Modos de programação — modelos e prompts",
+      panelTitle: "Modos de programação",
+      panelSubtitle: "Modelo e prompt para a tarefa",
+      close: "Fechar",
+      sectionMode: "Modo",
+      sectionModels: "Modelos por tarefa",
+      sectionPrompt: "Prompt",
+      refresh: "Atualizar",
+      refreshTitle: "Atualizar lista de modelos pelo seletor",
+      loadingModels: "Carregando modelos…",
+      chooseModel: "— escolha um modelo —",
+      modelFor: "Modelo para",
+      pickModelTitle: "Escolha um modelo no seletor do T3",
+      choosePrompt: "Escolha o prompt",
+      promptOptionSuffix: "prompt do modo",
+      promptAria: "Texto do prompt",
+      insertMessage: "Inserir na mensagem",
+      replaceMessage: "Substituir mensagem",
+      restoreDefault: "Restaurar padrão",
+      promptHint: "O prompt será inserido no campo da mensagem — você pode editá-lo antes de enviar.",
+      panelFooter: "O modo Auto detecta o tipo de tarefa na mensagem e troca o modelo. As configurações são salvas localmente neste cliente.",
+      autoDetected: "Auto detectou: {category}",
+      categories: { plan: "Plano / análise", code: "Código / implementação", review: "Revisão / depuração", fast: "Rápido / simples" },
+      modes: {
+        auto: { label: "Auto", desc: "Detecta o tipo de tarefa na mensagem e escolhe o modelo." },
+        plan: { label: "Plano", desc: "Planejamento, arquitetura e análise antes de codar." },
+        code: { label: "Código", desc: "Implementação, refatoração, alterações de código." },
+        review: { label: "Revisão", desc: "Revisão de código, depuração, testes, segurança." },
+        fast: { label: "Rápido", desc: "Alterações simples e rápidas e respostas curtas." },
+      },
+      prompts: {
+        auto: "Classifique brevemente a tarefa e resolva da melhor forma.",
+        plan: "Primeiro analise a tarefa e apresente um plano passo a passo. Não edite arquivos até que eu peça a implementação.",
+        code: "Implemente a mudança diretamente no código. Siga as convenções do projeto, adicione ou atualize testes e verifique o resultado.",
+        review: "Revise o código em busca de bugs, regressões, problemas de segurança e casos de borda. Dê achados concretos com localização e correção sugerida.",
+        fast: "Faça uma alteração simples e rápida. Responda de forma concisa, sem análise desnecessária.",
+      },
+    },
+    ru: {
+      chipMode: "Режим: {mode}",
+      chipAuto: "Режим: Auto · {category}",
+      chipAria: "Режим программирования: {mode}",
+      chipFlash: "Смена модели…",
+      menuAria: "Режим программирования",
+      menuPanel: "Настроить модели и промпты…",
+      headerAria: "Режимы программирования",
+      headerTitle: "Режимы программирования — модели и промпты",
+      panelTitle: "Режимы программирования",
+      panelSubtitle: "Модель и промпт под задачу",
+      close: "Закрыть",
+      sectionMode: "Режим",
+      sectionModels: "Модели для задач",
+      sectionPrompt: "Промпт",
+      refresh: "Обновить",
+      refreshTitle: "Обновить список моделей из пикера",
+      loadingModels: "Загрузка моделей…",
+      chooseModel: "— выберите модель —",
+      modelFor: "Модель для",
+      pickModelTitle: "Выбрать модель в пикере T3",
+      choosePrompt: "Выберите промпт",
+      promptOptionSuffix: "промпт режима",
+      promptAria: "Текст промпта",
+      insertMessage: "Вставить в сообщение",
+      replaceMessage: "Заменить сообщение",
+      restoreDefault: "Сбросить по умолчанию",
+      promptHint: "Промпт будет вставлен в поле сообщения — его можно отредактировать перед отправкой.",
+      panelFooter: "Режим Auto определяет тип задачи по тексту сообщения и переключает модель. Настройки сохраняются локально в этом клиенте.",
+      autoDetected: "Auto определил: {category}",
+      categories: { plan: "План / анализ", code: "Код / реализация", review: "Ревью / отладка", fast: "Быстро / просто" },
+      modes: {
+        auto: { label: "Auto", desc: "Определяет тип задачи по сообщению и выбирает модель." },
+        plan: { label: "План", desc: "Планирование, архитектура, анализ перед кодом." },
+        code: { label: "Код", desc: "Реализация, рефакторинг, изменения кода." },
+        review: { label: "Ревью", desc: "Ревью кода, отладка, тесты, безопасность." },
+        fast: { label: "Быстро", desc: "Простые быстрые изменения и короткие ответы." },
+      },
+      prompts: {
+        auto: "Кратко классифицируй задачу и выполни её наилучшим образом.",
+        plan: "Сначала проанализируй задачу и предложи пошаговый план. Не редактируй файлы, пока я не попрошу реализацию.",
+        code: "Реализуй изменение прямо в коде. Следуй соглашениям проекта, добавь или обнови тесты и проверь результат.",
+        review: "Проверь код на ошибки, регрессии, проблемы безопасности и краевые случаи. Дай конкретные замечания с адресом и предложенным исправлением.",
+        fast: "Внеси простое быстрое изменение. Отвечай кратко, без лишнего анализа.",
+      },
+    },
+    sv: {
+      chipMode: "Läge: {mode}",
+      chipAuto: "Läge: Auto · {category}",
+      chipAria: "Kodläge: {mode}",
+      chipFlash: "Byter modell…",
+      menuAria: "Kodläge",
+      menuPanel: "Ställ in modeller och prompter…",
+      headerAria: "Kodlägen",
+      headerTitle: "Kodlägen — modeller och prompter",
+      panelTitle: "Kodlägen",
+      panelSubtitle: "Modell och prompt för uppgiften",
+      close: "Stäng",
+      sectionMode: "Läge",
+      sectionModels: "Modeller för uppgifter",
+      sectionPrompt: "Prompt",
+      refresh: "Uppdatera",
+      refreshTitle: "Uppdatera modellistan från väljaren",
+      loadingModels: "Laddar modeller…",
+      chooseModel: "— välj en modell —",
+      modelFor: "Modell för",
+      pickModelTitle: "Välj en modell i T3-väljaren",
+      choosePrompt: "Välj prompt",
+      promptOptionSuffix: "lägesprompt",
+      promptAria: "Prompttext",
+      insertMessage: "Infoga i meddelande",
+      replaceMessage: "Ersätt meddelande",
+      restoreDefault: "Återställ standard",
+      promptHint: "Promptern infogas i meddelandefältet — du kan redigera den innan du skickar.",
+      panelFooter: "Auto-läget identifierar uppgiftstypen från meddelandet och byter modell. Inställningar sparas lokalt i den här klienten.",
+      autoDetected: "Auto identifierade: {category}",
+      categories: { plan: "Plan / analys", code: "Kod / implementering", review: "Granskning / felsökning", fast: "Snabb / enkel" },
+      modes: {
+        auto: { label: "Auto", desc: "Identifierar uppgiftstypen från meddelandet och väljer modell." },
+        plan: { label: "Plan", desc: "Planering, arkitektur, analys innan kodning." },
+        code: { label: "Kod", desc: "Implementering, refaktorering, kodändringar." },
+        review: { label: "Granskning", desc: "Kodgranskning, felsökning, tester, säkerhet." },
+        fast: { label: "Snabb", desc: "Snabba enkla ändringar och korta svar." },
+      },
+      prompts: {
+        auto: "Klassificera uppgiften kort och hantera den på bästa sätt.",
+        plan: "Analysera först uppgiften och presentera en steg-för-steg-plan. Redigera inte filer förrän jag ber om implementation.",
+        code: "Implementera ändringen direkt i koden. Följ projektets konventioner, lägg till eller uppdatera tester och verifiera resultatet.",
+        review: "Granska koden efter buggar, regressioner, säkerhetsproblem och kantfall. Ge konkreta fynd med plats och föreslagen rättning.",
+        fast: "Gör en enkel, snabb ändring. Svara kortfattat utan onödig analys.",
+      },
+    },
+    zh: {
+      chipMode: "模式：{mode}",
+      chipAuto: "模式：Auto · {category}",
+      chipAria: "编码模式：{mode}",
+      chipFlash: "正在切换模型…",
+      menuAria: "编码模式",
+      menuPanel: "设置模型和提示词…",
+      headerAria: "编码模式",
+      headerTitle: "编码模式 — 模型和提示词",
+      panelTitle: "编码模式",
+      panelSubtitle: "为任务选择模型和提示词",
+      close: "关闭",
+      sectionMode: "模式",
+      sectionModels: "按任务选择模型",
+      sectionPrompt: "提示词",
+      refresh: "刷新",
+      refreshTitle: "从选择器刷新模型列表",
+      loadingModels: "正在加载模型…",
+      chooseModel: "— 选择模型 —",
+      modelFor: "模型用于",
+      pickModelTitle: "在 T3 选择器中选择模型",
+      choosePrompt: "选择提示词",
+      promptOptionSuffix: "模式提示词",
+      promptAria: "提示词内容",
+      insertMessage: "插入到消息",
+      replaceMessage: "替换消息",
+      restoreDefault: "恢复默认",
+      promptHint: "提示词将插入到消息输入框，你可以在发送前编辑。",
+      panelFooter: "Auto 模式会根据消息内容识别任务类型并切换模型。设置保存在此客户端本地。",
+      autoDetected: "Auto 识别为：{category}",
+      categories: { plan: "计划 / 分析", code: "代码 / 实现", review: "审查 / 调试", fast: "快速 / 简单" },
+      modes: {
+        auto: { label: "Auto", desc: "根据消息内容识别任务类型并选择模型。" },
+        plan: { label: "计划", desc: "编码前的规划、架构和分析。" },
+        code: { label: "代码", desc: "实现、重构和代码修改。" },
+        review: { label: "审查", desc: "代码审查、调试、测试和安全。" },
+        fast: { label: "快速", desc: "快速简单修改和简短回答。" },
+      },
+      prompts: {
+        auto: "简要分类任务并以最佳方式完成。",
+        plan: "先分析任务并给出分步计划。在我要求实现之前不要编辑文件。",
+        code: "直接在代码中实现更改。遵循项目约定，添加或更新测试并验证结果。",
+        review: "检查代码中的错误、回归、安全问题和边界情况。给出包含位置和修复建议的具体发现。",
+        fast: "进行简单快速的更改。回答简洁，不做多余分析。",
+      },
+    },
   };
+
+  function normalizeLocale(raw) {
+    const value = String(raw || "")
+      .trim()
+      .replace(/_/g, "-")
+      .toLowerCase();
+    if (!value) return "en";
+    if (value.startsWith("zh")) return "zh";
+    if (value === "pt" || value.startsWith("pt-")) return "pt-BR";
+    const base = value.split("-")[0];
+    return Object.prototype.hasOwnProperty.call(MESSAGES, base) ? base : "en";
+  }
+
+  function readLocaleCookie() {
+    try {
+      const entry = document.cookie
+        .split(";")
+        .map((part) => part.trim())
+        .find((part) => part.startsWith("generaltranslation.locale="));
+      if (!entry) return "";
+      return decodeURIComponent(entry.slice("generaltranslation.locale=".length));
+    } catch {
+      return "";
+    }
+  }
+
+  function detectLocale() {
+    const fromT3 = readLocaleCookie() || document.documentElement.lang || "";
+    if (fromT3 && fromT3.trim()) return normalizeLocale(fromT3);
+    return normalizeLocale(navigator.language || "en");
+  }
+
+  let locale = detectLocale();
+
+  function messages() {
+    return MESSAGES[locale] || MESSAGES.en;
+  }
+
+  function L(key, vars) {
+    let text = messages()[key];
+    if (text === undefined) text = MESSAGES.en[key] !== undefined ? MESSAGES.en[key] : key;
+    if (vars) {
+      for (const [name, value] of Object.entries(vars)) text = text.replaceAll(`{${name}}`, String(value));
+    }
+    return text;
+  }
+
+  function modeLabel(id) {
+    return messages().modes[id]?.label || id;
+  }
+
+  function modeDesc(id) {
+    return messages().modes[id]?.desc || "";
+  }
+
+  function categoryLabel(id) {
+    return messages().categories[id] || id;
+  }
+
+  function defaultPrompt(id) {
+    return messages().prompts[id] || "";
+  }
+
   const DEFAULT_MODEL_PREFS = {
     plan: ["Gemini Hydrogen", "Claude Opus 5.5", "Claude Sonnet 5.5", "DeepSeek V4 Pro", "GLM-5.3"],
     code: ["DeepSeek V4.1 Flash 1214", "DeepSeek V4 Pro", "Claude Sonnet 5.5", "GLM-5.3", "Gemini Hydrogen"],
@@ -57,7 +612,7 @@
     return {
       mode: "auto",
       models: { plan: null, code: null, review: null, fast: null },
-      prompts: { ...DEFAULT_PROMPTS },
+      prompts: {},
       open: false,
       promptFor: "auto",
     };
@@ -66,22 +621,33 @@
   function loadConfig() {
     const base = defaultConfig();
     try {
-      const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
+      let raw = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
+      if (!raw || typeof raw !== "object") {
+        const legacy = JSON.parse(localStorage.getItem(STORAGE_KEY_V1) || "null");
+        if (legacy && typeof legacy === "object") {
+          raw = {
+            mode: legacy.mode,
+            models: legacy.models,
+            open: legacy.open,
+            promptFor: legacy.promptFor,
+          };
+        }
+      }
       if (!raw || typeof raw !== "object") return base;
-      if (MODES.some((m) => m.id === raw.mode)) base.mode = raw.mode;
+      if (MODE_IDS.includes(raw.mode)) base.mode = raw.mode;
       if (raw.models && typeof raw.models === "object") {
-        for (const c of CATEGORIES) {
-          const m = raw.models[c.id];
-          if (m && typeof m.label === "string") base.models[c.id] = m;
+        for (const id of CATEGORY_IDS) {
+          const m = raw.models[id];
+          if (m && typeof m.label === "string") base.models[id] = m;
         }
       }
       if (raw.prompts && typeof raw.prompts === "object") {
-        for (const k of Object.keys(base.prompts)) {
-          if (typeof raw.prompts[k] === "string") base.prompts[k] = raw.prompts[k];
+        for (const key of MODE_IDS) {
+          if (typeof raw.prompts[key] === "string") base.prompts[key] = raw.prompts[key];
         }
       }
       if (typeof raw.open === "boolean") base.open = raw.open;
-      if (typeof raw.promptFor === "string" && ["auto", ...CATEGORIES.map((c) => c.id)].includes(raw.promptFor)) {
+      if (typeof raw.promptFor === "string" && MODE_IDS.includes(raw.promptFor)) {
         base.promptFor = raw.promptFor;
       }
     } catch {}
@@ -124,6 +690,8 @@
   let modelsStatusEl = null;
   let detectHintEl = null;
   let autoTimer = null;
+  let activeModelsStatus = null;
+  let pickingCategory = null;
 
   // ---------------------------------------------------------------------------
   // Helpers
@@ -162,8 +730,21 @@
     return el;
   }
 
-  function modeById(id) {
-    return MODES.find((m) => m.id === id) || MODES[0];
+  function getPrompt(modeId) {
+    return Object.prototype.hasOwnProperty.call(config.prompts, modeId)
+      ? config.prompts[modeId] || ""
+      : defaultPrompt(modeId);
+  }
+
+  function setPrompt(modeId, value) {
+    if (value === defaultPrompt(modeId)) delete config.prompts[modeId];
+    else config.prompts[modeId] = value;
+    saveConfig();
+  }
+
+  function resetPrompt(modeId) {
+    delete config.prompts[modeId];
+    saveConfig();
   }
 
   function categoryForMode(modeId) {
@@ -322,7 +903,7 @@
     if (!trigger) return false;
     if (modelMatchesTrigger(trigger, target)) return true;
     if (selectingModel) return false;
-    if (opts.quiet === false) flashChip("Zmieniam model…");
+    if (opts.quiet === false) flashChip(L("chipFlash"));
     selectingModel = true;
     try {
       if (isPickerOpen()) await closePicker();
@@ -436,14 +1017,14 @@
   }
 
   function ensureDefaultModels() {
-    for (const c of CATEGORIES) {
-      const existing = config.models[c.id];
+    for (const categoryId of CATEGORY_IDS) {
+      const existing = config.models[categoryId];
       if (existing) {
         const stillThere = modelsCache.find((m) => m.label === existing.label && (!existing.meta || m.meta === existing.meta));
         if (stillThere) continue;
       }
-      const picked = chooseDefaultModel(c.id);
-      if (picked) config.models[c.id] = { label: picked.label, meta: picked.meta };
+      const picked = chooseDefaultModel(categoryId);
+      if (picked) config.models[categoryId] = { label: picked.label, meta: picked.meta };
     }
     saveConfig();
   }
@@ -469,33 +1050,30 @@
     if (!chipEl) return;
     const label = chipEl.querySelector(".t3cm-chip-label");
     if (!label) return;
-    const m = modeById(config.mode);
-    let text = `Tryb: ${m.label}`;
-    if (config.mode === "auto") {
-      const cat = modeById(detectedCategory);
-      text = `Tryb: Auto · ${cat.label}`;
-    }
+    const text =
+      config.mode === "auto"
+        ? L("chipAuto", { category: modeLabel(detectedCategory) })
+        : L("chipMode", { mode: modeLabel(config.mode) });
+    const modeForAria = config.mode === "auto" ? `Auto · ${modeLabel(detectedCategory)}` : modeLabel(config.mode);
     label.textContent = text;
-    chipEl.setAttribute("aria-label", `Tryb kodowania: ${text.replace(/^Tryb:\s*/, "")}`);
-    chipEl.title = m.desc;
+    chipEl.setAttribute("aria-label", L("chipAria", { mode: modeForAria }));
+    chipEl.title = modeDesc(config.mode);
   }
 
   function updateDetectionHint() {
     if (detectHintEl) {
       if (config.mode === "auto") {
-        const cat = modeById(detectedCategory);
         const target = config.models[detectedCategory];
-        detectHintEl.textContent = `Auto wykrył: ${cat.label}${target ? ` → ${target.label}` : ""}`;
+        detectHintEl.textContent = `${L("autoDetected", { category: modeLabel(detectedCategory) })}${target ? ` → ${target.label}` : ""}`;
       } else {
-        const m = modeById(config.mode);
-        detectHintEl.textContent = `${m.label}: ${m.desc}`;
+        detectHintEl.textContent = `${modeLabel(config.mode)}: ${modeDesc(config.mode)}`;
       }
     }
     updateChipLabel();
   }
 
   async function applyMode(modeId, opts = {}) {
-    if (!MODES.some((m) => m.id === modeId)) return;
+    if (!MODE_IDS.includes(modeId)) return;
     config.mode = modeId;
     if (!opts.keepPromptFor) config.promptFor = modeId;
     if (modeId === "auto") {
@@ -525,6 +1103,91 @@
       const target = config.models[next];
       if (target) await selectModel(target);
     }, 550);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Pick a model for a task category using T3's own model picker
+  // ---------------------------------------------------------------------------
+
+  async function pickModelForCategory(categoryId) {
+    if (pickingCategory) return;
+    if (scrapingModels) await waitFor(() => !scrapingModels, 8000);
+    const trigger = document.querySelector('[data-chat-provider-model-picker="true"]');
+    if (!trigger) return;
+    if (isPickerOpen()) await closePicker();
+    pickingCategory = categoryId;
+    refreshUi();
+    let picked = null;
+    let closedByCapture = false;
+
+    function cleanupCapture() {
+      document.removeEventListener("click", onClickCapture, true);
+      document.removeEventListener("keydown", onKeyDownCapture, true);
+    }
+
+    function takeOption(option) {
+      const model = optionToModel(option);
+      if (!model) return;
+      picked = model;
+      closedByCapture = true;
+    }
+
+    function onClickCapture(event) {
+      const target = event.target;
+      const option = target && target.closest ? target.closest('[role="option"]') : null;
+      if (!option) return;
+      const dialog = getPickerDialog();
+      if (!dialog || !dialog.contains(option)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      event.stopImmediatePropagation();
+      takeOption(option);
+      cleanupCapture();
+    }
+
+    function onKeyDownCapture(event) {
+      if (event.key !== "Enter") return;
+      const dialog = getPickerDialog();
+      if (!dialog) return;
+      const active = document.activeElement;
+      const activeId = active && active.getAttribute ? active.getAttribute("aria-activedescendant") : null;
+      let option = activeId ? document.getElementById(activeId) : null;
+      if (!option || option.getAttribute("role") !== "option") {
+        option = dialog.querySelector('[role="option"][data-highlighted], [role="option"][aria-selected="true"]');
+      }
+      if (!option) return;
+      event.preventDefault();
+      event.stopPropagation();
+      event.stopImmediatePropagation();
+      takeOption(option);
+      cleanupCapture();
+    }
+
+    document.addEventListener("click", onClickCapture, true);
+    document.addEventListener("keydown", onKeyDownCapture, true);
+
+    try {
+      trigger.click();
+      const started = Date.now();
+      while (!picked && Date.now() - started < 120000) {
+        await sleep(100);
+        if (!picked && !isPickerOpen()) break;
+      }
+    } finally {
+      cleanupCapture();
+      if (isPickerOpen()) await closePicker();
+      pickingCategory = null;
+      refreshUi();
+    }
+
+    if (picked) {
+      config.models[categoryId] = { label: picked.label, meta: picked.meta };
+      saveConfig();
+      refreshUi();
+      if (categoryForMode(config.mode) === categoryId) {
+        await selectModel({ label: picked.label, meta: picked.meta });
+      }
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -580,7 +1243,7 @@
         "aria-haspopup": "menu",
         "aria-expanded": "false",
       });
-      chipEl.innerHTML = `<span class="t3cm-chip-icon">${ICONS.spark}</span><span class="t3cm-chip-label">Tryb: Auto</span><svg class="t3cm-chip-chevron" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 15-6-6-6 6"/></svg>`;
+      chipEl.innerHTML = `<span class="t3cm-chip-icon">${ICONS.spark}</span><span class="t3cm-chip-label"></span><svg class="t3cm-chip-chevron" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 15-6-6-6 6"/></svg>`;
       chipEl.addEventListener("click", (event) => {
         event.preventDefault();
         event.stopPropagation();
@@ -605,9 +1268,9 @@
       return;
     }
     if (!chipEl) return;
-    const menu = h("div", { class: "t3cm-menu", role: "menu", "aria-label": "Tryb kodowania" });
-    for (const mode of MODES) {
-      const active = mode.id === config.mode;
+    const menu = h("div", { class: "t3cm-menu", role: "menu", "aria-label": L("menuAria") });
+    for (const modeId of MODE_IDS) {
+      const active = modeId === config.mode;
       const item = h(
         "button",
         {
@@ -615,21 +1278,21 @@
           class: "t3cm-menu-item" + (active ? " is-active" : ""),
           role: "menuitemradio",
           "aria-checked": active ? "true" : "false",
-          "data-mode": mode.id,
+          "data-mode": modeId,
         },
         h("span", { class: "t3cm-menu-check", text: active ? "✓" : "" }),
         h(
           "span",
           { class: "t3cm-menu-text" },
-          h("span", { class: "t3cm-menu-title" }, mode.label),
-          h("span", { class: "t3cm-menu-desc" }, mode.desc),
+          h("span", { class: "t3cm-menu-title" }, modeLabel(modeId)),
+          h("span", { class: "t3cm-menu-desc" }, modeDesc(modeId)),
         ),
       );
       item.addEventListener("click", async (event) => {
         event.preventDefault();
         event.stopPropagation();
         closeChipMenu();
-        await applyMode(mode.id);
+        await applyMode(modeId);
       });
       menu.appendChild(item);
     }
@@ -637,7 +1300,7 @@
       "button",
       { type: "button", class: "t3cm-menu-item t3cm-menu-panel-item", role: "menuitem" },
       h("span", { class: "t3cm-menu-check", text: "⚙" }),
-      h("span", { class: "t3cm-menu-text" }, h("span", { class: "t3cm-menu-title" }, "Ustaw modele i prompty…")),
+      h("span", { class: "t3cm-menu-text" }, h("span", { class: "t3cm-menu-title" }, L("menuPanel"))),
     );
     panelItem.addEventListener("click", (event) => {
       event.preventDefault();
@@ -697,7 +1360,7 @@
         ensureDefaultModels();
         refreshUi();
       } else {
-        setModelsStatus("Wczytywanie modeli…");
+        setModelsStatus(L("loadingModels"));
         refreshUi();
         scrapeModels().then(() => setModelsStatus(null));
       }
@@ -707,7 +1370,11 @@
   }
 
   function ensureHeaderButton() {
-    if (headerBtn && headerBtn.isConnected) return;
+    if (headerBtn && headerBtn.isConnected) {
+      headerBtn.setAttribute("aria-label", L("headerAria"));
+      headerBtn.title = L("headerTitle");
+      return;
+    }
     const rightToggle = document.querySelector('button[aria-label="Toggle right panel"]');
     if (!rightToggle || !rightToggle.parentElement) return;
     headerBtn = h("button", {
@@ -715,8 +1382,8 @@
       id: "t3cm-header-btn",
       class: rightToggle.className,
       "data-slot": "toggle",
-      "aria-label": "Tryby kodowania",
-      title: "Tryby kodowania — modele i prompty",
+      "aria-label": L("headerAria"),
+      title: L("headerTitle"),
     });
     headerBtn.innerHTML = ICONS.sliders;
     headerBtn.addEventListener("click", (event) => {
@@ -740,13 +1407,30 @@
     panelEl = h("aside", {
       id: "t3cm-panel",
       class: "t3cm-panel" + (config.open ? " is-open" : ""),
-      "aria-label": "Tryby kodowania",
+      "aria-label": L("headerAria"),
     });
     const header = h(
       "header",
       { class: "t3cm-panel-header" },
-      h("div", { class: "t3cm-panel-title-wrap" }, h("span", { class: "t3cm-panel-icon", html: ICONS.sliders }), h("div", null, h("div", { class: "t3cm-panel-title" }, "Tryby kodowania"), h("div", { class: "t3cm-panel-subtitle" }, "Model i prompt do zadania"))),
-      h("button", { type: "button", class: "t3cm-icon-btn", "aria-label": "Zamknij panel", title: "Zamknij", html: ICONS.close, onclick: () => setPanelOpen(false) }),
+      h(
+        "div",
+        { class: "t3cm-panel-title-wrap" },
+        h("span", { class: "t3cm-panel-icon", html: ICONS.sliders }),
+        h(
+          "div",
+          null,
+          h("div", { class: "t3cm-panel-title" }, L("panelTitle")),
+          h("div", { class: "t3cm-panel-subtitle" }, L("panelSubtitle")),
+        ),
+      ),
+      h("button", {
+        type: "button",
+        class: "t3cm-icon-btn",
+        "aria-label": L("close"),
+        title: L("close"),
+        html: ICONS.close,
+        onclick: () => setPanelOpen(false),
+      }),
     );
     panelEl.appendChild(header);
 
@@ -754,13 +1438,19 @@
 
     // Modes section
     const modesSection = h("section", { class: "t3cm-section" });
-    modesSection.appendChild(h("div", { class: "t3cm-section-title" }, "Tryb"));
+    modesSection.appendChild(h("div", { class: "t3cm-section-title" }, L("sectionMode")));
     const modesGrid = h("div", { class: "t3cm-modes-grid" });
-    for (const mode of MODES) {
+    for (const modeId of MODE_IDS) {
       const btn = h(
         "button",
-        { type: "button", class: "t3cm-mode-btn", "data-mode": mode.id, title: mode.desc, onclick: () => applyMode(mode.id) },
-        mode.label,
+        {
+          type: "button",
+          class: "t3cm-mode-btn",
+          "data-mode": modeId,
+          title: modeDesc(modeId),
+          onclick: () => applyMode(modeId),
+        },
+        modeLabel(modeId),
       );
       modesGrid.appendChild(btn);
     }
@@ -771,93 +1461,99 @@
 
     // Models section
     const modelsSection = h("section", { class: "t3cm-section" });
-    const modelsHead = h("div", { class: "t3cm-section-head" }, h("div", { class: "t3cm-section-title" }, "Modele do zadań"));
+    const modelsHead = h("div", { class: "t3cm-section-head" }, h("div", { class: "t3cm-section-title" }, L("sectionModels")));
     const refreshBtn = h("button", {
       type: "button",
       class: "t3cm-small-btn",
-      title: "Odśwież listę modeli z pickera",
+      title: L("refreshTitle"),
       onclick: async () => {
-        setModelsStatus("Wczytywanie modeli…");
+        setModelsStatus(L("loadingModels"));
         await scrapeModels();
         setModelsStatus(null);
         refreshUi();
       },
     });
-    refreshBtn.innerHTML = `${ICONS.refresh}<span>Odśwież</span>`;
+    refreshBtn.innerHTML = `${ICONS.refresh}<span>${escapeHtml(L("refresh"))}</span>`;
     modelsHead.appendChild(refreshBtn);
     modelsSection.appendChild(modelsHead);
     modelsStatusEl = h("div", { class: "t3cm-hint" });
     modelsSection.appendChild(modelsStatusEl);
-    for (const c of CATEGORIES) {
-      const select = h("select", { class: "t3cm-select", "data-t3cm-model": c.id, "aria-label": `Model dla: ${c.label}` });
-      select.addEventListener("change", async () => {
-        const picked = modelsCache.find((m) => m.key === select.value);
-        config.models[c.id] = picked ? { label: picked.label, meta: picked.meta } : null;
-        saveConfig();
-        refreshUi();
-        if (categoryForMode(config.mode) === c.id && picked) await selectModel({ label: picked.label, meta: picked.meta });
+    for (const categoryId of CATEGORY_IDS) {
+      const label = categoryLabel(categoryId);
+      const button = h("button", {
+        type: "button",
+        class: "t3cm-model-btn",
+        "data-t3cm-model-pick": categoryId,
+        "aria-label": `${L("modelFor")}: ${label}`,
+        "aria-haspopup": "dialog",
+        title: L("pickModelTitle"),
+        onclick: () => pickModelForCategory(categoryId),
       });
-      modelsSection.appendChild(h("label", { class: "t3cm-row" }, h("span", { class: "t3cm-row-label" }, c.label), select));
+      button.innerHTML =
+        '<span class="t3cm-model-btn-label"></span><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
+      modelsSection.appendChild(
+        h("div", { class: "t3cm-row" }, h("span", { class: "t3cm-row-label", title: label }, label), button),
+      );
     }
     body.appendChild(modelsSection);
 
     // Prompt section
     const promptSection = h("section", { class: "t3cm-section" });
-    promptSection.appendChild(h("div", { class: "t3cm-section-title" }, "Prompt"));
-    promptSelect = h("select", { class: "t3cm-select", "data-t3cm-prompt-for": "true", "aria-label": "Wybierz prompt do edycji" });
-    for (const mode of MODES) {
-      promptSelect.appendChild(h("option", { value: mode.id }, `${mode.label} — prompt trybu`));
+    promptSection.appendChild(h("div", { class: "t3cm-section-title" }, L("sectionPrompt")));
+    promptSelect = h("select", {
+      class: "t3cm-select",
+      "data-t3cm-prompt-for": "true",
+      "aria-label": L("choosePrompt"),
+    });
+    for (const modeId of MODE_IDS) {
+      promptSelect.appendChild(h("option", { value: modeId }, `${modeLabel(modeId)} — ${L("promptOptionSuffix")}`));
     }
     promptSelect.addEventListener("change", () => {
       config.promptFor = promptSelect.value;
       saveConfig();
       refreshUi();
     });
-    promptSection.appendChild(h("label", { class: "t3cm-row t3cm-row-column" }, h("span", { class: "t3cm-row-label" }, "Wybierz prompt"), promptSelect));
-    promptTextarea = h("textarea", { class: "t3cm-textarea", rows: "6", "aria-label": "Treść prompta" });
+    promptSection.appendChild(
+      h("label", { class: "t3cm-row t3cm-row-column" }, h("span", { class: "t3cm-row-label" }, L("choosePrompt")), promptSelect),
+    );
+    promptTextarea = h("textarea", {
+      class: "t3cm-textarea",
+      rows: "6",
+      "aria-label": L("promptAria"),
+    });
     promptTextarea.addEventListener("input", () => {
       const key = config.promptFor;
-      config.prompts[key] = promptTextarea.value;
-      saveConfig();
+      setPrompt(key, promptTextarea.value);
     });
     promptSection.appendChild(promptTextarea);
     const promptActions = h("div", { class: "t3cm-actions" });
-    const insertBtn = h("button", { type: "button", class: "t3cm-btn t3cm-btn-primary" }, "Wstaw do wiadomości");
+    const insertBtn = h("button", { type: "button", class: "t3cm-btn t3cm-btn-primary" }, L("insertMessage"));
     insertBtn.addEventListener("click", async () => {
-      const text = (config.prompts[config.promptFor] || "").trim();
+      const text = getPrompt(config.promptFor).trim();
       if (!text) return;
       await insertPrompt(text, false);
     });
-    const replaceBtn = h("button", { type: "button", class: "t3cm-btn" }, "Zastąp wiadomość");
+    const replaceBtn = h("button", { type: "button", class: "t3cm-btn" }, L("replaceMessage"));
     replaceBtn.addEventListener("click", async () => {
-      const text = (config.prompts[config.promptFor] || "").trim();
+      const text = getPrompt(config.promptFor).trim();
       if (!text) return;
       await insertPrompt(text, true);
     });
-    const resetBtn = h("button", { type: "button", class: "t3cm-btn t3cm-btn-ghost" }, "Przywróć domyślny");
+    const resetBtn = h("button", { type: "button", class: "t3cm-btn t3cm-btn-ghost" }, L("restoreDefault"));
     resetBtn.addEventListener("click", () => {
       const key = config.promptFor;
-      config.prompts[key] = DEFAULT_PROMPTS[key] || "";
-      saveConfig();
+      resetPrompt(key);
       refreshUi();
     });
     promptActions.appendChild(insertBtn);
     promptActions.appendChild(replaceBtn);
     promptActions.appendChild(resetBtn);
     promptSection.appendChild(promptActions);
-    promptSection.appendChild(
-      h("div", { class: "t3cm-hint" }, "Prompt zostanie wstawiony do pola wiadomości — możesz go przed wysłaniem poprawić."),
-    );
+    promptSection.appendChild(h("div", { class: "t3cm-hint" }, L("promptHint")));
     body.appendChild(promptSection);
 
     panelEl.appendChild(body);
-    panelEl.appendChild(
-      h(
-        "footer",
-        { class: "t3cm-panel-footer" },
-        "Tryb Auto wykrywa typ zadania z treści wiadomości i przełącza model. Ustawienia zapisują się lokalnie w tym kliencie.",
-      ),
-    );
+    panelEl.appendChild(h("footer", { class: "t3cm-panel-footer" }, L("panelFooter")));
     document.body.appendChild(panelEl);
 
     document.documentElement.classList.toggle("t3cm-panel-open", config.open);
@@ -866,6 +1562,7 @@
   }
 
   function setModelsStatus(text) {
+    activeModelsStatus = text || null;
     if (modelsStatusEl) {
       modelsStatusEl.textContent = text || "";
       modelsStatusEl.style.display = text ? "" : "none";
@@ -881,39 +1578,70 @@
         btn.classList.toggle("is-active", active);
         btn.setAttribute("aria-pressed", active ? "true" : "false");
       }
-      for (const c of CATEGORIES) {
-        const select = panelEl.querySelector(`select[data-t3cm-model="${c.id}"]`);
-        if (!select) continue;
-        const current = config.models[c.id];
-        const currentKey = current ? modelKey(current.label, current.meta) : "";
-        const options = ['<option value="">— wybierz model —</option>'];
-        const seen = new Set();
-        for (const m of modelsCache) {
-          if (seen.has(m.key)) continue;
-          seen.add(m.key);
-          const selected = m.key === currentKey ? " selected" : "";
-          options.push(`<option value="${escapeAttr(m.key)}"${selected}>${escapeHtml(modelLabel(m))}</option>`);
-        }
-        if (current && !modelsCache.some((m) => m.key === currentKey)) {
-          options.push(`<option value="${escapeAttr(currentKey)}" selected>${escapeHtml(modelLabel(current))}</option>`);
-        }
-        select.innerHTML = options.join("");
+      for (const categoryId of CATEGORY_IDS) {
+        const button = panelEl.querySelector(`button[data-t3cm-model-pick="${categoryId}"]`);
+        if (!button) continue;
+        const current = config.models[categoryId];
+        const labelEl = button.querySelector(".t3cm-model-btn-label");
+        const text = current ? modelLabel(current) : L("chooseModel");
+        if (labelEl) labelEl.textContent = text;
+        button.title = current ? modelLabel(current) : L("pickModelTitle");
+        button.classList.toggle("is-empty", !current);
+        button.classList.toggle("is-picking", pickingCategory === categoryId);
       }
       if (promptSelect) {
         if (!Array.from(promptSelect.options).some((o) => o.value === config.promptFor)) config.promptFor = config.mode;
         promptSelect.value = config.promptFor;
       }
       if (promptTextarea) {
-        const next = config.prompts[config.promptFor] || "";
+        const next = getPrompt(config.promptFor);
         if (promptTextarea.value !== next) promptTextarea.value = next;
+      }
+      if (modelsStatusEl && activeModelsStatus) {
+        modelsStatusEl.textContent = activeModelsStatus;
+        modelsStatusEl.style.display = "";
       }
       updateDetectionHint();
     }
     if (headerBtn) {
+      headerBtn.setAttribute("aria-label", L("headerAria"));
+      headerBtn.title = L("headerTitle");
       if (config.open) headerBtn.setAttribute("data-pressed", "");
       else headerBtn.removeAttribute("data-pressed");
       headerBtn.setAttribute("aria-pressed", config.open ? "true" : "false");
     }
+  }
+
+  function rebuildForLocale() {
+    const wasOpen = config.open;
+    closeChipMenu();
+    if (panelEl) {
+      panelEl.remove();
+      panelEl = null;
+    }
+    promptTextarea = null;
+    promptSelect = null;
+    modelsStatusEl = null;
+    detectHintEl = null;
+    if (headerBtn) {
+      headerBtn.setAttribute("aria-label", L("headerAria"));
+      headerBtn.title = L("headerTitle");
+    }
+    ensurePanel();
+    if (wasOpen) {
+      panelEl.classList.add("is-open");
+      document.documentElement.classList.add("t3cm-panel-open");
+      ensureDefaultModels();
+      setModelsStatus(null);
+    }
+    refreshUi();
+  }
+
+  function checkLocale() {
+    const next = detectLocale();
+    if (next === locale) return;
+    locale = next;
+    rebuildForLocale();
   }
 
   function escapeHtml(value) {
@@ -949,6 +1677,7 @@
     observer.observe(document.body, { childList: true, subtree: true });
 
     setInterval(() => {
+      checkLocale();
       ensureHeaderButton();
       ensureChip();
       if (!panelEl || !panelEl.isConnected) ensurePanel();

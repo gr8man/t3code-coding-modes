@@ -50,8 +50,12 @@ Po aktualizacji T3 Code uruchom ponownie:
 ## Co jest w panelu po prawej
 
 - **Tryb** — Auto / Plan / Kod / Review / Fast.
-- **Modele do zadań** — model dla: Plan/analiza, Kod/implementacja, Review/debug, Fast/proste. Przycisk `Odśwież` pobiera aktualną listę modeli z pickera T3.
-- **Prompt** — wybór prompta per tryb, edycja treści, `Wstaw do wiadomości`, `Zastąp wiadomość`, `Przywróć domyślny`.
+- **Modele do zadań** — model dla: Plan/analiza, Kod/implementacja, Review/debug, Fast/proste. Kliknięcie w model otwiera okno wyboru modeli T3 (z wyszukiwarką i providerami); wybór zapisuje się dla danej kategorii bez zmiany bieżącego modelu w composerze, jeśli kategoria nie jest aktualnie używana. Przycisk `Odśwież` pobiera aktualną listę modeli z pickera.
+- **Prompt** — wybór prompta per tryb, edycja treści, `Wstaw do wiadomości`, `Zastąp wiadomość`, `Przywróć domyślny`. Domyślne prompty są tylko fallbackiem — własne edycje zapisują się jako nadpisania.
+
+## Język
+
+Interfejs dodatku i domyślne prompty podążają za językiem wybranym w T3 Code (cookie `generaltranslation.locale` / `lang` dokumentu). Obsługiwane języki T3: `en`, `de`, `es`, `fr`, `ja`, `ko`, `pl`, `pt-BR`, `ru`, `sv`, `zh`. Zmiana języka w T3 natychmiast przebudowuje panel i chip (bez zapisywania polskich tekstów na stałe).
 
 Domyślne przypisanie modeli (do zmiany w panelu):
 
@@ -62,7 +66,7 @@ Domyślne przypisanie modeli (do zmiany w panelu):
 | Review / debug | Gemini Hydrogen (Antigravity) |
 | Fast / proste | Claude Haiku 5.5 (OpenCode Go) |
 
-Ustawienia zapisują się w `localStorage` (`t3code:coding-modes:v1`).
+Ustawienia zapisują się w `localStorage` (`t3code:coding-modes:v2`); stary klucz `v1` jest migrowany bez zapisanych promptów, żeby domyślne prompty mogły iść za językiem T3.
 
 ## Struktura
 

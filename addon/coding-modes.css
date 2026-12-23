@@ -455,3 +455,61 @@
     padding-right: 0;
   }
 }
+
+/* T3 model picker opened from the panel must stay above the side panel */
+:root.t3cm-panel-open [data-slot="popover-positioner"] {
+  z-index: 240 !important;
+}
+
+.t3cm-model-btn {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  height: 30px;
+  padding: 0 8px 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--background);
+  color: var(--foreground);
+  font: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+  outline: none;
+}
+
+.t3cm-model-btn:hover {
+  background: var(--accent);
+  border-color: color-mix(in oklab, var(--foreground) 16%, var(--border));
+}
+
+.t3cm-model-btn:focus-visible {
+  box-shadow: 0 0 0 2px var(--ring);
+}
+
+.t3cm-model-btn.is-empty .t3cm-model-btn-label {
+  color: var(--muted-foreground);
+}
+
+.t3cm-model-btn.is-picking {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 1px var(--primary);
+}
+
+.t3cm-model-btn-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.t3cm-model-btn svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  color: var(--muted-foreground);
+}
