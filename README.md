@@ -3,7 +3,7 @@
 A local add-on for T3 Code 0.1.17 (Custom Frontend) that adds:
 
 - a **mode selector next to the model picker** in the composer: `Auto`, `Plan`, `Code`, `Review`, `Fast`, `Orchestrator`,
-- a **right-side panel** with per-task model selection, editable prompts, and **RO / MCP** options per mode,
+- a **right-side panel** with per-task model selection, editable prompts, **RO / MCP** options per mode, and **add/remove task modes** (built-in or custom, e.g. a "Grumbler" mode that only complains),
 - **Auto mode**, which detects the task type from the message (multilingual) and switches to the model mapped to that category,
 - an **Orchestrator mode** — one coordinating model that delegates subtasks to subagents,
 - prompt insertion/replacement in the message box, with automatic RO/MCP constraints appended.
@@ -51,7 +51,9 @@ After updating T3 Code, run again:
 ## Right-side panel
 
 - **Mode** — Auto / Plan / Code / Review / Fast / Orchestrator.
-- **Models for tasks** — model for: Plan/analysis, Code/implementation, Review/debug, Fast/simple, Orchestrator/subagents. Clicking a model opens T3's model picker (with search and providers); the choice is saved for that category without changing the current composer model unless the category is active. `Refresh` fetches the current model list from the picker.
+- **Models for tasks** — model for: Plan/analysis, Code/implementation, Review/debug, Fast/simple, Orchestrator/subagents, plus any custom modes you add. Clicking a model opens T3's model picker (with search and providers); the choice is saved for that category without changing the current composer model unless the category is active. `Refresh` fetches the current model list from the picker.
+  - `+ Add mode` opens a small form with **Name**, **Description**, and **Default prompt**. After adding, the mode appears in the mode selector (chip menu), the modes grid, the models list, Access & MCP, and the prompt selector. Example: name `Grumbler`, description `Only complains`, prompt `Complain about everything; do not do any work besides complaining.` Then pick a model for it and optionally enable RO / MCP.
+  - The trash icon next to a mode deletes it (custom modes are removed; built-in modes are hidden). Deleting the currently active mode switches back to `Auto`. Mapping, prompt overrides, and RO/MCP options for the deleted mode are removed as well.
 - **Access & MCP** — for each mode:
   - `RO` — read-only mode (enabled by default for `Plan`, `Review`, `Orchestrator`),
   - `MCP` — `Inherit` / `On` / `Off` (defaults to `On` for `Orchestrator`, `Inherit` for the rest).
@@ -76,7 +78,7 @@ Default model mapping (editable in the panel):
 | Fast / simple | Claude Haiku 5.5 (OpenCode Go) |
 | Orchestrator / subagents | Orchestrator (Neon) (Antigravity) |
 
-Settings (mode, model mapping, prompts, RO/MCP options) are stored in `localStorage` (`t3code:coding-modes:v2`). The old `v1` key is migrated without stored prompts so default prompts can follow the T3 language.
+Settings (mode, model mapping, prompts, RO/MCP options, custom modes, hidden built-in modes) are stored in `localStorage` (`t3code:coding-modes:v2`). The old `v1` key is migrated without stored prompts so default prompts can follow the T3 language.
 
 ## How Auto detection works
 

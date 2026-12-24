@@ -11,8 +11,8 @@
   const STORAGE_KEY_V1 = "t3code:coding-modes:v1";
   const MODELS_CACHE_KEY = "t3code:coding-modes:models:v1";
 
-  const MODE_IDS = ["auto", "plan", "code", "review", "fast", "orchestrator"];
-  const CATEGORY_IDS = ["plan", "code", "review", "fast", "orchestrator"];
+  const BUILTIN_MODE_IDS = ["auto", "plan", "code", "review", "fast", "orchestrator"];
+  const BUILTIN_CATEGORY_IDS = ["plan", "code", "review", "fast", "orchestrator"];
 
   const MESSAGES = {
     en: {
@@ -45,6 +45,14 @@
       promptHint: "The prompt will be inserted into the message field — you can edit it before sending.",
       panelFooter: "Auto mode detects the task type from the message and switches the model. Settings are saved locally in this client.",
       autoDetected: "Auto detected: {category}",
+      addMode: "Add mode",
+      deleteMode: "Delete",
+      modeName: "Name",
+      modeDesc: "Description",
+      modePrompt: "Default prompt",
+      addConfirm: "Add",
+      cancel: "Cancel",
+      nameRequired: "Name is required",
       sectionAccess: "Access & MCP",
       columnMode: "Mode",
       roTitle: "Read-only: do not modify files or run state-changing commands.",
@@ -105,6 +113,14 @@
       promptHint: "Prompt zostanie wstawiony do pola wiadomości — możesz go przed wysłaniem poprawić.",
       panelFooter: "Tryb Auto wykrywa typ zadania z treści wiadomości i przełącza model. Ustawienia zapisują się lokalnie w tym kliencie.",
       autoDetected: "Auto wykrył: {category}",
+      addMode: "Dodaj tryb",
+      deleteMode: "Usuń",
+      modeName: "Nazwa",
+      modeDesc: "Opis",
+      modePrompt: "Domyślny prompt",
+      addConfirm: "Dodaj",
+      cancel: "Anuluj",
+      nameRequired: "Nazwa jest wymagana",
       sectionAccess: "Dostęp i MCP",
       columnMode: "Tryb",
       roTitle: "Tylko do odczytu: nie modyfikuj plików ani nie uruchamiaj komend zmieniających stan.",
@@ -165,6 +181,14 @@
       promptHint: "Der Prompt wird in das Nachrichtenfeld eingefügt — du kannst ihn vor dem Senden bearbeiten.",
       panelFooter: "Der Auto-Modus erkennt die Aufgabenart aus der Nachricht und wechselt das Modell. Einstellungen werden lokal in diesem Client gespeichert.",
       autoDetected: "Auto erkannt: {category}",
+      addMode: "Modus hinzufügen",
+      deleteMode: "Löschen",
+      modeName: "Name",
+      modeDesc: "Beschreibung",
+      modePrompt: "Standard-Prompt",
+      addConfirm: "Hinzufügen",
+      cancel: "Abbrechen",
+      nameRequired: "Name ist erforderlich",
       sectionAccess: "Zugriff & MCP",
       columnMode: "Modus",
       roTitle: "Nur lesen: keine Dateien ändern und keine zustandsändernden Befehle ausführen.",
@@ -225,6 +249,14 @@
       promptHint: "El prompt se insertará en el campo del mensaje; puedes editarlo antes de enviar.",
       panelFooter: "El modo Auto detecta el tipo de tarea en el mensaje y cambia el modelo. La configuración se guarda localmente en este cliente.",
       autoDetected: "Auto detectó: {category}",
+      addMode: "Añadir modo",
+      deleteMode: "Eliminar",
+      modeName: "Nombre",
+      modeDesc: "Descripción",
+      modePrompt: "Prompt predeterminado",
+      addConfirm: "Añadir",
+      cancel: "Cancelar",
+      nameRequired: "El nombre es obligatorio",
       sectionAccess: "Acceso y MCP",
       columnMode: "Modo",
       roTitle: "Solo lectura: no modifiques archivos ni ejecutes comandos que cambien el estado.",
@@ -285,6 +317,14 @@
       promptHint: "Le prompt sera inséré dans le champ du message — vous pourrez le modifier avant l’envoi.",
       panelFooter: "Le mode Auto détecte le type de tâche dans le message et change de modèle. Les réglages sont enregistrés localement dans ce client.",
       autoDetected: "Auto détecté : {category}",
+      addMode: "Ajouter un mode",
+      deleteMode: "Supprimer",
+      modeName: "Nom",
+      modeDesc: "Description",
+      modePrompt: "Prompt par défaut",
+      addConfirm: "Ajouter",
+      cancel: "Annuler",
+      nameRequired: "Le nom est obligatoire",
       sectionAccess: "Accès et MCP",
       columnMode: "Mode",
       roTitle: "Lecture seule : ne modifiez pas de fichiers et n’exécutez pas de commandes qui changent l’état.",
@@ -345,6 +385,14 @@
       promptHint: "プロンプトはメッセージ欄に挿入されます。送信前に編集できます。",
       panelFooter: "Auto モードはメッセージからタスクの種類を検出してモデルを切り替えます。設定はこのクライアントにローカル保存されます。",
       autoDetected: "Auto 検出: {category}",
+      addMode: "モードを追加",
+      deleteMode: "削除",
+      modeName: "名前",
+      modeDesc: "説明",
+      modePrompt: "デフォルトのプロンプト",
+      addConfirm: "追加",
+      cancel: "キャンセル",
+      nameRequired: "名前は必須です",
       sectionAccess: "アクセスと MCP",
       columnMode: "モード",
       roTitle: "読み取り専用：ファイルを変更したり、状態を変えるコマンドを実行したりしないでください。",
@@ -405,6 +453,14 @@
       promptHint: "프롬프트가 메시지 입력란에 삽입됩니다. 보내기 전에 수정할 수 있습니다.",
       panelFooter: "Auto 모드는 메시지에서 작업 유형을 감지해 모델을 전환합니다. 설정은 이 클라이언트에 로컬로 저장됩니다.",
       autoDetected: "Auto 감지: {category}",
+      addMode: "모드 추가",
+      deleteMode: "삭제",
+      modeName: "이름",
+      modeDesc: "설명",
+      modePrompt: "기본 프롬프트",
+      addConfirm: "추가",
+      cancel: "취소",
+      nameRequired: "이름은 필수입니다",
       sectionAccess: "접근 및 MCP",
       columnMode: "모드",
       roTitle: "읽기 전용: 파일을 수정하거나 상태를 변경하는 명령을 실행하지 마세요.",
@@ -465,6 +521,14 @@
       promptHint: "O prompt será inserido no campo da mensagem — você pode editá-lo antes de enviar.",
       panelFooter: "O modo Auto detecta o tipo de tarefa na mensagem e troca o modelo. As configurações são salvas localmente neste cliente.",
       autoDetected: "Auto detectou: {category}",
+      addMode: "Adicionar modo",
+      deleteMode: "Excluir",
+      modeName: "Nome",
+      modeDesc: "Descrição",
+      modePrompt: "Prompt padrão",
+      addConfirm: "Adicionar",
+      cancel: "Cancelar",
+      nameRequired: "O nome é obrigatório",
       sectionAccess: "Acesso e MCP",
       columnMode: "Modo",
       roTitle: "Somente leitura: não modifique arquivos nem execute comandos que alterem o estado.",
@@ -525,6 +589,14 @@
       promptHint: "Промпт будет вставлен в поле сообщения — его можно отредактировать перед отправкой.",
       panelFooter: "Режим Auto определяет тип задачи по тексту сообщения и переключает модель. Настройки сохраняются локально в этом клиенте.",
       autoDetected: "Auto определил: {category}",
+      addMode: "Добавить режим",
+      deleteMode: "Удалить",
+      modeName: "Название",
+      modeDesc: "Описание",
+      modePrompt: "Промпт по умолчанию",
+      addConfirm: "Добавить",
+      cancel: "Отмена",
+      nameRequired: "Укажите название",
       sectionAccess: "Доступ и MCP",
       columnMode: "Режим",
       roTitle: "Только чтение: не изменяйте файлы и не запускайте команды, меняющие состояние.",
@@ -585,6 +657,14 @@
       promptHint: "Promptern infogas i meddelandefältet — du kan redigera den innan du skickar.",
       panelFooter: "Auto-läget identifierar uppgiftstypen från meddelandet och byter modell. Inställningar sparas lokalt i den här klienten.",
       autoDetected: "Auto identifierade: {category}",
+      addMode: "Lägg till läge",
+      deleteMode: "Ta bort",
+      modeName: "Namn",
+      modeDesc: "Beskrivning",
+      modePrompt: "Standardprompt",
+      addConfirm: "Lägg till",
+      cancel: "Avbryt",
+      nameRequired: "Namn krävs",
       sectionAccess: "Åtkomst och MCP",
       columnMode: "Läge",
       roTitle: "Endast läsning: ändra inte filer och kör inga tillståndsändrande kommandon.",
@@ -645,6 +725,14 @@
       promptHint: "提示词将插入到消息输入框，你可以在发送前编辑。",
       panelFooter: "Auto 模式会根据消息内容识别任务类型并切换模型。设置保存在此客户端本地。",
       autoDetected: "Auto 识别为：{category}",
+      addMode: "添加模式",
+      deleteMode: "删除",
+      modeName: "名称",
+      modeDesc: "描述",
+      modePrompt: "默认提示词",
+      addConfirm: "添加",
+      cancel: "取消",
+      nameRequired: "名称不能为空",
       sectionAccess: "访问与 MCP",
       columnMode: "模式",
       roTitle: "只读：不要修改文件或运行会改变状态的命令。",
@@ -723,20 +811,56 @@
     return text;
   }
 
+  function customMode(id) {
+    return config.customModes.find((mode) => mode.id === id) || null;
+  }
+
+  function activeModeIds() {
+    const removed = config.removedModes || [];
+    const built = BUILTIN_MODE_IDS.filter((id) => id === "auto" || !removed.includes(id));
+    const custom = config.customModes.map((mode) => mode.id);
+    return built.concat(custom.filter((id) => !built.includes(id)));
+  }
+
+  function activeCategoryIds() {
+    return activeModeIds().filter((id) => id !== "auto");
+  }
+
   function modeLabel(id) {
+    const custom = customMode(id);
+    if (custom) return custom.label;
     return messages().modes[id]?.label || id;
   }
 
   function modeDesc(id) {
+    const custom = customMode(id);
+    if (custom) return custom.desc || "";
     return messages().modes[id]?.desc || "";
   }
 
   function categoryLabel(id) {
-    return messages().categories[id] || id;
+    const custom = customMode(id);
+    if (custom) return custom.label;
+    return messages().categories[id] || messages().modes[id]?.label || id;
   }
 
   function defaultPrompt(id) {
+    const custom = customMode(id);
+    if (custom) return custom.prompt || "";
     return messages().prompts[id] || "";
+  }
+
+  function resolveCategory(raw) {
+    const categories = activeCategoryIds();
+    if (categories.includes(raw)) return raw;
+    for (const candidate of [raw, "code", "plan", "review", "fast", "orchestrator"]) {
+      if (categories.includes(candidate)) return candidate;
+    }
+    return categories[0] || "code";
+  }
+
+  function baseOptionsFor(id) {
+    return DEFAULT_OPTIONS[id] || { readOnly: false, mcp: "inherit" };
   }
 
   const DEFAULT_MODEL_PREFS = {
@@ -764,16 +888,18 @@
       '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>',
     refresh:
       '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg>',
+    trash:
+      '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>',
   };
 
   // ---------------------------------------------------------------------------
   // Config
   // ---------------------------------------------------------------------------
 
-  function cloneDefaultOptions() {
+  function cloneDefaultOptions(ids = BUILTIN_MODE_IDS) {
     const options = {};
-    for (const modeId of MODE_IDS) {
-      options[modeId] = { ...(DEFAULT_OPTIONS[modeId] || { readOnly: false, mcp: "inherit" }) };
+    for (const modeId of ids) {
+      options[modeId] = { ...baseOptionsFor(modeId) };
     }
     return options;
   }
@@ -784,6 +910,8 @@
       models: { plan: null, code: null, review: null, fast: null, orchestrator: null },
       prompts: {},
       options: cloneDefaultOptions(),
+      customModes: [],
+      removedModes: [],
       open: false,
       promptFor: "auto",
     };
@@ -815,22 +943,38 @@
       }
     }
     if (!raw) return base;
-    if (MODE_IDS.includes(raw.mode)) base.mode = raw.mode;
-    if (raw.models && typeof raw.models === "object") {
-      for (const id of CATEGORY_IDS) {
-        const m = raw.models[id];
-        if (m && typeof m.label === "string") {
-          base.models[id] = { label: m.label, meta: typeof m.meta === "string" ? m.meta : "" };
-        }
+
+    if (Array.isArray(raw.removedModes)) {
+      base.removedModes = raw.removedModes.filter(
+        (id) => typeof id === "string" && BUILTIN_MODE_IDS.includes(id) && id !== "auto",
+      );
+    }
+    if (Array.isArray(raw.customModes)) {
+      const seen = new Set();
+      for (const entry of raw.customModes) {
+        if (!entry || typeof entry.id !== "string" || !entry.id.startsWith("custom-")) continue;
+        if (seen.has(entry.id)) continue;
+        const label = typeof entry.label === "string" ? entry.label.trim() : "";
+        if (!label) continue;
+        seen.add(entry.id);
+        base.customModes.push({
+          id: entry.id,
+          label: label.slice(0, 64),
+          desc: typeof entry.desc === "string" ? entry.desc.slice(0, 240) : "",
+          prompt: typeof entry.prompt === "string" ? entry.prompt : "",
+        });
       }
     }
-    if (raw.prompts && typeof raw.prompts === "object") {
-      for (const key of MODE_IDS) {
-        if (typeof raw.prompts[key] === "string") base.prompts[key] = raw.prompts[key];
-      }
-    }
+
+    const activeIds = BUILTIN_MODE_IDS.filter(
+      (id) => id === "auto" || !base.removedModes.includes(id),
+    ).concat(base.customModes.map((mode) => mode.id));
+    const activeSet = new Set(activeIds);
+    const activeCategories = activeIds.filter((id) => id !== "auto");
+
+    base.options = cloneDefaultOptions(activeIds);
     if (raw.options && typeof raw.options === "object") {
-      for (const key of MODE_IDS) {
+      for (const key of activeIds) {
         const opt = raw.options[key];
         if (!opt || typeof opt !== "object") continue;
         if (typeof opt.readOnly === "boolean") base.options[key].readOnly = opt.readOnly;
@@ -839,8 +983,24 @@
         }
       }
     }
+
+    base.models = {};
+    for (const id of activeCategories) {
+      const m = raw.models && typeof raw.models === "object" ? raw.models[id] : null;
+      base.models[id] =
+        m && typeof m.label === "string"
+          ? { label: m.label, meta: typeof m.meta === "string" ? m.meta : "" }
+          : null;
+    }
+
+    if (raw.prompts && typeof raw.prompts === "object") {
+      for (const key of activeIds) {
+        if (typeof raw.prompts[key] === "string") base.prompts[key] = raw.prompts[key];
+      }
+    }
     if (typeof raw.open === "boolean") base.open = raw.open;
-    if (typeof raw.promptFor === "string" && MODE_IDS.includes(raw.promptFor)) {
+    if (typeof raw.mode === "string" && activeSet.has(raw.mode)) base.mode = raw.mode;
+    if (typeof raw.promptFor === "string" && activeSet.has(raw.promptFor)) {
       base.promptFor = raw.promptFor;
     }
     if (migrated) {
@@ -900,6 +1060,7 @@
   let lastAppliedModelKey = null;
   let saveTimer = null;
   let ensureTimer = null;
+  detectedCategory = resolveCategory("code");
 
   // ---------------------------------------------------------------------------
   // Helpers
@@ -964,7 +1125,7 @@
   }
 
   function modeOptions(modeId) {
-    return config.options[modeId] || DEFAULT_OPTIONS[modeId] || { readOnly: false, mcp: "inherit" };
+    return config.options[modeId] || baseOptionsFor(modeId);
   }
 
   function getEffectivePrompt(modeId) {
@@ -1369,7 +1530,7 @@
   }
 
   function ensureDefaultModels() {
-    for (const categoryId of CATEGORY_IDS) {
+    for (const categoryId of activeCategoryIds()) {
       const existing = config.models[categoryId];
       if (existing) {
         const stillThere = modelsCache.find((m) => m.label === existing.label && (!existing.meta || m.meta === existing.meta));
@@ -1428,13 +1589,13 @@
   }
 
   async function applyMode(modeId) {
-    if (!MODE_IDS.includes(modeId)) return;
+    if (!activeModeIds().includes(modeId)) return;
     clearTimeout(autoTimer);
     autoTimer = null;
     config.mode = modeId;
     config.promptFor = modeId;
     if (modeId === "auto") {
-      detectedCategory = detectCategory(getComposerText());
+      detectedCategory = resolveCategory(detectCategory(getComposerText()));
       lastAutoCategory = detectedCategory;
     }
     saveConfig();
@@ -1453,7 +1614,7 @@
     autoTimer = setTimeout(async () => {
       autoTimer = null;
       if (config.mode !== "auto") return;
-      const next = detectCategory(getComposerText());
+      const next = resolveCategory(detectCategory(getComposerText()));
       if (next === detectedCategory && next === lastAutoCategory) return;
       detectedCategory = next;
       lastAutoCategory = next;
@@ -1639,7 +1800,7 @@
     }
     if (!chipEl) return;
     const menu = h("div", { class: "t3cm-menu", role: "menu", "aria-label": L("menuAria") });
-    for (const modeId of MODE_IDS) {
+    for (const modeId of activeModeIds()) {
       const active = modeId === config.mode;
       const item = h(
         "button",
@@ -1876,7 +2037,7 @@
     const modesSection = h("section", { class: "t3cm-section" });
     modesSection.appendChild(h("div", { class: "t3cm-section-title" }, L("sectionMode")));
     const modesGrid = h("div", { class: "t3cm-modes-grid" });
-    for (const modeId of MODE_IDS) {
+    for (const modeId of activeModeIds()) {
       const btn = h(
         "button",
         {
@@ -1898,6 +2059,14 @@
     // Models section
     const modelsSection = h("section", { class: "t3cm-section" });
     const modelsHead = h("div", { class: "t3cm-section-head" }, h("div", { class: "t3cm-section-title" }, L("sectionModels")));
+    const modelsActions = h("div", { class: "t3cm-section-actions" });
+    const addModeBtn = h("button", {
+      type: "button",
+      class: "t3cm-small-btn",
+      title: L("addMode"),
+      "aria-expanded": "false",
+    });
+    addModeBtn.innerHTML = `<span aria-hidden="true">+</span><span>${escapeHtml(L("addMode"))}</span>`;
     const refreshBtn = h("button", {
       type: "button",
       class: "t3cm-small-btn",
@@ -1910,11 +2079,80 @@
       },
     });
     refreshBtn.innerHTML = `${ICONS.refresh}<span>${escapeHtml(L("refresh"))}</span>`;
-    modelsHead.appendChild(refreshBtn);
+    modelsActions.appendChild(addModeBtn);
+    modelsActions.appendChild(refreshBtn);
+    modelsHead.appendChild(modelsActions);
     modelsSection.appendChild(modelsHead);
     modelsStatusEl = h("div", { class: "t3cm-hint" });
     modelsSection.appendChild(modelsStatusEl);
-    for (const categoryId of CATEGORY_IDS) {
+
+    const addForm = h("form", { class: "t3cm-add-form", hidden: true });
+    const addNameInput = h("input", {
+      type: "text",
+      class: "t3cm-input",
+      "data-t3cm-add-name": "true",
+      placeholder: L("modeName"),
+      "aria-label": L("modeName"),
+      maxlength: "64",
+      autocomplete: "off",
+    });
+    const addDescInput = h("input", {
+      type: "text",
+      class: "t3cm-input",
+      "data-t3cm-add-desc": "true",
+      placeholder: L("modeDesc"),
+      "aria-label": L("modeDesc"),
+      maxlength: "240",
+      autocomplete: "off",
+    });
+    const addPromptInput = h("textarea", {
+      class: "t3cm-textarea t3cm-textarea-sm",
+      "data-t3cm-add-prompt": "true",
+      rows: "3",
+      placeholder: L("modePrompt"),
+      "aria-label": L("modePrompt"),
+    });
+    const addError = h("div", { class: "t3cm-hint t3cm-error" });
+    const addSubmit = h("button", { type: "submit", class: "t3cm-btn t3cm-btn-primary" }, L("addConfirm"));
+    const addCancel = h("button", { type: "button", class: "t3cm-btn t3cm-btn-ghost" }, L("cancel"));
+    const addActions = h("div", { class: "t3cm-actions" }, addSubmit, addCancel);
+    addForm.appendChild(addNameInput);
+    addForm.appendChild(addDescInput);
+    addForm.appendChild(addPromptInput);
+    addForm.appendChild(addError);
+    addForm.appendChild(addActions);
+    const setAddFormOpen = (open) => {
+      addForm.hidden = !open;
+      addModeBtn.setAttribute("aria-expanded", open ? "true" : "false");
+      if (open) {
+        addError.textContent = "";
+        addNameInput.focus({ preventScroll: true });
+      }
+    };
+    addModeBtn.addEventListener("click", () => {
+      setAddFormOpen(addForm.hidden);
+    });
+    addCancel.addEventListener("click", () => {
+      addForm.reset();
+      addError.textContent = "";
+      setAddFormOpen(false);
+    });
+    addForm.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const label = addNameInput.value.trim();
+      if (!label) {
+        addError.textContent = L("nameRequired");
+        addNameInput.focus({ preventScroll: true });
+        return;
+      }
+      addCustomMode({
+        label,
+        desc: addDescInput.value.trim(),
+        prompt: addPromptInput.value,
+      });
+    });
+    modelsSection.appendChild(addForm);
+    for (const categoryId of activeCategoryIds()) {
       const label = categoryLabel(categoryId);
       const button = h("button", {
         type: "button",
@@ -1927,8 +2165,22 @@
       });
       button.innerHTML =
         '<span class="t3cm-model-btn-label"></span><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
+      const deleteBtn = h("button", {
+        type: "button",
+        class: "t3cm-icon-btn t3cm-delete-btn",
+        "data-t3cm-delete-mode": categoryId,
+        "aria-label": `${L("deleteMode")}: ${label}`,
+        title: `${L("deleteMode")}: ${label}`,
+        html: ICONS.trash,
+        onclick: () => deleteMode(categoryId),
+      });
       modelsSection.appendChild(
-        h("div", { class: "t3cm-row" }, h("span", { class: "t3cm-row-label", title: label }, label), button),
+        h(
+          "div",
+          { class: "t3cm-row" },
+          h("span", { class: "t3cm-row-label", title: label }, label),
+          h("div", { class: "t3cm-model-cell" }, button, deleteBtn),
+        ),
       );
     }
     body.appendChild(modelsSection);
@@ -1945,7 +2197,7 @@
         h("span", { class: "t3cm-access-mcp" }, "MCP"),
       ),
     );
-    for (const modeId of MODE_IDS) {
+    for (const modeId of activeModeIds()) {
       const label = modeLabel(modeId);
       const ro = h("input", {
         type: "checkbox",
@@ -1993,7 +2245,7 @@
       "data-t3cm-prompt-for": "true",
       "aria-label": L("choosePrompt"),
     });
-    for (const modeId of MODE_IDS) {
+    for (const modeId of activeModeIds()) {
       promptSelect.appendChild(h("option", { value: modeId }, `${modeLabel(modeId)} — ${L("promptOptionSuffix")}`));
     }
     promptSelect.addEventListener("change", () => {
@@ -2067,7 +2319,7 @@
         btn.classList.toggle("is-active", active);
         btn.setAttribute("aria-pressed", active ? "true" : "false");
       }
-      for (const categoryId of CATEGORY_IDS) {
+      for (const categoryId of activeCategoryIds()) {
         const button = panelEl.querySelector(`button[data-t3cm-model-pick="${categoryId}"]`);
         if (!button) continue;
         const current = config.models[categoryId];
@@ -2086,7 +2338,7 @@
         const next = getPrompt(config.promptFor);
         if (promptTextarea.value !== next) promptTextarea.value = next;
       }
-      for (const modeId of MODE_IDS) {
+      for (const modeId of activeModeIds()) {
         const opts = modeOptions(modeId);
         const ro = panelEl.querySelector(`input[data-t3cm-ro="${modeId}"]`);
         if (ro) {
@@ -2119,6 +2371,76 @@
       else headerBtn.removeAttribute("data-pressed");
       headerBtn.setAttribute("aria-pressed", config.open ? "true" : "false");
     }
+  }
+
+  function generateCustomModeId() {
+    let id = "";
+    do {
+      id = `custom-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+    } while (activeModeIds().includes(id));
+    return id;
+  }
+
+  function addCustomMode({ label, desc, prompt }) {
+    const cleanLabel = String(label || "").trim().slice(0, 64);
+    if (!cleanLabel) return;
+    const id = generateCustomModeId();
+    config.customModes.push({
+      id,
+      label: cleanLabel,
+      desc: String(desc || "").trim().slice(0, 240),
+      prompt: typeof prompt === "string" ? prompt : "",
+    });
+    config.models[id] = null;
+    config.options[id] = { readOnly: false, mcp: "inherit" };
+    config.promptFor = id;
+    saveConfig();
+    rebuildPanelPreservingScroll();
+  }
+
+  async function deleteMode(modeId) {
+    if (modeId === "auto" || !activeModeIds().includes(modeId)) return;
+    clearTimeout(autoTimer);
+    autoTimer = null;
+    const wasActive = config.mode === modeId;
+    if (modeId.startsWith("custom-")) {
+      config.customModes = config.customModes.filter((mode) => mode.id !== modeId);
+    } else if (BUILTIN_MODE_IDS.includes(modeId) && !config.removedModes.includes(modeId)) {
+      config.removedModes.push(modeId);
+    }
+    delete config.models[modeId];
+    delete config.options[modeId];
+    delete config.prompts[modeId];
+    if (config.promptFor === modeId || wasActive) config.promptFor = "auto";
+    if (wasActive) {
+      config.mode = "auto";
+      config.promptFor = "auto";
+    }
+    detectedCategory = resolveCategory(detectedCategory);
+    if (config.mode === "auto") lastAutoCategory = detectedCategory;
+    if (!activeModeIds().includes(config.promptFor)) config.promptFor = "auto";
+    saveConfig();
+    rebuildPanelPreservingScroll();
+    if (wasActive) await applyMode("auto");
+    else refreshUi();
+  }
+
+  function rebuildPanelPreservingScroll() {
+    const body = panelEl?.querySelector(".t3cm-panel-body");
+    const scrollTop = body ? body.scrollTop : 0;
+    if (panelEl) {
+      panelEl.remove();
+      panelEl = null;
+    }
+    promptTextarea = null;
+    promptSelect = null;
+    modelsStatusEl = null;
+    detectHintEl = null;
+    ensurePanel();
+    const nextBody = panelEl?.querySelector(".t3cm-panel-body");
+    if (nextBody) nextBody.scrollTop = scrollTop;
+    refreshUi();
+    syncPanelTop();
   }
 
   function rebuildForLocale() {
@@ -2186,7 +2508,7 @@
     startupApplied = true;
     ensureDefaultModels();
     if (config.mode === "auto") {
-      detectedCategory = detectCategory(getComposerText());
+      detectedCategory = resolveCategory(detectCategory(getComposerText()));
       lastAutoCategory = detectedCategory;
     }
     refreshUi();

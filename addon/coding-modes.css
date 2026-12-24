@@ -327,7 +327,7 @@
 }
 
 .t3cm-row-label {
-  flex: 0 0 120px;
+  flex: 0 0 110px;
   color: var(--foreground);
   font-size: 12.5px;
   line-height: 16px;
@@ -560,4 +560,79 @@
   height: 26px;
   padding: 0 4px 0 6px;
   font-size: 11.5px;
+}
+
+.t3cm-section-head {
+  flex-wrap: wrap;
+}
+
+.t3cm-section-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.t3cm-model-cell {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.t3cm-delete-btn {
+  width: 26px;
+  height: 26px;
+  flex-shrink: 0;
+}
+
+.t3cm-delete-btn svg {
+  width: 14px;
+  height: 14px;
+}
+
+.t3cm-delete-btn:hover {
+  background: color-mix(in oklab, var(--destructive, #e5484d) 14%, transparent);
+  color: var(--destructive, #e5484d);
+}
+
+.t3cm-add-form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border: 1px dashed var(--border);
+  border-radius: 10px;
+}
+
+.t3cm-add-form[hidden] {
+  display: none;
+}
+
+.t3cm-input {
+  width: 100%;
+  box-sizing: border-box;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--background);
+  color: var(--foreground);
+  font: inherit;
+  font-size: 12.5px;
+  outline: none;
+}
+
+.t3cm-input:focus-visible,
+.t3cm-textarea-sm:focus-visible {
+  box-shadow: 0 0 0 2px var(--ring);
+}
+
+.t3cm-textarea-sm {
+  min-height: 68px;
+}
+
+.t3cm-error {
+  color: var(--destructive, #e5484d);
 }
