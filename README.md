@@ -2,10 +2,10 @@
 
 A local add-on for T3 Code 0.1.17 (Custom Frontend) that adds:
 
-- a **mode selector next to the model picker** in the composer: `Auto`, `Plan`, `Code`, `Review`, `Fast`, `Orchestrator`,
+- a **mode selector next to the model picker** in the composer: `Auto`, `Plan`, `Explorer`, `Code`, `Tester`, `Review`, `Fast`, `Orchestrator` (matching the OpenCode vibe-orchestrator roles),
 - a **right-side panel** with per-task model selection, editable prompts, **RO / MCP** options per mode, and **add/remove task modes** (built-in or custom, e.g. a "Grumbler" mode that only complains),
 - **Auto mode**, which detects the task type from the message (multilingual) and switches to the model mapped to that category,
-- an **Orchestrator mode** — one coordinating model that delegates subtasks to subagents,
+- an **Orchestrator mode** implementing the OpenCode workflow: recon/plan with MCP `code-review-graph` → delegate implementation to a writer subagent → delegate tests to a tester subagent → independent review by a reviewer subagent → fix loop (max 3 iterations) → final report,
 - prompt insertion/replacement in the message box, with automatic RO/MCP constraints appended.
 
 > T3 Code's official plugin API (PR #40222) is not available in 0.1.17 yet, so this add-on works as a frontend overlay loaded through the supported **Custom Frontend** mechanism.
@@ -55,8 +55,8 @@ After updating T3 Code, run again:
   - `+ Add mode` opens a small form with **Name**, **Description**, and **Default prompt**. After adding, the mode appears in the mode selector (chip menu), the modes grid, the models list, Access & MCP, and the prompt selector. Example: name `Grumbler`, description `Only complains`, prompt `Complain about everything; do not do any work besides complaining.` Then pick a model for it and optionally enable RO / MCP.
   - The trash icon next to a mode deletes it (custom modes are removed; built-in modes are hidden). Deleting the currently active mode switches back to `Auto`. Mapping, prompt overrides, and RO/MCP options for the deleted mode are removed as well.
 - **Access & MCP** — for each mode:
-  - `RO` — read-only mode (enabled by default for `Plan`, `Review`, `Orchestrator`),
-  - `MCP` — `Inherit` / `On` / `Off` (defaults to `On` for `Orchestrator`, `Inherit` for the rest).
+  - `RO` — read-only mode (enabled by default for `Plan`, `Explorer`, `Review`, `Orchestrator`),
+  - `MCP` — `Inherit` / `On` / `Off` (defaults to `On` for `Plan`, `Explorer`, `Review`, `Orchestrator`, `Inherit` for the rest).
   - RO/MCP constraints are automatically appended to the prompt on insert/replace. For `Orchestrator` with RO enabled, the prompt additionally instructs delegating every subagent in read-only mode (`T3 interactionMode: "plan"`).
 - **Prompt** — per-mode prompt selection, text editing, `Insert into message`, `Replace message`, `Restore default`. Default prompts are fallbacks only — your edits are stored as overrides.
 
@@ -73,7 +73,9 @@ Default model mapping (editable in the panel):
 | Category | Default model |
 | --- | --- |
 | Plan / analysis | Gemini Hydrogen (Antigravity) |
+| Explorer / read-only | DeepSeek V4.1 Flash 1214 (OpenCode Go) |
 | Code / implementation | current composer model, in practice DeepSeek V4.1 Flash 1214 (OpenCode Go) |
+| Tester / tests | DeepSeek V4.1 Flash 1214 (OpenCode Go) |
 | Review / debug | Gemini Hydrogen (Antigravity) |
 | Fast / simple | Claude Haiku 5.5 (OpenCode Go) |
 | Orchestrator / subagents | Orchestrator (Neon) (Antigravity) |
@@ -85,7 +87,9 @@ Settings (mode, model mapping, prompts, RO/MCP options, custom modes, hidden bui
 `Auto` classifies the message heuristically, with keywords in the T3 languages:
 
 - orchestration/subagents/parallel work → `Orchestrator`,
-- review/debug/tests/security/performance → `Review`,
+- code exploration/reconnaissance → `Explorer`,
+- writing or running tests → `Tester`,
+- review/debug/security/performance → `Review`,
 - planning/architecture/analysis → `Plan`,
 - short simple changes (typo, README, rename, comment) → `Fast`,
 - everything else → `Code`.
@@ -102,3 +106,13 @@ In Auto mode the model switches about 0.6 s after the message text changes. Swit
 ## License
 
 MIT
+
+## OpenCode workflow alignment
+
+The add-on mirrors the workflow from OpenCode's `vibe-orchestrator` (and the T3 workflow presets in `~/.t3/workflows`):
+
+- **Orchestrator** is read-only, may use MCP, and follows the state machine: recon & plan → writer subagent → tester subagent → reviewer subagent → fix loop (max 3 iterations) → final report. Every delegation must require MCP `code-review-graph` first; parallel work only on disjoint files; tests, git, dependency config, and migrations run sequentially.
+- **Explorer** maps files, symbols, dependencies, tests, and risks read-only with MCP first.
+- **Tester** writes and runs focused tests (happy path, edge cases, regressions) and reports the real command and pass/fail counts.
+- **Review** is read-only, MCP-enabled, and reports a verdict plus blocking issues with `file:line` and suggested fixes.
+- Roles have default model preferences matching the OpenCode/T3 presets above, and both RO and MCP remain editable per mode in the panel.
