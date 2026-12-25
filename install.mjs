@@ -110,6 +110,26 @@ try {
 
   copyTree(clientRoot, "");
 
+  // Best-effort: report which T3 Code build this frontend was extracted from.
+  try {
+    let pkgEntry = findEntry(["package.json"]);
+    if (!pkgEntry) pkgEntry = findEntry(["apps", "server", "package.json"]);
+    if (pkgEntry && !pkgEntry.files && !pkgEntry.link) {
+      const pkgRel = pkgEntry === findEntry(["package.json"]) ? "package.json" : "apps/server/package.json";
+      const pkg = JSON.parse(readEntry(pkgEntry, pkgRel).toString("utf8"));
+      const version = typeof pkg.version === "string" && pkg.version ? pkg.version : "unknown";
+      const commit =
+        typeof pkg.t3codeCommitHash === "string"
+          ? pkg.t3codeCommitHash.trim()
+          : typeof pkg.gitHead === "string"
+            ? pkg.gitHead.trim()
+            : "";
+      console.log(`T3 Code app: version ${version}${commit ? ` · t3codeCommitHash ${commit}` : ""}`);
+    }
+  } catch {
+    // Informational only; never break the build/self-test.
+  }
+
   const addonJs = fs.readFileSync(path.join(addonDir, "coding-modes.js"));
   const addonCss = fs.readFileSync(path.join(addonDir, "coding-modes.css"));
   fs.writeFileSync(path.join(staging, "coding-modes.js"), addonJs);
@@ -136,6 +156,42 @@ try {
     indexHtml = indexHtml.replace("</head>", `${tags}  </head>`);
   }
   fs.writeFileSync(indexPath, indexHtml);
+
+  // Self-test: add-on tags must load before the app entry module, and the
+  // T3 Code bundles must still contain the RPC tags the prompt bridge patches.
+  const warnings = [];
+  const finalHtml = fs.readFileSync(indexPath, "utf8");
+  const cssPos = finalHtml.indexOf('href="/coding-modes.css"');
+  const jsPos = finalHtml.indexOf('src="/coding-modes.js"');
+  const entryMatch =
+    /[ \t]*<script\b(?=[^>]*\btype="module")(?=[^>]*\bsrc="\/assets\/[^"]+")[^>]*><\/script>/.exec(
+      finalHtml,
+    );
+  const entryPos = entryMatch ? entryMatch.index : -1;
+  if (cssPos !== -1 && jsPos !== -1 && entryPos !== -1 && cssPos < entryPos && jsPos < entryPos) {
+    console.log("OK: index.html loads coding-modes.css and coding-modes.js before the app entry module.");
+  } else {
+    const message =
+      "WARNING: index.html add-on tags are missing or not placed before the app entry module " +
+      `(css=${cssPos}, js=${jsPos}, entry=${entryPos}).`;
+    console.log(message);
+    warnings.push(message);
+  }
+
+  const rpcTags = ["orchestration.dispatchCommand", "orchestration.launchThread"];
+  const foundInAssets = findStringsInAssets(staging, rpcTags);
+  for (const tag of rpcTags) {
+    if (foundInAssets[tag]) {
+      console.log(`OK: ${foundInAssets[tag]} contains "${tag}".`);
+    } else {
+      const message = `WARNING: no bundle under assets/ contains "${tag}" (T3 Code RPC names may have changed).`;
+      console.log(message);
+      warnings.push(message);
+    }
+  }
+  if (warnings.length && process.env.T3CODE_STRICT === "1") {
+    throw new Error(`Self-test failed in T3CODE_STRICT mode (${warnings.length} warning(s)).`);
+  }
 
   // Swap directories only after the new tree is complete. Roll back on failure.
   const hadOld = fs.existsSync(frontendDir);
@@ -178,6 +234,33 @@ try {
       fs.renameSync(backup, frontendDir);
     } catch {}
   }
+}
+
+function findStringsInAssets(rootDir, needles) {
+  const results = {};
+  const remaining = new Set(needles);
+  const assetsDir = path.join(rootDir, "assets");
+  if (!fs.existsSync(assetsDir)) return results;
+  const walk = (dir) => {
+    if (!remaining.size) return;
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (!remaining.size) return;
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        walk(full);
+      } else if (entry.isFile() && entry.name.endsWith(".js") && entry.name !== "coding-modes.js") {
+        const text = fs.readFileSync(full, "utf8");
+        for (const needle of Array.from(remaining)) {
+          if (text.includes(needle)) {
+            results[needle] = path.relative(rootDir, full);
+            remaining.delete(needle);
+          }
+        }
+      }
+    }
+  };
+  walk(assetsDir);
+  return results;
 }
 
 function readExact(fd, buffer, position, length) {

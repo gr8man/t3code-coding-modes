@@ -10,9 +10,15 @@
   const STORAGE_KEY = "t3code:coding-modes:v2";
   const STORAGE_KEY_V1 = "t3code:coding-modes:v1";
   const MODELS_CACHE_KEY = "t3code:coding-modes:models:v1";
+  const ADDON_VERSION = "0.3.0";
+  const UPDATE_VERSION_URL = "https://raw.githubusercontent.com/gr8man/t3code-coding-modes/main/VERSION";
 
   const BUILTIN_MODE_IDS = ["auto", "plan", "explorer", "code", "tester", "review", "fast", "orchestrator"];
   const BUILTIN_CATEGORY_IDS = ["plan", "explorer", "code", "tester", "review", "fast", "orchestrator"];
+  const FALLBACK_LIMIT = 5;
+  const FAILOVER_COOLDOWN_MS = 5000;
+  const FAILOVER_RECENT_LIMIT = 10;
+  const FAILOVER_HANDLED_LIMIT = 50;
 
   const MESSAGES = {
     en: {
@@ -66,6 +72,90 @@
       delegationModels: "Task-model delegation mapping (from the panel; use the matching target.providerInstanceId/model in delegate_task):",
       constraintMcpAllow: "You may use MCP servers and tools.",
       constraintMcpOff: "Do not use MCP servers or tools.",
+      bridgeStatusOk: "Prompt bridge active (WebSocket + HTTP)",
+      bridgeStatusPartial: "Prompt bridge partially active",
+      bridgeStatusOff: "Prompt bridge inactive",
+      sectionDiagnostics: "Bridge & diagnostics",
+      wsBridge: "WS bridge",
+      httpBridge: "HTTP bridge",
+      bridgeOn: "OK",
+      bridgeOff: "off",
+      bridgeInjected: "Injected",
+      bridgeStrippedWs: "Stripped WS",
+      bridgeStrippedHttp: "Stripped HTTP",
+      bridgeErrors: "Errors",
+      bridgeLastInjected: "Last injected",
+      bridgeLastStripped: "Last stripped",
+      bridgeRecent: "Recent injections",
+      bridgeNoRecent: "No injections recorded yet.",
+      bridgeLength: "{count} chars",
+      bridgeTestTitle: "Dry-run prompt injection with sample text (nothing is sent)",
+      bridgeTestRun: "Test injection (dry-run)",
+      bridgeResetCounters: "Reset counters",
+      bridgeExportConfig: "Export config",
+      bridgeExportTitle: "Download config as t3code-coding-modes-config.json",
+      bridgeImportConfig: "Import config",
+      bridgeImportOk: "Config imported.",
+      bridgeImportError: "Import failed: {error}",
+      crossModelWarning: "Cross-model review recommended: Review/debug and Code use the same provider.",
+      effectivePrompt: "Effective prompt",
+      effectivePromptHint: "Prompt that will be injected, including RO/MCP constraints and delegation mapping.",
+      promptChars: "{count} chars",
+      promptTokens: "≈ {tokens} tokens",
+      shortcutHint: "Shortcut: Alt+{n}",
+      roPromptOnlyNote: "Read-only (RO) is enforced by the prompt only, not by T3 itself.",
+      stepLimitLine: "Step limit: complete at most {steps} {stepWord} (assistant turns/tool calls). If you reach the limit, stop and summarize completed and remaining work.",
+      stepLimitLabel: "Step limit",
+      stepLimitPlaceholder: "∞",
+      stepLimitHint: "Max steps per turn (1–999). Enforced via prompt only; empty = no limit.",
+      stepLimitInvalid: "Enter an integer from 1 to 999.",
+      fallbackLabel: "Fallbacks",
+      fallbackAdd: "+ fallback",
+      fallbackRemove: "Remove fallback",
+      fallbackPromote: "Make primary",
+      fallbackMaxReached: "Fallback limit reached (max 5).",
+      fallbackEmpty: "No fallback models.",
+      fallbackDuplicate: "Model is already in the fallback chain.",
+      fallbackPrimaryConflict: "Fallback cannot be the same as the primary model.",
+      fallbackSwitched: "Switched to fallback model: {model}",
+      fallbackChainLabel: "Fallback chain",
+      failoverLabel: "Failovers",
+      failoverCount: "Failover count",
+      failoverRecent: "Recent failovers",
+      failoverNone: "No failovers recorded yet.",
+      failoverRow: "{time} · {from} → {to} · {reason}",
+      sectionCollapseAria: "Expand or collapse section: {title}",
+      modelsTargetUnmapped: "unmapped",
+      promptPreviewTitle: "Preview injected block",
+      chipCrossTitle: "Cross-model review active",
+      modesGroupAria: "Coding modes",
+      modelStatusOk: "Model available in the picker",
+      modelStatusLoading: "Model list loading",
+      modelStatusError: "Model not found in current picker list",
+      sectionDelegation: "Delegation & review",
+      delegationNote: "The Orchestrator prompt appends this task-model mapping automatically on every turn.",
+      delegationCrossOk: "Cross-model review active: Review and Code use different providers.",
+      delegationCrossWarn: "Review and Code use the same provider — cross-model review recommended.",
+      delegationCrossUnknown: "Assign both Review and Code models to check cross-model review.",
+      delegationEmpty: "No mapped task models yet.",
+      diffVsDefault: "Diff vs default",
+      diffNoChanges: "Current prompt matches the default.",
+      copyEffective: "Copy effective prompt",
+      copiedFeedback: "Copied",
+      copyFailed: "Copy failed",
+      updatesLabel: "Updates",
+      updateCurrent: "Current version: {version}",
+      checkUpdates: "Check for updates",
+      checkingUpdates: "Checking…",
+      updateUpToDate: "Up to date ({version})",
+      updateAvailable: "Update available: {version} — run ./update.sh in the repo",
+      updateFailed: "Update check failed: {error}",
+      updateOffline: "Offline — cannot check for updates",
+      bridgeDotTitle: "WS bridge: {ws} · HTTP bridge: {http} · errors: {errors}",
+      modelsEmptyHint: "No models loaded yet. 1) Open the model picker in the composer, 2) come back and assign models.",
+      detectAgain: "Detect again",
+      menuFilter: "Filter: {query} · Enter selects · Backspace clears",
+      menuNoMatches: "No matching modes",
       categories: { plan: "Plan / analysis", code: "Code / implementation", review: "Review / debug", fast: "Fast / simple", orchestrator: "Orchestrator / subagents", explorer: "Explorer / read-only", tester: "Tester / tests" },
       modes: {
         auto: { label: "Auto", desc: "Detects the task type from the message and picks the model." },
@@ -83,7 +173,7 @@
         code: "Implement the change directly in the code. Follow the project conventions, add or update tests, and verify the result.",
         review: "Review the code for bugs, regressions, security issues, and edge cases. Give concrete findings with location and a suggested fix.",
         fast: "Make a simple, quick change. Keep answers concise, without unnecessary analysis.",
-        orchestrator: "Act as the orchestrator (read-only; do not edit files or run state-changing commands; use MCP when needed). Always delegate subagents through T3 subagent tools: call orchestrator_capabilities first, then delegate_task (with role, target.providerInstanceId/model matching the task-model mapping appended below, interactionMode: \"plan\" for read-only roles, isolation \"shared\" unless a separate worktree is needed) so every subagent runs as a visible child thread with visible reasoning; never use hidden CLI/MCP wrappers (e.g. ask-agy) or hidden internal subagents for delegation when T3 delegate_task is available. Follow this workflow strictly: 1) Recon & plan: map code and impact with MCP code-review-graph, check notes/skills, and produce atomic steps, files/symbols, risks, and a test strategy. 2) Implementation: delegate to a writer subagent with a self-contained brief (goal, scope, expected diff, acceptance criteria, exclusions, skills, required MCP tools, output contract). 3) Tests: delegate focused test writing and execution to a tester subagent. 4) Review: only after tests, delegate independent review to a reviewer subagent; require a verdict and blocking issues with file:line and suggested fixes. 5) Fix loop: send blocking issues back to writer/tester; max 3 iterations, then stop and escalate to the user. Rules: one responsibility per subagent, no context dumping or scope creep, report side issues without fixing, require MCP code-review-graph first in every delegation, parallelize only disjoint file sets, and run tests/git/dependency config/migrations sequentially. Finish with: changed files/symbols, review verdict, test result.",
+        orchestrator: "Act as orchestrator (read-only; MCP allowed). MUST delegate via T3 subagents: orchestrator_capabilities, then delegate_task with role and target.providerInstanceId/model from the mapping below, interactionMode: \"plan\" for read-only roles, isolation \"shared\" unless a worktree is needed, as visible child threads; never hidden CLI/MCP wrappers (e.g. ask-agy) or hidden subagents when delegate_task exists. Workflow: 1) Recon/plan with MCP code-review-graph. 2) Writer subagent: self-contained brief (goal, scope, diff, acceptance criteria, exclusions, output contract). 3) Tester writes/runs focused tests. 4) Only after tests, independent reviewer: verdict + blocking issues (file:line, fix). 5) Fix loop: max 3 iterations, then escalate. Rules: one responsibility per subagent; no context dumping or scope creep; report side issues; MCP code-review-graph first; parallel only disjoint files; tests/git/deps/migrations sequential. Report: changed files/symbols, review verdict, test results.",
         explorer: "Explore the codebase read-only. Use MCP code-review-graph first to map relevant files, symbols, dependencies, existing tests, and risks; fall back to grep/read only when the graph lacks detail. Report concise findings with file:line. Do not edit files or run state-changing commands.",
         tester: "Write and run focused tests for the changed behavior: happy path, edge cases, and regressions. Use MCP code-review-graph to find affected code and existing tests. Do not refactor production code unless a clear bug prevents testing—report it instead. Run the real test command and report the command and pass/fail counts.",
       },
@@ -139,6 +229,90 @@
       delegationModels: "Mapowanie modeli zadań (z panelu; użyj zgodnego target.providerInstanceId/model w delegate_task):",
       constraintMcpAllow: "Możesz korzystać z serwerów i narzędzi MCP.",
       constraintMcpOff: "Nie korzystaj z serwerów ani narzędzi MCP.",
+      bridgeStatusOk: "Most promptów aktywny (WebSocket + HTTP)",
+      bridgeStatusPartial: "Most promptów częściowo aktywny",
+      bridgeStatusOff: "Most promptów nieaktywny",
+      sectionDiagnostics: "Most i diagnostyka",
+      wsBridge: "Most WS",
+      httpBridge: "Most HTTP",
+      bridgeOn: "OK",
+      bridgeOff: "wył.",
+      bridgeInjected: "Wstrzyknięte",
+      bridgeStrippedWs: "Usunięte WS",
+      bridgeStrippedHttp: "Usunięte HTTP",
+      bridgeErrors: "Błędy",
+      bridgeLastInjected: "Ostatnio wstrzyknięto",
+      bridgeLastStripped: "Ostatnio usunięto",
+      bridgeRecent: "Ostatnie wstrzyknięcia",
+      bridgeNoRecent: "Brak zarejestrowanych wstrzyknięć.",
+      bridgeLength: "{count} znaków",
+      bridgeTestTitle: "Próbny test wstrzyknięcia promptu na tekście przykładowym (nic nie zostanie wysłane)",
+      bridgeTestRun: "Testuj wstrzyknięcie (dry-run)",
+      bridgeResetCounters: "Zeruj liczniki",
+      bridgeExportConfig: "Eksportuj konfigurację",
+      bridgeExportTitle: "Pobierz konfigurację jako t3code-coding-modes-config.json",
+      bridgeImportConfig: "Importuj konfigurację",
+      bridgeImportOk: "Konfiguracja zaimportowana.",
+      bridgeImportError: "Błąd importu: {error}",
+      crossModelWarning: "Zalecany cross-model review: Review/debug i Kod używają tego samego dostawcy.",
+      effectivePrompt: "Efektywny prompt",
+      effectivePromptHint: "Prompt, który zostanie wstrzyknięty, z ograniczeniami RO/MCP i mapowaniem delegacji.",
+      promptChars: "{count} znaków",
+      promptTokens: "≈ {tokens} tokenów",
+      shortcutHint: "Skrót: Alt+{n}",
+      roPromptOnlyNote: "Tryb tylko do odczytu (RO) wymuszany jest wyłącznie przez prompt, nie przez samo T3.",
+      stepLimitLine: "Limit kroków: wykonaj co najwyżej {steps} {stepWord} (tury asystenta/wywołania narzędzi). Po osiągnięciu limitu zatrzymaj się i podsumuj wykonaną oraz pozostałą pracę.",
+      stepLimitLabel: "Limit kroków",
+      stepLimitPlaceholder: "∞",
+      stepLimitHint: "Maks. kroków na turę (1–999). Wymuszane wyłącznie przez prompt; puste = brak limitu.",
+      stepLimitInvalid: "Wpisz liczbę całkowitą od 1 do 999.",
+      fallbackLabel: "Modele zapasowe",
+      fallbackAdd: "+ model zapasowy",
+      fallbackRemove: "Usuń model zapasowy",
+      fallbackPromote: "Ustaw jako główny",
+      fallbackMaxReached: "Osiągnięto limit modeli zapasowych (maks. 5).",
+      fallbackEmpty: "Brak modeli zapasowych.",
+      fallbackDuplicate: "Model jest już na liście modeli zapasowych.",
+      fallbackPrimaryConflict: "Model zapasowy nie może być taki sam jak model główny.",
+      fallbackSwitched: "Przełączono na model zapasowy: {model}",
+      fallbackChainLabel: "Łańcuch zapasowy",
+      failoverLabel: "Przełączenia awaryjne",
+      failoverCount: "Liczba przełączeń awaryjnych",
+      failoverRecent: "Ostatnie przełączenia awaryjne",
+      failoverNone: "Brak zarejestrowanych przełączeń awaryjnych.",
+      failoverRow: "{time} · {from} → {to} · {reason}",
+      sectionCollapseAria: "Rozwiń lub zwiń sekcję: {title}",
+      modelsTargetUnmapped: "nieprzypisany",
+      promptPreviewTitle: "Podgląd wstrzykiwanego bloku",
+      chipCrossTitle: "Aktywny cross-model review",
+      modesGroupAria: "Tryby kodowania",
+      modelStatusOk: "Model dostępny w pickerze",
+      modelStatusLoading: "Wczytywanie listy modeli",
+      modelStatusError: "Model niedostępny na bieżącej liście pickera",
+      sectionDelegation: "Delegacja i review",
+      delegationNote: "Prompt Orkiestratora automatycznie dopisuje to mapowanie modeli zadań w każdej turze.",
+      delegationCrossOk: "Cross-model review aktywny: Review i Kod używają różnych dostawców.",
+      delegationCrossWarn: "Review i Kod używają tego samego dostawcy — zalecany cross-model review.",
+      delegationCrossUnknown: "Przypisz modele Review i Kod, aby sprawdzić cross-model review.",
+      delegationEmpty: "Brak zmapowanych modeli zadań.",
+      diffVsDefault: "Diff względem domyślnego",
+      diffNoChanges: "Obecny prompt jest zgodny z domyślnym.",
+      copyEffective: "Kopiuj efektywny prompt",
+      copiedFeedback: "Skopiowano",
+      copyFailed: "Kopiowanie nie udało się",
+      updatesLabel: "Aktualizacje",
+      updateCurrent: "Bieżąca wersja: {version}",
+      checkUpdates: "Sprawdź aktualizacje",
+      checkingUpdates: "Sprawdzam…",
+      updateUpToDate: "Aktualna wersja ({version})",
+      updateAvailable: "Dostępna aktualizacja: {version} — uruchom ./update.sh w repo",
+      updateFailed: "Nie udało się sprawdzić aktualizacji: {error}",
+      updateOffline: "Offline — nie można sprawdzić aktualizacji",
+      bridgeDotTitle: "Most WS: {ws} · Most HTTP: {http} · błędy: {errors}",
+      modelsEmptyHint: "Nie wczytano jeszcze modeli. 1) Otwórz wybór modelu w polu wiadomości, 2) wróć i przypisz modele.",
+      detectAgain: "Wykryj ponownie",
+      menuFilter: "Filtr: {query} · Enter wybiera · Backspace czyści",
+      menuNoMatches: "Brak pasujących trybów",
       categories: { plan: "Plan / analiza", code: "Kod / implementacja", review: "Review / debug", fast: "Fast / proste", orchestrator: "Orkiestrator / subagenci", explorer: "Eksplorator / tylko odczyt", tester: "Tester / testy" },
       modes: {
         auto: { label: "Auto", desc: "Wykrywa typ zadania z treści wiadomości i dobiera model." },
@@ -156,7 +330,7 @@
         code: "Zaimplementuj zmianę bezpośrednio w kodzie. Trzymaj się konwencji projektu, dodaj lub zaktualizuj testy i sprawdź wynik.",
         review: "Przeanalizuj kod pod kątem błędów, regresji, bezpieczeństwa i przypadków brzegowych. Podaj konkretne uwagi z lokalizacją i propozycją poprawki.",
         fast: "Wykonaj prostą, szybką zmianę. Odpowiadaj zwięźle, bez zbędnych analiz.",
-        orchestrator: "Działaj jako orkiestrator (tylko odczyt; nie edytuj plików ani nie uruchamiaj komend zmieniających stan; używaj MCP, gdy potrzeba). Zawsze deleguj subagentów przez narzędzia subagentów T3: najpierw wywołaj orchestrator_capabilities, potem delegate_task (z rolą, target.providerInstanceId/model zgodnym z mapowaniem modeli zadań dopisanym poniżej, interactionMode: \"plan\" dla ról tylko do odczytu, isolation \"shared\", chyba że potrzebny jest osobny worktree), aby każdy subagent działał jako widoczny wątek potomny z widocznym rozumowaniem; gdy T3 delegate_task jest dostępne, nigdy nie deleguj przez ukryte nakładki CLI/MCP (np. ask-agy) ani ukrytych wewnętrznych subagentów. Realizuj ściśle ten workflow: 1) Rekonesans i plan: zmapuj kod i wpływ zmian przez MCP code-review-graph, sprawdź notatki/skille i przygotuj atomowe kroki, pliki/symbole, ryzyka i strategię testów. 2) Implementacja: deleguj do subagenta writer z samowystarczalnym briefem (cel, zakres, oczekiwany diff, kryteria akceptacji, wykluczenia, skille, wymagane narzędzia MCP, kontrakt wyjścia). 3) Testy: deleguj pisanie i uruchomienie testów do subagenta tester. 4) Review: dopiero po testach deleguj niezależny przegląd do subagenta reviewer; wymagaj werdyktu i blokujących uwag z plik:linia i propozycją poprawki. 5) Pętla naprawcza: przekazuj blokujące uwagi do writer/tester; maks. 3 iteracje, potem zatrzymaj i eskaluj do użytkownika. Zasady: jedna odpowiedzialność na subagenta, bez wklejania całego kontekstu i scope creep, błędy poboczne tylko raportuj, w każdej delegacji wymagaj MCP code-review-graph jako pierwszego narzędzia, równolegle tylko rozłączne pliki, testy/git/konfiguracja zależności/migracje sekwencyjnie. Zakończ raportem: zmienione pliki/symbole, werdykt review, wynik testów.",
+        orchestrator: "Działaj jako orkiestrator (tylko odczyt; MCP dozwolone). MUSISZ delegować przez subagentów T3: orchestrator_capabilities, potem delegate_task z role i target.providerInstanceId/model z mapowania poniżej, interactionMode: \"plan\" dla ról tylko do odczytu, isolation \"shared\" chyba że potrzebny worktree, jako widoczne wątki potomne; nigdy ukryte nakładki CLI/MCP (np. ask-agy) ani ukryci subagenci, gdy delegate_task istnieje. Workflow: 1) Rekonesans/plan z MCP code-review-graph. 2) Subagent writer: samowystarczalny brief (cel, zakres, diff, kryteria akceptacji, wykluczenia, kontrakt wyjścia). 3) Tester pisze/uruchamia skupione testy. 4) Dopiero po testach niezależny reviewer: werdykt + blokujące uwagi (plik:linia, poprawka). 5) Pętla naprawcza: maks. 3 iteracje, potem eskalacja. Zasady: jedna odpowiedzialność na subagenta; bez wklejania kontekstu i scope creep; błędy poboczne raportuj; MCP code-review-graph pierwsze; równolegle tylko rozłączne pliki; testy/git/zależności/migracje sekwencyjnie. Raport: zmienione pliki/symbole, werdykt review, wynik testów.",
         explorer: "Zbadaj kod tylko do odczytu. Najpierw użyj MCP code-review-graph, aby zmapować istotne pliki, symbole, zależności, istniejące testy i ryzyka; do grep/read sięgaj tylko, gdy graf nie ma szczegółów. Podaj zwięzłe ustalenia z plik:linia. Nie edytuj plików ani nie uruchamiaj komend zmieniających stan.",
         tester: "Napisz i uruchom skupione testy dla zmienionego zachowania: happy path, edge cases i regresje. Użyj MCP code-review-graph, aby znaleźć objęty kod i istniejące testy. Nie refaktoruj kodu produkcyjnego, chyba że wyraźny błąd uniemożliwia testowanie — zgłoś to zamiast tego. Uruchom prawdziwą komendę testów i podaj komendę oraz liczbę pass/fail.",
       },
@@ -229,7 +403,7 @@
         code: "Setze die Änderung direkt im Code um. Halte dich an die Projektkonventionen, ergänze oder aktualisiere Tests und prüfe das Ergebnis.",
         review: "Prüfe den Code auf Fehler, Regressionen, Sicherheitsprobleme und Randfälle. Nenne konkrete Fundstellen mit Ort und Korrekturvorschlag.",
         fast: "Führe eine einfache, schnelle Änderung durch. Antworte knapp, ohne unnötige Analyse.",
-        orchestrator: "Handle als Orchestrator (nur lesen; keine Dateien ändern und keine zustandsändernden Befehle ausführen; MCP bei Bedarf nutzen). Delegiere Subagenten IMMER über T3-Subagent-Tools: Rufe zuerst orchestrator_capabilities auf, dann delegate_task (mit Rolle, target.providerInstanceId/model gemäß der unten angehängten Aufgabenmodell-Zuordnung, interactionMode: \"plan\" für Nur-Lese-Rollen, isolation \"shared\", außer ein separater Worktree ist nötig), damit jeder Subagent als sichtbarer Kind-Thread mit sichtbarem Reasoning läuft; nutze niemals versteckte CLI/MCP-Wrapper (z. B. ask-agy) oder versteckte interne Subagenten zur Delegation, wenn T3 delegate_task verfügbar ist. Folge streng diesem Workflow: 1) Erkundung & Plan: Code und Auswirkungen mit MCP code-review-graph erfassen, Notizen/Skills prüfen und atomare Schritte, Dateien/Symbole, Risiken und Teststrategie erstellen. 2) Umsetzung: an einen Writer-Subagenten mit eigenständigem Brief delegieren (Ziel, Umfang, erwarteter Diff, Akzeptanzkriterien, Ausschlüsse, Skills, benötigte MCP-Tools, Ausgabevertrag). 3) Tests: fokussiertes Schreiben und Ausführen von Tests an einen Tester-Subagenten delegieren. 4) Review: erst nach den Tests eine unabhängige Prüfung an einen Reviewer-Subagenten delegieren; Urteil und blockierende Punkte mit Datei:Zeile und Korrekturvorschlag verlangen. 5) Fix-Schleife: blockierende Punkte an Writer/Tester zurückgeben; max. 3 Iterationen, dann stoppen und an den Benutzer eskalieren. Regeln: eine Verantwortung pro Subagent, kein Kontext-Dumping oder Scope Creep, Nebenfehler nur melden, in jeder Delegation MCP code-review-graph zuerst verlangen, nur disjunkte Dateimengen parallel, Tests/Git/Abhängigkeitskonfiguration/Migrationen sequenziell. Abschlussbericht: geänderte Dateien/Symbole, Review-Urteil, Testergebnis.",
+        orchestrator: "Handle als Orchestrator (nur lesen; MCP erlaubt). Delegiere IMMER über T3-Subagenten: orchestrator_capabilities, dann delegate_task mit Rolle und target.providerInstanceId/model aus der Zuordnung unten, interactionMode: \"plan\" für Nur-Lese-Rollen, isolation \"shared\" außer ein Worktree ist nötig, als sichtbare Kind-Threads; nie versteckte CLI/MCP-Wrapper (z. B. ask-agy) oder versteckte Subagenten, wenn delegate_task existiert. Workflow: 1) Erkundung/Plan mit MCP code-review-graph. 2) Writer-Subagent: eigenständiger Brief (Ziel, Umfang, Diff, Akzeptanzkriterien, Ausschlüsse, Ausgabevertrag). 3) Tester schreibt/führt gezielte Tests aus. 4) Erst nach Tests unabhängiger Reviewer: Urteil + blockierende Punkte (Datei:Zeile, Korrektur). 5) Fix-Schleife: max. 3 Iterationen, dann eskalieren. Regeln: eine Verantwortung pro Subagent; kein Kontext-Dumping oder Scope Creep; Nebenfehler nur melden; MCP code-review-graph zuerst; nur disjunkte Dateien parallel; Tests/Git/Abhängigkeiten/Migrationen sequenziell. Bericht: geänderte Dateien/Symbole, Review-Urteil, Testergebnis.",
         explorer: "Erkunde den Code nur lesend. Nutze zuerst MCP code-review-graph, um relevante Dateien, Symbole, Abhängigkeiten, vorhandene Tests und Risiken zu erfassen; grep/read nur als Fallback, wenn dem Graphen Details fehlen. Berichte knapp mit Datei:Zeile. Keine Dateien ändern und keine zustandsändernden Befehle ausführen.",
         tester: "Schreibe und führe gezielte Tests für das geänderte Verhalten aus: Happy Path, Edge Cases und Regressionen. Nutze MCP code-review-graph, um betroffenen Code und vorhandene Tests zu finden. Refaktoriere keinen Produktionscode, außer ein klarer Bug verhindert das Testen—melde ihn stattdessen. Führe den echten Testbefehl aus und berichte Befehl sowie Pass/Fail-Zahlen.",
       },
@@ -302,7 +476,7 @@
         code: "Implementa el cambio directamente en el código. Sigue las convenciones del proyecto, añade o actualiza pruebas y verifica el resultado.",
         review: "Revisa el código en busca de errores, regresiones, problemas de seguridad y casos límite. Da hallazgos concretos con ubicación y corrección sugerida.",
         fast: "Haz un cambio simple y rápido. Responde de forma concisa, sin análisis innecesario.",
-        orchestrator: "Actúa como orquestador (solo lectura; no edites archivos ni ejecutes comandos que cambien el estado; usa MCP cuando haga falta). Delega SIEMPRE los subagentes mediante las herramientas de subagentes de T3: llama primero a orchestrator_capabilities y luego a delegate_task (con rol, target.providerInstanceId/model acorde con el mapeo de modelos de tareas añadido abajo, interactionMode: \"plan\" para roles de solo lectura, isolation \"shared\" salvo que se necesite un worktree separado) para que cada subagente se ejecute como un hilo hijo visible con razonamiento visible; nunca delegues a través de envoltorios CLI/MCP ocultos (p. ej. ask-agy) ni subagentes internos ocultos cuando T3 delegate_task esté disponible. Sigue estrictamente este flujo: 1) Reconocimiento y plan: mapea código e impacto con MCP code-review-graph, revisa notas/skills y produce pasos atómicos, archivos/símbolos, riesgos y estrategia de pruebas. 2) Implementación: delega en un subagente writer con un brief autocontenido (objetivo, alcance, diff esperado, criterios de aceptación, exclusiones, skills, herramientas MCP requeridas, contrato de salida). 3) Pruebas: delega la escritura y ejecución de pruebas enfocadas en un subagente tester. 4) Revisión: solo después de las pruebas, delega una revisión independiente en un subagente reviewer; exige veredicto e incidencias bloqueantes con archivo:línea y corrección sugerida. 5) Bucle de corrección: devuelve las incidencias bloqueantes a writer/tester; máximo 3 iteraciones y luego detente y escala al usuario. Reglas: una responsabilidad por subagente, sin volcar contexto ni scope creep, reporta incidencias laterales sin corregirlas, exige MCP code-review-graph primero en cada delegación, paraleliza solo conjuntos de archivos disjuntos y ejecuta pruebas/git/config de dependencias/migraciones en secuencia. Cierra con: archivos/símbolos cambiados, veredicto de revisión, resultado de pruebas.",
+        orchestrator: "Actúa como orquestador (solo lectura; MCP permitido). DEBES delegar por subagentes T3: orchestrator_capabilities, luego delegate_task con rol y target.providerInstanceId/model del mapeo de abajo, interactionMode: \"plan\" para roles de solo lectura, isolation \"shared\" salvo que haga falta un worktree, como hilos hijos visibles; nunca envoltorios CLI/MCP ocultos (p. ej. ask-agy) ni subagentes ocultos cuando delegate_task exista. Flujo: 1) Reconocimiento/plan con MCP code-review-graph. 2) Subagente writer: brief autocontenido (objetivo, alcance, diff, criterios de aceptación, exclusiones, contrato de salida). 3) Tester escribe/ejecuta pruebas enfocadas. 4) Solo tras pruebas, reviewer independiente: veredicto + problemas bloqueantes (archivo:línea, corrección). 5) Bucle de corrección: máx. 3 iteraciones, luego escala. Reglas: una responsabilidad por subagente; sin volcar contexto ni scope creep; problemas laterales solo se reportan; MCP code-review-graph primero; paraleliza solo archivos disjuntos; pruebas/git/dependencias/migraciones en secuencia. Cierre: archivos/símbolos cambiados, veredicto de revisión, resultado de pruebas.",
         explorer: "Explora el código en modo solo lectura. Usa primero MCP code-review-graph para mapear archivos, símbolos, dependencias, pruebas existentes y riesgos; recurre a grep/read solo si al grafo le faltan detalles. Informa hallazgos concisos con archivo:línea. No edites archivos ni ejecutes comandos que cambien el estado.",
         tester: "Escribe y ejecuta pruebas enfocadas para el comportamiento modificado: caso feliz, casos límite y regresiones. Usa MCP code-review-graph para encontrar el código afectado y las pruebas existentes. No refactorices código de producción salvo que un fallo claro impida probar; repórtalo en su lugar. Ejecuta el comando real de pruebas e informa el comando y los recuentos de aprobados/fallidos.",
       },
@@ -375,7 +549,7 @@
         code: "Implémente la modification directement dans le code. Respecte les conventions du projet, ajoute ou mets à jour les tests et vérifie le résultat.",
         review: "Analyse le code pour trouver des bugs, régressions, problèmes de sécurité et cas limites. Donne des constats concrets avec l’emplacement et une correction suggérée.",
         fast: "Effectue une modification simple et rapide. Réponds de façon concise, sans analyse inutile.",
-        orchestrator: "Agis en tant qu’orchestrateur (lecture seule ; ne modifie pas de fichiers et n’exécute pas de commandes qui changent l’état ; utilise MCP au besoin). Délègue TOUJOURS les sous-agents via les outils de sous-agents T3 : appelle d’abord orchestrator_capabilities, puis delegate_task (avec rôle, target.providerInstanceId/model correspondant au mappage des modèles de tâches ajouté ci-dessous, interactionMode: \"plan\" pour les rôles en lecture seule, isolation \"shared\" sauf si un worktree séparé est nécessaire) afin que chaque sous-agent s’exécute comme un thread enfant visible avec un raisonnement visible ; n’utilise jamais de wrappers CLI/MCP cachés (p. ex. ask-agy) ni de sous-agents internes cachés pour déléguer lorsque T3 delegate_task est disponible. Suis strictement ce workflow : 1) Reconnaissance et plan : cartographie le code et l’impact avec MCP code-review-graph, consulte notes/skills et produis des étapes atomiques, fichiers/symboles, risques et stratégie de test. 2) Implémentation : délègue à un sous-agent writer avec un brief autonome (objectif, périmètre, diff attendu, critères d’acceptation, exclusions, skills, outils MCP requis, contrat de sortie). 3) Tests : délègue l’écriture et l’exécution de tests ciblés à un sous-agent tester. 4) Revue : seulement après les tests, délègue une revue indépendante à un sous-agent reviewer ; exige un verdict et des points bloquants avec fichier:ligne et correction proposée. 5) Boucle de correction : renvoie les points bloquants au writer/tester ; maximum 3 itérations puis arrête et escalade vers l’utilisateur. Règles : une responsabilité par sous-agent, pas de déversement de contexte ni de scope creep, signale les problèmes annexes sans les corriger, impose MCP code-review-graph en premier dans chaque délégation, parallélise uniquement des ensembles de fichiers disjoints et exécute tests/git/config de dépendances/migrations en séquence. Termine par : fichiers/symboles modifiés, verdict de revue, résultat des tests.",
+        orchestrator: "Agis en tant qu’orchestrateur (lecture seule ; MCP autorisé). Délègue OBLIGATOIREMENT via les sous-agents T3 : orchestrator_capabilities, puis delegate_task avec rôle et target.providerInstanceId/model du mappage ci-dessous, interactionMode: \"plan\" pour les rôles en lecture seule, isolation \"shared\" sauf si un worktree est nécessaire, comme threads enfants visibles ; jamais de wrappers CLI/MCP cachés (p. ex. ask-agy) ni de sous-agents cachés lorsque delegate_task existe. Workflow : 1) Reconnaissance/plan avec MCP code-review-graph. 2) Sous-agent writer : brief autonome (objectif, périmètre, diff, critères d’acceptation, exclusions, contrat de sortie). 3) Tester écrit/exécute des tests ciblés. 4) Seulement après les tests, reviewer indépendant : verdict + points bloquants (fichier:ligne, correction). 5) Boucle de correction : max 3 itérations, puis escalade. Règles : une responsabilité par sous-agent ; pas de déversement de contexte ni de scope creep ; problèmes annexes seulement signalés ; MCP code-review-graph en premier ; parallélise uniquement des fichiers disjoints ; tests/git/dépendances/migrations en séquence. Rapport : fichiers/symboles modifiés, verdict de revue, résultat des tests.",
         explorer: "Explore le code en lecture seule. Utilise d’abord MCP code-review-graph pour cartographier les fichiers, symboles, dépendances, tests existants et risques ; n’utilise grep/read qu’en repli si le graphe manque de détails. Rend des constats concis avec fichier:ligne. Ne modifie pas de fichiers et n’exécute pas de commandes qui changent l’état.",
         tester: "Écris et exécute des tests ciblés pour le comportement modifié : cas nominal, cas limites et régressions. Utilise MCP code-review-graph pour trouver le code concerné et les tests existants. Ne refactorise pas le code de production sauf si un bug clair empêche de tester — signale-le plutôt. Exécute la vraie commande de test et indique la commande et les compteurs réussis/échoués.",
       },
@@ -448,7 +622,7 @@
         code: "変更をコードに直接実装してください。プロジェクトの規約に従い、テストを追加または更新して結果を確認してください。",
         review: "バグ、リグレッション、セキュリティ、エッジケースを観点にコードをレビューし、場所と修正案を具体的に示してください。",
         fast: "シンプルですぐ終わる変更を行い、余計な分析なしで簡潔に回答してください。",
-        orchestrator: "オーケストレーターとして動作してください（読み取り専用。ファイルを変更したり状態を変えるコマンドを実行したりせず、必要に応じて MCP を使用）。サブエージェントは必ず T3 のサブエージェントツールで委任してください：まず orchestrator_capabilities を呼び、次に delegate_task を呼びます（role、下に追加されたタスク別モデルマッピングに一致する target.providerInstanceId/model、読み取り専用ロールには interactionMode: \"plan\"、別の worktree が必要な場合を除き isolation \"shared\"）。これにより各サブエージェントは可視の子スレッドとして可視の推論付きで実行されます。T3 delegate_task が利用可能な場合、隠れた CLI/MCP ラッパー（例：ask-agy）や隠れた内部サブエージェントで委任してはいけません。次のワークフローを厳守します：1) 調査と計画：MCP code-review-graph でコードと影響範囲を把握し、ノート/スキルを確認して、原子的な手順、ファイル/シンボル、リスク、テスト戦略を作成。2) 実装：writer サブエージェントへ自己完結した brief（目的、範囲、期待する diff、受け入れ条件、除外項目、スキル、必要な MCP ツール、出力契約）で委任。3) テスト：tester サブエージェントへ焦点を絞ったテストの作成と実行を委任。4) レビュー：テスト後にのみ reviewer サブエージェントへ独立レビューを委任し、判定と file:line 付きのブロッキング課題＋修正案を要求。5) 修正ループ：ブロッキング課題を writer/tester に返し、最大 3 回で停止してユーザーへエスカレーション。ルール：1 サブエージェント 1 責務、コンテキストの丸投げやスコープクリープ禁止、副次的な問題は報告のみ、各委任で MCP code-review-graph を最初に使うよう明記、並列化はファイル集合が完全に素な場合のみ、テスト/git/依存設定/マイグレーションは逐次実行。最後に変更ファイル/シンボル、レビュー判定、テスト結果を報告。",
+        orchestrator: "オーケストレーターとして動作（読取専用。MCP 可）。必ず T3 サブエージェントで委任：orchestrator_capabilities、次に delegate_task を role と下の target.providerInstanceId/model、読取専用は interactionMode: \"plan\"、worktree 不要なら isolation \"shared\"、可視の子スレッドで実行。delegate_task がある場合、隠れた CLI/MCP ラッパーや隠れたサブエージェントは禁止。手順：1) MCP code-review-graph で調査・計画。2) writer サブエージェント：自己完結 brief（目的、範囲、diff、受入条件、除外、出力契約）。3) tester が焦点テストを作成・実行。4) テスト後のみ独立 reviewer：判定＋ブロッキング課題（file:line、修正案）。5) 修正ループ：最大 3 回、その後エスカレーション。ルール：1 エージェント 1 責務、コンテキスト丸投げ・スコープクリープ禁止、副次問題は報告のみ、MCP code-review-graph 最初、並列は素なファイルのみ、テスト/git/依存/移行は逐次。報告：変更ファイル/シンボル、レビュー判定、テスト結果。",
         explorer: "コードベースを読み取り専用で調査してください。まず MCP code-review-graph を使い、関連ファイル、シンボル、依存関係、既存テスト、リスクを把握します。グラフに詳細が足りない場合のみ grep/read にフォールバックします。file:line 付きで簡潔に報告してください。ファイルを変更したり、状態を変えるコマンドを実行したりしないでください。",
         tester: "変更された動作に対する焦点を絞ったテストを作成して実行してください：正常系、エッジケース、回帰。MCP code-review-graph を使って影響を受けるコードと既存テストを特定します。明確なバグがテストを妨げる場合を除き、本番コードをリファクタリングせず、その場合は報告してください。実際のテストコマンドを実行し、コマンドと成功/失敗件数を報告してください。",
       },
@@ -521,7 +695,7 @@
         code: "변경 사항을 코드에 직접 구현하세요. 프로젝트 규칙을 따르고 테스트를 추가하거나 갱신한 뒤 결과를 확인하세요.",
         review: "버그, 회귀, 보안 문제, 경계 조건을 중심으로 코드를 검토하고 위치와 수정 제안을 구체적으로 제시하세요.",
         fast: "간단하고 빠른 변경을 수행하고 불필요한 분석 없이 간결하게 답하세요.",
-        orchestrator: "오케스트레이터로 동작하세요(읽기 전용; 파일을 수정하거나 상태를 바꾸는 명령을 실행하지 말고 필요 시 MCP 사용). 서브에이전트는 항상 T3 서브에이전트 도구로 위임하세요: 먼저 orchestrator_capabilities를 호출한 뒤 delegate_task를 호출합니다(role, 아래에 추가된 작업별 모델 매핑에 맞는 target.providerInstanceId/model, 읽기 전용 역할에는 interactionMode: \"plan\", 별도 worktree가 필요하지 않으면 isolation \"shared\"). 이렇게 하면 모든 서브에이전트가 보이는 하위 스레드로 보이는 추론과 함께 실행됩니다. T3 delegate_task를 사용할 수 있을 때는 숨겨진 CLI/MCP 래퍼(예: ask-agy)나 숨겨진 내부 서브에이전트로 위임하지 마세요. 다음 워크플로를 엄격히 따르세요: 1) 탐색 및 계획: MCP code-review-graph로 코드와 영향을 파악하고 노트/스킬을 확인해 원자적 단계, 파일/심볼, 위험, 테스트 전략을 작성. 2) 구현: writer 서브에이전트에게 자기완결적 brief(목표, 범위, 기대 diff, 수용 기준, 제외 항목, 스킬, 필요한 MCP 도구, 출력 계약)로 위임. 3) 테스트: tester 서브에이전트에게 집중 테스트 작성과 실행을 위임. 4) 리뷰: 테스트 이후에만 reviewer 서브에이전트에게 독립 리뷰를 위임하고 file:line 포함 블로킹 이슈와 수정안, 판정을 요구. 5) 수정 루프: 블로킹 이슈를 writer/tester에게 되돌리고 최대 3회 후 중지·사용자에게 에스컬레이션. 규칙: 서브에이전트당 하나의 책임, 컨텍스트 덤핑/스코프 크리프 금지, 부수적 문제는 보고만, 모든 위임에서 MCP code-review-graph를 먼저 요구, 파일 집합이 완전히 겹치지 않을 때만 병렬화, 테스트/git/의존성 설정/마이그레이션은 순차 실행. 마지막에 변경 파일/심볼, 리뷰 판정, 테스트 결과 보고.",
+        orchestrator: "오케스트레이터로 동작(읽기 전용; MCP 허용). 반드시 T3 서브에이전트로 위임: orchestrator_capabilities, 다음 delegate_task에 role, 아래 매핑의 target.providerInstanceId/model, 읽기 전용 역할은 interactionMode: \"plan\", worktree가 필요 없으면 isolation \"shared\", 보이는 하위 스레드로 실행. delegate_task가 있으면 숨겨진 CLI/MCP 래퍼·숨겨진 서브에이전트 금지. 워크플로: 1) MCP code-review-graph로 탐색·계획. 2) writer 서브에이전트: 자기완결적 brief(목표, 범위, diff, 수용 기준, 제외, 출력 계약). 3) tester가 집중 테스트 작성·실행. 4) 테스트 후에만 독립 reviewer: 판정 + 블로킹 이슈(file:line, 수정안). 5) 수정 루프: 최대 3회, 이후 에스컬레이션. 규칙: 서브에이전트당 1 책임, 컨텍스트 덤핑·스코프 크리프 금지, 부수 문제는 보고만, 병렬은 겹치지 않는 파일만, 테스트/git/의존성/마이그레이션 순차. 보고: 변경 파일/심볼, 리뷰 판정, 테스트 결과.",
         explorer: "코드베이스를 읽기 전용으로 탐색하세요. 먼저 MCP code-review-graph로 관련 파일, 심볼, 의존성, 기존 테스트, 위험을 파악하고, 그래프에 세부 정보가 없을 때만 grep/read를 사용하세요. file:line과 함께 간결하게 보고하세요. 파일을 수정하거나 상태를 변경하는 명령을 실행하지 마세요.",
         tester: "변경된 동작에 대한 집중 테스트를 작성하고 실행하세요: 정상 경로, 경계 사례, 회귀. MCP code-review-graph로 영향을 받는 코드와 기존 테스트를 찾으세요. 명확한 버그가 테스트를 막지 않는 한 프로덕션 코드를 리팩터링하지 말고, 그 경우 보고하세요. 실제 테스트 명령을 실행하고 명령과 통과/실패 수를 보고하세요.",
       },
@@ -594,7 +768,7 @@
         code: "Implemente a mudança diretamente no código. Siga as convenções do projeto, adicione ou atualize testes e verifique o resultado.",
         review: "Revise o código em busca de bugs, regressões, problemas de segurança e casos de borda. Dê achados concretos com localização e correção sugerida.",
         fast: "Faça uma alteração simples e rápida. Responda de forma concisa, sem análise desnecessária.",
-        orchestrator: "Atue como orquestrador (somente leitura; não modifique arquivos nem execute comandos que alterem o estado; use MCP quando necessário). Delegue SEMPRE os subagentes pelas ferramentas de subagentes do T3: chame orchestrator_capabilities primeiro e depois delegate_task (com role, target.providerInstanceId/model correspondente ao mapeamento de modelos de tarefas anexado abaixo, interactionMode: \"plan\" para papéis somente leitura, isolation \"shared\" a menos que um worktree separado seja necessário) para que cada subagente execute como um thread filho visível com raciocínio visível; nunca delegue por meio de wrappers CLI/MCP ocultos (ex.: ask-agy) nem subagentes internos ocultos quando T3 delegate_task estiver disponível. Siga rigorosamente este fluxo: 1) Reconhecimento e plano: mapeie código e impacto com o MCP code-review-graph, consulte notas/skills e produza passos atômicos, arquivos/símbolos, riscos e estratégia de testes. 2) Implementação: delegue a um subagente writer com brief autocontido (objetivo, escopo, diff esperado, critérios de aceitação, exclusões, skills, ferramentas MCP necessárias, contrato de saída). 3) Testes: delegue a escrita e execução de testes focados a um subagente tester. 4) Revisão: somente após os testes, delegue revisão independente a um subagente reviewer; exija veredito e problemas bloqueantes com arquivo:linha e correção sugerida. 5) Ciclo de correção: devolva problemas bloqueantes para writer/tester; máximo 3 iterações e depois pare e escale ao usuário. Regras: uma responsabilidade por subagente, sem despejo de contexto ou scope creep, reporte problemas colaterais sem corrigir, exija MCP code-review-graph primeiro em toda delegação, paralelize apenas conjuntos de arquivos disjuntos e execute testes/git/configuração de dependências/migrações sequencialmente. Finalize com: arquivos/símbolos alterados, veredito da revisão, resultado dos testes.",
+        orchestrator: "Atue como orquestrador (somente leitura; MCP permitido). DELEGUE SEMPRE por subagentes do T3: orchestrator_capabilities, depois delegate_task com role e target.providerInstanceId/model do mapeamento abaixo, interactionMode: \"plan\" para papéis somente leitura, isolation \"shared\" a menos que precise de um worktree, como threads filhos visíveis; nunca wrappers CLI/MCP ocultos (ex.: ask-agy) nem subagentes ocultos quando T3 delegate_task existir. Fluxo: 1) Reconhecimento/plano com MCP code-review-graph. 2) Subagente writer: brief autocontido (objetivo, escopo, diff, critérios de aceitação, exclusões, contrato de saída). 3) Tester escreve/executa testes focados. 4) Somente após testes, reviewer independente: veredito + problemas bloqueantes (arquivo:linha, correção). 5) Ciclo de correção: máx. 3 iterações, depois escale. Regras: uma responsabilidade por subagente; sem despejo de contexto ou scope creep; problemas colaterais só reportar; MCP code-review-graph primeiro; paralelize apenas arquivos disjuntos; testes/git/dependências/migrações em sequência. Relatório: arquivos/símbolos alterados, veredito da revisão, resultado dos testes.",
         explorer: "Explore o código somente para leitura. Use primeiro o MCP code-review-graph para mapear arquivos, símbolos, dependências, testes existentes e riscos; use grep/read apenas como fallback quando faltar detalhe no grafo. Reporte achados concisos com arquivo:linha. Não modifique arquivos nem execute comandos que alterem o estado.",
         tester: "Escreva e execute testes focados para o comportamento alterado: caminho feliz, casos de borda e regressões. Use o MCP code-review-graph para encontrar o código afetado e os testes existentes. Não refatore código de produção, a menos que um bug claro impeça o teste — reporte-o em vez disso. Execute o comando real de testes e informe o comando e as contagens de aprovados/falhos.",
       },
@@ -667,7 +841,7 @@
         code: "Реализуй изменение прямо в коде. Следуй соглашениям проекта, добавь или обнови тесты и проверь результат.",
         review: "Проверь код на ошибки, регрессии, проблемы безопасности и краевые случаи. Дай конкретные замечания с адресом и предложенным исправлением.",
         fast: "Внеси простое быстрое изменение. Отвечай кратко, без лишнего анализа.",
-        orchestrator: "Работай как оркестратор (только чтение; не изменяй файлы и не запускай команды, меняющие состояние; при необходимости используй MCP). ВСЕГДА делегируй субагентов через инструменты субагентов T3: сначала вызови orchestrator_capabilities, затем delegate_task (с role, target.providerInstanceId/model согласно добавленному ниже маппингу моделей задач, interactionMode: \"plan\" для ролей только чтения, isolation \"shared\", если не нужен отдельный worktree), чтобы каждый субагент работал как видимый дочерний поток с видимым рассуждением; никогда не делегируй через скрытые обёртки CLI/MCP (например, ask-agy) или скрытых внутренних субагентов, когда T3 delegate_task доступен. Строго следуй workflow: 1) Разведка и план: определи код и влияние через MCP code-review-graph, проверь заметки/скиллы и составь атомарные шаги, файлы/символы, риски и стратегию тестов. 2) Реализация: делегируй субагенту writer самодостаточный brief (цель, объём, ожидаемый diff, критерии приёмки, исключения, скиллы, необходимые MCP-инструменты, контракт вывода). 3) Тесты: делегируй написание и запуск сфокусированных тестов субагенту tester. 4) Ревью: только после тестов делегируй независимое ревью субагенту reviewer; требуй вердикт и блокирующие замечания с file:line и предложенной правкой. 5) Цикл исправлений: возвращай блокирующие замечания writer/tester; максимум 3 итерации, затем остановись и эскалируй пользователю. Правила: одна ответственность на субагента, без вываливания контекста и scope creep, побочные проблемы только сообщай, в каждой делегации требуй MCP code-review-graph первым, параллель только для непересекающихся файлов, тесты/git/конфиг зависимостей/миграции — последовательно. Заверши отчётом: изменённые файлы/символы, вердикт ревью, результат тестов.",
+        orchestrator: "Работай как оркестратор (только чтение; MCP разрешён). ОБЯЗАТЕЛЬНО делегируй через субагентов T3: orchestrator_capabilities, затем delegate_task с role и target.providerInstanceId/model из маппинга ниже, interactionMode: \"plan\" для ролей только чтения, isolation \"shared\", если не нужен worktree, как видимые дочерние потоки; никогда скрытые обёртки CLI/MCP или скрытые субагенты, когда доступен delegate_task. Workflow: 1) Разведка/план с MCP code-review-graph. 2) Субагент writer: самодостаточный brief (цель, объём, diff, критерии приёмки, исключения, контракт вывода). 3) Tester пишет/запускает сфокусированные тесты. 4) Только после тестов независимый reviewer: вердикт + блокирующие замечания (file:line, исправление). 5) Цикл исправлений: максимум 3 итерации, затем эскалация. Правила: одна ответственность на субагента; без вываливания контекста и scope creep; побочные проблемы только сообщать; параллель только для непересекающихся файлов; тесты/git/зависимости/миграции последовательно. Отчёт: изменённые файлы/символы, вердикт ревью, результат тестов.",
         explorer: "Исследуй кодовую базу только для чтения. Сначала используй MCP code-review-graph, чтобы собрать релевантные файлы, символы, зависимости, существующие тесты и риски; к grep/read прибегай только если графу не хватает деталей. Сообщай краткие находки с file:line. Не изменяй файлы и не запускай команды, меняющие состояние.",
         tester: "Напиши и запусти сфокусированные тесты на изменённое поведение: happy path, краевые случаи и регрессии. Используй MCP code-review-graph, чтобы найти затронутый код и существующие тесты. Не рефактори продакшн-код, если только явная ошибка не мешает тестированию — тогда сообщи о ней. Запусти реальную команду тестов и укажи команду и число успешных/неуспешных.",
       },
@@ -740,7 +914,7 @@
         code: "Implementera ändringen direkt i koden. Följ projektets konventioner, lägg till eller uppdatera tester och verifiera resultatet.",
         review: "Granska koden efter buggar, regressioner, säkerhetsproblem och kantfall. Ge konkreta fynd med plats och föreslagen rättning.",
         fast: "Gör en enkel, snabb ändring. Svara kortfattat utan onödig analys.",
-        orchestrator: "Agera som orkestrerare (skrivskyddat; ändra inte filer och kör inga tillståndsändrande kommandon; använd MCP vid behov). Delegera ALLTID underagenter via T3:s underagentverktyg: anropa orchestrator_capabilities först och sedan delegate_task (med roll, target.providerInstanceId/model enligt uppgiftsmodellmappningen som läggs till nedan, interactionMode: \"plan\" för skrivskyddade roller, isolation \"shared\" om inte en separat worktree behövs) så att varje underagent körs som en synlig barntråd med synligt resonemang; använd aldrig dolda CLI/MCP-omslag (t.ex. ask-agy) eller dolda interna underagenter för delegering när T3 delegate_task är tillgängligt. Följ denna workflow strikt: 1) Rekognosering och plan: kartlägg kod och påverkan med MCP code-review-graph, kontrollera anteckningar/skills och ta fram atomära steg, filer/symboler, risker och teststrategi. 2) Implementering: delegera till en writer-underagent med en självständig brief (mål, omfattning, förväntad diff, acceptanskriterier, uteslutningar, skills, nödvändiga MCP-verktyg, utkontrakt). 3) Tester: delegera skrivande och körning av fokuserade tester till en tester-underagent. 4) Granskning: först efter testerna, delegera oberoende granskning till en reviewer-underagent; kräv omdöme och blockerande punkter med fil:rad och föreslagen rättning. 5) Fixloop: skicka blockerande punkter tillbaka till writer/tester; max 3 iterationer, stoppa sedan och eskalera till användaren. Regler: ett ansvar per underagent, ingen kontextdump eller scope creep, rapportera sidoproblem utan att åtgärda, kräv MCP code-review-graph först i varje delegering, parallellisera bara helt skilda filuppsättningar och kör tester/git/beroendekonfig/migrationer sekventiellt. Avsluta med: ändrade filer/symboler, granskningsomdöme, testresultat.",
+        orchestrator: "Agera som orkestrerare (skrivskyddat; MCP tillåtet). MÅSTE delegera via T3-underagenter: orchestrator_capabilities, sedan delegate_task med roll och target.providerInstanceId/model enligt mappningen nedan, interactionMode: \"plan\" för skrivskyddade roller, isolation \"shared\" om inte en worktree behövs, som synliga barntrådar; aldrig dolda CLI/MCP-omslag (t.ex. ask-agy) eller dolda underagenter när delegate_task finns. Workflow: 1) Rekognosering/plan med MCP code-review-graph. 2) Writer-underagent: självständig brief (mål, omfattning, diff, acceptanskriterier, uteslutningar, utkontrakt). 3) Tester skriver/kör fokuserade tester. 4) Först efter tester, oberoende reviewer: omdöme + blockerande punkter (fil:rad, rättning). 5) Fixloop: max 3 iterationer, eskalera sedan. Regler: ett ansvar per underagent; ingen kontextdump eller scope creep; sidoproblem rapporteras bara; MCP code-review-graph först; parallellisera bara skilda filer; tester/git/beroenden/migrationer sekventiellt. Rapport: ändrade filer/symboler, granskningsomdöme, testresultat.",
         explorer: "Utforska kodbasen skrivskyddat. Använd först MCP code-review-graph för att kartlägga relevanta filer, symboler, beroenden, befintliga tester och risker; fall tillbaka till grep/read endast när grafen saknar detaljer. Rapportera kortfattat med fil:rad. Ändra inte filer och kör inga tillståndsändrande kommandon.",
         tester: "Skriv och kör fokuserade tester för det ändrade beteendet: happy path, kantfall och regressioner. Använd MCP code-review-graph för att hitta påverkad kod och befintliga tester. Refaktorera inte produktionskod om inte en tydlig bugg hindrar testning—rapportera den i stället. Kör det riktiga testkommandot och rapportera kommando samt godkända/underkända antal.",
       },
@@ -813,7 +987,7 @@
         code: "直接在代码中实现更改。遵循项目约定，添加或更新测试并验证结果。",
         review: "检查代码中的错误、回归、安全问题和边界情况。给出包含位置和修复建议的具体发现。",
         fast: "进行简单快速的更改。回答简洁，不做多余分析。",
-        orchestrator: "作为编排器工作（只读；不要修改文件或运行会改变状态的命令；需要时使用 MCP）。始终通过 T3 子代理工具委派子代理：先调用 orchestrator_capabilities，再调用 delegate_task（包含 role、与下方任务模型映射一致的 target.providerInstanceId/model，只读角色使用 interactionMode: \"plan\"，除非需要单独的 worktree，否则 isolation \"shared\"），让每个子代理作为可见的子线程运行并显示可见的推理；当 T3 delegate_task 可用时，绝不通过隐藏的 CLI/MCP 包装器（例如 ask-agy）或隐藏的内部子代理进行委派。严格遵循以下流程：1）勘察与计划：用 MCP code-review-graph 梳理代码和影响范围，查看笔记/技能，产出原子步骤、文件/符号、风险和测试策略。2）实现：委派给 writer 子代理，并提供自包含 brief（目标、范围、预期 diff、验收标准、排除项、技能、所需 MCP 工具、输出契约）。3）测试：委派 tester 子代理编写并运行聚焦测试。4）审查：仅在测试完成后委派 reviewer 子代理进行独立审查；要求给出结论以及带 file:line 和修复建议的阻塞问题。5）修复循环：将阻塞问题退回 writer/tester；最多 3 轮，仍未解决则停止并向用户升级。规则：每个子代理单一职责，禁止上下文倾倒和范围蔓延，附带问题只报告不修复，每次委派都要求优先使用 MCP code-review-graph，仅在文件集合完全不相交时并行，测试/git/依赖配置/迁移必须串行。结束时报告：变更文件/符号、审查结论、测试结果。",
+        orchestrator: "作为编排器（只读；允许 MCP）。必须用 T3 子代理委派：orchestrator_capabilities，再 delegate_task，含 role、下方映射的 target.providerInstanceId/model、只读角色用 interactionMode: \"plan\"、无 worktree 时用 isolation \"shared\"，以可见子线程运行；delegate_task 可用时禁止隐藏 CLI/MCP 包装器/子代理。1）用 MCP code-review-graph 勘察计划。2）writer 子代理：brief（目标、范围、diff、验收标准、排除项、输出契约）。3）tester 写并跑聚焦测试。4）仅在测试后，独立 reviewer：结论+阻塞问题（file:line）。5）修复循环：最多 3 轮，然后升级。规则：每子代理单一职责；禁止上下文倾倒/范围蔓延；附带问题只报告；仅不相交文件并行；测试/git/依赖/迁移串行。报告：变更文件/符号、审查结论、测试结果。",
         explorer: "以只读方式探索代码库。先使用 MCP code-review-graph 梳理相关文件、符号、依赖、现有测试和风险；仅在图谱缺少细节时回退到 grep/read。用 file:line 简洁报告发现。不要修改文件或运行会改变状态的命令。",
         tester: "为变更后的行为编写并运行聚焦测试：正常路径、边界情况和回归。使用 MCP code-review-graph 找到受影响的代码和现有测试。除非明确的错误阻碍测试，否则不要重构生产代码——改为报告它。运行真实测试命令，并报告命令及通过/失败数量。",
       },
@@ -949,11 +1123,22 @@
       '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg>',
     trash:
       '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>',
+    chevron:
+      '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>',
   };
 
   // ---------------------------------------------------------------------------
   // Config
   // ---------------------------------------------------------------------------
+
+  const DEFAULT_SECTION_STATE = {
+    modes: true,
+    models: true,
+    delegation: false,
+    access: false,
+    prompt: true,
+    diagnostics: false,
+  };
 
   function cloneDefaultOptions(ids = BUILTIN_MODE_IDS) {
     const options = {};
@@ -977,10 +1162,13 @@
       },
       prompts: {},
       options: cloneDefaultOptions(),
+      stepLimits: {},
+      fallbacks: {},
       customModes: [],
       removedModes: [],
       open: false,
       promptFor: "auto",
+      ui: { sections: { ...DEFAULT_SECTION_STATE } },
     };
   }
 
@@ -994,7 +1182,6 @@
   }
 
   function loadConfig() {
-    const base = defaultConfig();
     let raw = parseConfigRaw(STORAGE_KEY);
     let migrated = false;
     if (!raw) {
@@ -1009,7 +1196,18 @@
         migrated = true;
       }
     }
-    if (!raw) return base;
+    const next = sanitizeConfig(raw);
+    if (migrated) {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+      } catch {}
+    }
+    return next;
+  }
+
+  function sanitizeConfig(raw) {
+    const base = defaultConfig();
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return base;
 
     if (Array.isArray(raw.removedModes)) {
       base.removedModes = raw.removedModes.filter(
@@ -1054,10 +1252,54 @@
     base.models = {};
     for (const id of activeCategories) {
       const m = raw.models && typeof raw.models === "object" ? raw.models[id] : null;
-      base.models[id] =
-        m && typeof m.label === "string"
-          ? { label: m.label, meta: typeof m.meta === "string" ? m.meta : "" }
-          : null;
+      if (m && typeof m.label === "string") {
+        const model = { label: m.label, meta: typeof m.meta === "string" ? m.meta : "" };
+        if (typeof m.providerInstanceId === "string" && m.providerInstanceId) {
+          model.providerInstanceId = m.providerInstanceId;
+        }
+        if (typeof m.model === "string" && m.model) model.model = m.model;
+        base.models[id] = model;
+      } else {
+        base.models[id] = null;
+      }
+    }
+
+    base.stepLimits = {};
+    if (raw.stepLimits && typeof raw.stepLimits === "object" && !Array.isArray(raw.stepLimits)) {
+      for (const id of activeIds) {
+        const value = raw.stepLimits[id];
+        if (typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= 999) {
+          base.stepLimits[id] = value;
+        }
+      }
+    }
+
+    base.fallbacks = {};
+    if (raw.fallbacks && typeof raw.fallbacks === "object" && !Array.isArray(raw.fallbacks)) {
+      for (const id of activeCategories) {
+        const rawList = raw.fallbacks[id];
+        if (!Array.isArray(rawList)) continue;
+        const primary = base.models[id];
+        const primaryKey =
+          primary && typeof primary.label === "string" ? normalizedModelEntryKey(primary) : "";
+        const out = [];
+        const seen = new Set();
+        for (const entry of rawList) {
+          if (out.length >= FALLBACK_LIMIT) break;
+          if (!entry || typeof entry !== "object" || Array.isArray(entry)) continue;
+          if (typeof entry.label !== "string") continue;
+          const label = entry.label.trim().slice(0, 120);
+          if (!label) continue;
+          const meta = typeof entry.meta === "string" ? entry.meta.trim().slice(0, 120) : "";
+          const clean = { label, meta };
+          const key = normalizedModelEntryKey(clean);
+          if (primaryKey && key === primaryKey) continue;
+          if (seen.has(key)) continue;
+          seen.add(key);
+          out.push(clean);
+        }
+        if (out.length) base.fallbacks[id] = out;
+      }
     }
 
     if (raw.prompts && typeof raw.prompts === "object") {
@@ -1070,10 +1312,13 @@
     if (typeof raw.promptFor === "string" && activeSet.has(raw.promptFor)) {
       base.promptFor = raw.promptFor;
     }
-    if (migrated) {
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(base));
-      } catch {}
+    if (raw.ui && typeof raw.ui === "object" && !Array.isArray(raw.ui)) {
+      const sections = raw.ui.sections;
+      if (sections && typeof sections === "object" && !Array.isArray(sections)) {
+        for (const id of Object.keys(DEFAULT_SECTION_STATE)) {
+          if (typeof sections[id] === "boolean") base.ui.sections[id] = sections[id];
+        }
+      }
     }
     return base;
   }
@@ -1082,6 +1327,72 @@
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(config));
     } catch {}
+  }
+
+  function exportConfig() {
+    return JSON.stringify(config);
+  }
+
+  function importConfig(json) {
+    let raw;
+    if (typeof json === "string") {
+      try {
+        raw = JSON.parse(json);
+      } catch (error) {
+        return { ok: false, error: error instanceof Error ? error.message : "Invalid JSON" };
+      }
+    } else {
+      raw = json;
+    }
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+      return { ok: false, error: "Config must be a JSON object" };
+    }
+    try {
+      const next = sanitizeConfig(raw);
+      Object.assign(config, next);
+      const composerText = getComposerText();
+      if (composerText) detectedCategory = resolveCategory(detectCategory(composerText));
+      else detectedCategory = resolveCategory(detectedCategory);
+      if (config.mode === "auto") lastAutoCategory = detectedCategory;
+      saveConfig();
+      if (typeof document !== "undefined" && document.body && typeof document.createElement === "function") {
+        rebuildPanelPreservingScroll();
+      }
+      updateChipLabel();
+      updateDetectionHint();
+      return { ok: true };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  }
+
+  function handleShortcutKeydown(event) {
+    if (!event || event.isComposing || event.keyCode === 229) return false;
+    if (!event.altKey || event.ctrlKey || event.metaKey) return false;
+    const codeMatch = typeof event.code === "string" ? /^Digit([1-9])$/.exec(event.code) : null;
+    const keyMatch = typeof event.key === "string" ? /^([1-9])$/.exec(event.key) : null;
+    const digit = codeMatch ? Number(codeMatch[1]) : keyMatch ? Number(keyMatch[1]) : 0;
+    if (!digit) return false;
+    const ids = activeModeIds();
+    if (!ids[digit - 1]) return false;
+    if (typeof event.preventDefault === "function") event.preventDefault();
+    return Boolean(applyShortcutIndex(digit));
+  }
+
+  function applyShortcutIndex(index) {
+    const ids = activeModeIds();
+    const target = ids[Number(index) - 1];
+    if (!target) return null;
+    try {
+      const pending = applyMode(target);
+      if (pending && typeof pending.catch === "function") pending.catch(() => {});
+    } catch {}
+    return target;
+  }
+
+  function defaultPromptForLocale(modeId, localeId) {
+    const pack = MESSAGES[localeId] || MESSAGES.en;
+    return (pack && pack.prompts && pack.prompts[modeId]) || "";
   }
 
   function loadModelsCache() {
@@ -1109,6 +1420,8 @@
   let modelsCache = loadModelsCache();
   let detectedCategory = "code";
   let lastAutoCategory = null;
+  let lastSentAutoCategory = null;
+  let lastSentAutoAt = 0;
   let selectingModel = false;
   let scrapingModels = false;
   let chipMenuEl = null;
@@ -1119,6 +1432,9 @@
   let promptSelect = null;
   let modelsStatusEl = null;
   let detectHintEl = null;
+  let promptPreviewOpen = false;
+  let promptDiffOpen = false;
+  let bridgeImportMessage = null;
   let autoTimer = null;
   let activeModelsStatus = null;
   let pickingCategory = null;
@@ -1127,6 +1443,10 @@
   let lastAppliedModelKey = null;
   let saveTimer = null;
   let ensureTimer = null;
+  let fallbackNotice = null;
+  let fallbackFlashTimer = null;
+  let lastFailoverAt = 0;
+  const handledFailureRunIds = new Set();
   detectedCategory = resolveCategory("code");
 
   // ---------------------------------------------------------------------------
@@ -1195,17 +1515,154 @@
     return config.options[modeId] || baseOptionsFor(modeId);
   }
 
+  const DELEGATE_TARGET_MAPS = {
+    antigravity: {
+      "gemini hydrogen": "gemini-4-hydrogen",
+      "gemini neon": "gemini-4-neon",
+      "gemini carbon": "gemini-4-carbon",
+      "gemini helium": "gemini-helium",
+      "orchestrator (neon)": "gemini-pro-orchestrator-neon",
+      "orchestrator (carbon)": "gemini-pro-orchestrator",
+      "claude opus 5.5": "claude-opus-5-5",
+      "claude sonnet 5.5": "claude-sonnet-5-5",
+    },
+    opencode: {
+      "deepseek v4.1 flash 1214": "opencode-go/deepseek-v4.1-flash",
+      "claude haiku 5.5": "opencode-go/claude-haiku-5-5",
+    },
+    claudeAgent: {
+      "claude opus 5.5": "claude-opus-5-5",
+      "claude sonnet 5.5": "claude-sonnet-5-5",
+      "claude haiku 5.5": "claude-haiku-5-5",
+    },
+  };
+
+  function stripShortcutNoise(value) {
+    return String(value || "")
+      .replace(/[·|,;]?\s*(?:Ctrl|Cmd|⌘|Alt|Option|Shift|⇧)\s*\+\s*[A-Za-z0-9]+/gi, "")
+      .replace(/\s{2,}/g, " ")
+      .trim();
+  }
+
+  function cleanModelLabel(label) {
+    return stripShortcutNoise(label)
+      .replace(/^[,;·|]+|[,;·|]+$/g, "")
+      .trim();
+  }
+
+  function cleanModelMeta(meta) {
+    const parts = String(meta || "")
+      .split("·")
+      .map((part) =>
+        stripShortcutNoise(part)
+          .replace(/^[,;]+|[,;]+$/g, "")
+          .replace(/^(.*?)\s*\(\1\)$/i, "$1")
+          .replace(/\b([A-Za-z]{2,})\b(?:\s+\1\b)+/gi, "$1")
+          .trim(),
+      )
+      .filter(Boolean);
+    const out = [];
+    const seen = new Set();
+    for (const part of parts) {
+      const key = part.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push(part);
+    }
+    return out.join(" · ");
+  }
+
+  function slugifyModelLabel(label) {
+    return String(label || "")
+      .trim()
+      .toLowerCase()
+      .replace(/[()]/g, " ")
+      .replace(/[^a-z0-9.+_-]+/g, "-")
+      .replace(/-+/g, "-")
+      .replace(/^-+|-+$/g, "");
+  }
+
+  function inferDelegateTarget(entry) {
+    if (!entry || typeof entry !== "object") {
+      return { providerInstanceId: "", model: "", resolved: false };
+    }
+    const explicitProvider = typeof entry.providerInstanceId === "string" ? entry.providerInstanceId.trim() : "";
+    const explicitModel = typeof entry.model === "string" ? entry.model.trim() : "";
+    if (explicitProvider && explicitModel) {
+      return { providerInstanceId: explicitProvider, model: explicitModel, resolved: true };
+    }
+    const label = cleanModelLabel(entry.label);
+    const meta = cleanModelMeta(entry.meta);
+    const haystack = `${meta} ${label}`;
+    let providerInstanceId = explicitProvider;
+    if (!providerInstanceId) {
+      if (/antigravity/i.test(haystack)) providerInstanceId = "antigravity";
+      else if (/opencode/i.test(haystack)) providerInstanceId = "opencode";
+      else if (/claude\s*agent/i.test(haystack)) providerInstanceId = "claudeAgent";
+    }
+    const slug = slugifyModelLabel(label);
+    if (!providerInstanceId) {
+      return { providerInstanceId: "", model: explicitModel || slug, resolved: false };
+    }
+    const map = DELEGATE_TARGET_MAPS[providerInstanceId] || {};
+    const mapped = explicitModel || map[label.toLowerCase()] || "";
+    if (providerInstanceId === "claudeAgent") {
+      return { providerInstanceId, model: mapped || slug, resolved: false };
+    }
+    if (mapped) return { providerInstanceId, model: mapped, resolved: true };
+    return { providerInstanceId, model: slug, resolved: false };
+  }
+
   function delegationModelLines() {
     const models = config && config.models && typeof config.models === "object" ? config.models : {};
     const lines = [];
     for (const categoryId of activeCategoryIds()) {
       const entry = models[categoryId];
-      if (!entry || typeof entry.label !== "string" || !entry.label.trim()) continue;
-      const label = entry.label.trim();
-      const meta = typeof entry.meta === "string" ? entry.meta.trim() : "";
-      lines.push(`${categoryLabel(categoryId)} -> ${meta ? `${label} (${meta})` : label}`);
+      if (!entry || typeof entry.label !== "string") continue;
+      const label = cleanModelLabel(entry.label);
+      if (!label) continue;
+      const meta = cleanModelMeta(entry.meta);
+      const target = inferDelegateTarget({ ...entry, label, meta });
+      if (target.resolved && target.providerInstanceId && target.model) {
+        lines.push(`${categoryLabel(categoryId)} -> ${label} (${target.providerInstanceId}/${target.model})`);
+      } else {
+        lines.push(`${categoryLabel(categoryId)} -> ${label} (unmapped: ${meta || "unknown"})`);
+      }
     }
     return lines;
+  }
+
+  function crossModelReviewOk() {
+    const models = config && config.models && typeof config.models === "object" ? config.models : {};
+    const review = inferDelegateTarget(models.review);
+    const code = inferDelegateTarget(models.code);
+    return Boolean(
+      review.resolved &&
+        code.resolved &&
+        review.providerInstanceId &&
+        code.providerInstanceId &&
+        review.providerInstanceId !== code.providerInstanceId,
+    );
+  }
+
+  function stepWordFor(steps, localeId) {
+    const value = Number(steps);
+    if (localeId === "pl") {
+      if (value === 1) return "krok";
+      const mod10 = value % 10;
+      const mod100 = value % 100;
+      if (mod10 >= 2 && mod10 <= 4 && !(mod100 >= 12 && mod100 <= 14)) return "kroki";
+      return "kroków";
+    }
+    return value === 1 ? "step" : "steps";
+  }
+
+  function buildStepLimitLine(modeId) {
+    const limits = config && config.stepLimits;
+    if (!limits || typeof limits !== "object") return "";
+    const steps = limits[modeId];
+    if (!Number.isInteger(steps) || steps < 1 || steps > 999) return "";
+    return L("stepLimitLine", { steps, stepWord: stepWordFor(steps, locale) });
   }
 
   function getEffectivePrompt(modeId) {
@@ -1222,11 +1679,24 @@
       const lines = delegationModelLines();
       if (lines.length) parts.push(`${L("delegationModels")}\n${lines.join("\n")}`);
     }
+    const stepLimitLine = buildStepLimitLine(modeId);
+    if (stepLimitLine) parts.push(stepLimitLine);
     return parts.join("\n\n");
   }
 
   function categoryForMode(modeId) {
     return modeId === "auto" ? detectedCategory : modeId;
+  }
+
+  function effectiveModeFor(modeId, text) {
+    if (modeId === "auto") {
+      return { mode: resolveCategory(detectCategory(text)), auto: true };
+    }
+    return { mode: modeId, auto: false };
+  }
+
+  function modeForText(text) {
+    return effectiveModeFor(config.mode, text).mode;
   }
 
   function getComposerEditor() {
@@ -1291,6 +1761,52 @@
     return JSON.stringify([label, meta || ""]);
   }
 
+  function normalizedModelEntryKey(entry) {
+    if (!entry || typeof entry.label !== "string") return "";
+    const label = entry.label.trim();
+    const meta = normalizeMeta(typeof entry.meta === "string" ? entry.meta.trim() : "");
+    return modelKey(label, meta);
+  }
+
+  function sameModelEntry(a, b) {
+    if (!a || !b || typeof a.label !== "string" || typeof b.label !== "string") return false;
+    return normalizedModelEntryKey(a) === normalizedModelEntryKey(b);
+  }
+
+  function fallbackListFor(categoryId) {
+    const map = config && config.fallbacks;
+    if (!map || typeof map !== "object") return [];
+    const list = map[categoryId];
+    if (!Array.isArray(list)) return [];
+    return list.filter((entry) => entry && typeof entry.label === "string" && entry.label.trim());
+  }
+
+  function modelAvailable(entry) {
+    if (!entry || typeof entry.label !== "string") return false;
+    const wantedLabel = entry.label.trim();
+    if (!wantedLabel) return false;
+    if (!Array.isArray(modelsCache) || modelsCache.length === 0) return true;
+    const wantedMeta = normalizeMeta(typeof entry.meta === "string" ? entry.meta.trim() : "");
+    return modelsCache.some((m) => {
+      if (!m || typeof m.label !== "string") return false;
+      if (m.label.trim() !== wantedLabel) return false;
+      if (!wantedMeta) return true;
+      return normalizeMeta(typeof m.meta === "string" ? m.meta.trim() : "") === wantedMeta;
+    });
+  }
+
+  function fallbackChainLabels(categoryId) {
+    const labels = [];
+    const primary = config && config.models ? config.models[categoryId] : null;
+    if (primary && typeof primary.label === "string" && primary.label.trim()) {
+      labels.push(primary.label.trim());
+    }
+    for (const fb of fallbackListFor(categoryId)) {
+      if (fb && typeof fb.label === "string" && fb.label.trim()) labels.push(fb.label.trim());
+    }
+    return labels;
+  }
+
   function parseOptionText(text) {
     const lines = (text || "")
       .split("\n")
@@ -1325,6 +1841,67 @@
     const sameLabel = modelsCache.filter((m) => m.label === model.label);
     if (sameLabel.length <= 1) return true;
     return lastAppliedModelKey === modelKey(model.label, model.meta);
+  }
+
+  function readComposerTriggerModel(trigger, primary) {
+    const aria = trigger && trigger.getAttribute ? trigger.getAttribute("aria-label") || "" : "";
+    const labelSpan = trigger && trigger.querySelector ? trigger.querySelector("[data-chat-provider-model-picker-label]") : null;
+    const label = (labelSpan?.textContent || aria.split(",")[0] || "").trim();
+    const explicitMeta =
+      trigger && trigger.getAttribute
+        ? trigger.getAttribute("data-chat-provider-model-picker-meta") ||
+          trigger.getAttribute("data-chat-provider-meta") ||
+          trigger.getAttribute("data-model-meta") ||
+          ""
+        : "";
+    if (explicitMeta && String(explicitMeta).trim()) {
+      return { label, meta: normalizeMeta(String(explicitMeta).trim()) };
+    }
+    const knownMetas = [];
+    const addMeta = (value) => {
+      const normalized = normalizeMeta(String(value || "").trim());
+      if (!normalized) return;
+      if (knownMetas.some((entry) => entry.toLowerCase() === normalized.toLowerCase())) return;
+      knownMetas.push(normalized);
+    };
+    if (primary && typeof primary.meta === "string") addMeta(primary.meta);
+    for (const entry of Array.isArray(modelsCache) ? modelsCache : []) {
+      if (!entry || typeof entry.label !== "string" || typeof entry.meta !== "string") continue;
+      if (entry.label.trim() !== label) continue;
+      addMeta(entry.meta);
+    }
+    const title = trigger && trigger.getAttribute ? trigger.getAttribute("title") || "" : "";
+    const haystack = `${aria} ${title}`.toLowerCase();
+    let matchedMeta = "";
+    for (const meta of knownMetas) {
+      if (!haystack.includes(meta.toLowerCase())) continue;
+      if (!matchedMeta || meta.length > matchedMeta.length) matchedMeta = meta;
+    }
+    if (matchedMeta) return { label, meta: matchedMeta };
+    const looksLikeHint = (value) =>
+      /(choose|select|pick|model|picker|menu|wybierz|wybór|modell|wähl|choisi|choisir|modèle|elegir|modelo|seleccion|выб|модел|モデル|選択|모델|선택|选择|選擇)/i.test(
+        value,
+      );
+    if (label) {
+      for (const source of [aria, title]) {
+        if (!source) continue;
+        const lower = source.toLowerCase();
+        const index = lower.indexOf(label.toLowerCase());
+        if (index < 0) continue;
+        const rest = source.slice(index + label.length);
+        const parts = rest
+          .split(/[·|•,;]/)
+          .map((part) => normalizeMeta(part.replace(/^[\s:()\-–—]+/, "").trim()))
+          .filter(Boolean);
+        for (const part of parts) {
+          if (part.length > 80) continue;
+          if (part.toLowerCase() === label.toLowerCase()) continue;
+          if (looksLikeHint(part)) continue;
+          return { label, meta: part };
+        }
+      }
+    }
+    return { label, meta: "" };
   }
 
   // ---------------------------------------------------------------------------
@@ -1508,10 +2085,79 @@
       }
       if (isPickerOpen()) await closePicker().catch(() => {});
       selectingModel = false;
-      flashChip(null);
+      if (fallbackFlashTimer === null) flashChip(null);
       refreshUi();
       restoreFocusAndSelection(activeBefore, savedRange);
     }
+  }
+
+  async function selectModelWithFallback(categoryId, opts = {}) {
+    const primary = config.models && config.models[categoryId];
+    const chain = [];
+    if (primary && typeof primary.label === "string" && primary.label.trim()) {
+      chain.push({ entry: primary, index: 0 });
+    }
+    for (const fb of fallbackListFor(categoryId)) {
+      chain.push({ entry: fb, index: chain.length });
+    }
+    if (!chain.length) return false;
+    const previousPrimary = primary && typeof primary.label === "string" ? { label: primary.label, meta: primary.meta || "" } : null;
+    const failedBefore = [];
+    for (let i = 0; i < chain.length; i += 1) {
+      const entry = chain[i].entry;
+      if (!modelAvailable(entry)) {
+        failedBefore.push(entry);
+        continue;
+      }
+      let ok = false;
+      try {
+        ok = await selectModel(entry, opts);
+      } catch {
+        ok = false;
+      }
+      if (!ok) {
+        failedBefore.push(entry);
+        continue;
+      }
+      if (i > 0) {
+        const newPrimary = {
+          label: String(entry.label).trim().slice(0, 120),
+          meta: typeof entry.meta === "string" ? entry.meta.trim().slice(0, 120) : "",
+        };
+        const nextFallbacks = [];
+        const seen = new Set();
+        for (const candidate of [...failedBefore, ...chain.slice(i + 1).map((c) => c.entry)]) {
+          if (!candidate || typeof candidate.label !== "string") continue;
+          const clean = {
+            label: String(candidate.label).trim().slice(0, 120),
+            meta: typeof candidate.meta === "string" ? candidate.meta.trim().slice(0, 120) : "",
+          };
+          if (!clean.label) continue;
+          if (sameModelEntry(clean, newPrimary)) continue;
+          const key = normalizedModelEntryKey(clean);
+          if (seen.has(key)) continue;
+          seen.add(key);
+          nextFallbacks.push(clean);
+          if (nextFallbacks.length >= FALLBACK_LIMIT) break;
+        }
+        config.models[categoryId] = newPrimary;
+        if (!config.fallbacks || typeof config.fallbacks !== "object") config.fallbacks = {};
+        if (nextFallbacks.length) config.fallbacks[categoryId] = nextFallbacks;
+        else delete config.fallbacks[categoryId];
+        saveConfig();
+        lastFailoverAt = Date.now();
+        refreshUi();
+        if (opts.quiet !== true) flashFallbackSwitched(modelLabel(newPrimary));
+        recordFailover({
+          from: previousPrimary ? previousPrimary.label : "",
+          to: newPrimary.label,
+          reason: "selection-fallback",
+          category: categoryId,
+        });
+      }
+      return true;
+    }
+    return false;
   }
 
   function scrapeModels() {
@@ -1664,8 +2310,17 @@
         ? `${modeLabel("auto")} · ${modeLabel(detectedCategory)}`
         : modeLabel(config.mode);
     label.textContent = text;
-    chipEl.setAttribute("aria-label", L("chipAria", { mode: modeForAria }));
+    const ariaBase = L("chipAria", { mode: modeForAria });
+    const crossOk = crossModelReviewOk();
+    const crossDot = chipEl.querySelector("[data-t3cm-chip-cross]");
+    if (crossDot) {
+      crossDot.hidden = !crossOk;
+      crossDot.title = L("chipCrossTitle");
+    }
+    chipEl.setAttribute("aria-label", crossOk ? `${ariaBase} · ${L("chipCrossTitle")}` : ariaBase);
     chipEl.title = modeDesc(config.mode);
+    if (config.mode === "auto") chipEl.setAttribute("data-t3cm-auto", "true");
+    else chipEl.removeAttribute("data-t3cm-auto");
   }
 
   function updateDetectionHint() {
@@ -1687,7 +2342,9 @@
     config.mode = modeId;
     config.promptFor = modeId;
     if (modeId === "auto") {
-      detectedCategory = resolveCategory(detectCategory(getComposerText()));
+      const composerText = getComposerText();
+      if (composerText) detectedCategory = resolveCategory(detectCategory(composerText));
+      else detectedCategory = resolveCategory(detectedCategory);
       lastAutoCategory = detectedCategory;
     }
     saveConfig();
@@ -1696,25 +2353,32 @@
     await ensureModelsReady(1500);
     const category = categoryForMode(modeId);
     const target = config.models[category];
-    if (target) await selectModel(target, { quiet: modeId === "auto" });
+    if (target) await selectModelWithFallback(category, { quiet: modeId === "auto" });
     updateDetectionHint();
   }
 
   function handleComposerInput() {
     if (config.mode !== "auto") return;
     clearTimeout(autoTimer);
+    autoTimer = null;
+    if (!getComposerText()) return;
     autoTimer = setTimeout(async () => {
       autoTimer = null;
       if (config.mode !== "auto") return;
-      const next = resolveCategory(detectCategory(getComposerText()));
+      const composerText = getComposerText();
+      if (!composerText) return;
+      const next = resolveCategory(detectCategory(composerText));
       if (next === detectedCategory && next === lastAutoCategory) return;
       detectedCategory = next;
       lastAutoCategory = next;
       updateDetectionHint();
       refreshUi();
       await ensureModelsReady(0);
-      const target = config.models[next];
-      if (target) await selectModel(target, { quiet: true });
+      if (config.models[next] || fallbackListFor(next).length) {
+        try {
+          await selectModelWithFallback(next, { quiet: true });
+        } catch {}
+      }
     }, 600);
   }
 
@@ -1722,12 +2386,12 @@
   // Pick a model for a task category using T3's own model picker
   // ---------------------------------------------------------------------------
 
-  async function pickModelForCategory(categoryId) {
-    if (pickingCategory) return;
+  async function openPickerForCategory(categoryId) {
+    if (pickingCategory) return null;
     while (selectingModel || scrapingModels) await sleep(60);
-    if (pickingCategory) return;
+    if (pickingCategory) return null;
     const trigger = document.querySelector('[data-chat-provider-model-picker="true"]');
-    if (!trigger) return;
+    if (!trigger) return null;
     if (isPickerOpen()) await closePicker();
     pickingCategory = categoryId;
     refreshUi();
@@ -1796,13 +2460,101 @@
       refreshUi();
     }
 
-    if (picked) {
-      config.models[categoryId] = { label: picked.label, meta: picked.meta };
-      saveConfig();
+    return picked;
+  }
+
+  function removeFallbackEqual(categoryId, entry) {
+    const list = fallbackListFor(categoryId);
+    const next = list.filter((fb) => !sameModelEntry(fb, entry));
+    if (!config.fallbacks || typeof config.fallbacks !== "object") config.fallbacks = {};
+    if (next.length) config.fallbacks[categoryId] = next;
+    else delete config.fallbacks[categoryId];
+  }
+
+  async function pickModelForCategory(categoryId) {
+    const picked = await openPickerForCategory(categoryId);
+    if (!picked) return;
+    const entry = { label: picked.label, meta: picked.meta };
+    config.models[categoryId] = entry;
+    removeFallbackEqual(categoryId, entry);
+    fallbackNotice = null;
+    saveConfig();
+    refreshUi();
+    if (categoryForMode(config.mode) === categoryId) {
+      await selectModelWithFallback(categoryId);
+    }
+  }
+
+  async function pickFallbackForCategory(categoryId) {
+    const picked = await openPickerForCategory(categoryId);
+    if (!picked) return;
+    const label = String(picked.label || "").trim().slice(0, 120);
+    if (!label) return;
+    const entry = { label, meta: typeof picked.meta === "string" ? picked.meta.trim().slice(0, 120) : "" };
+    const primary = config.models && config.models[categoryId];
+    if (sameModelEntry(entry, primary)) {
+      fallbackNotice = { categoryId, text: L("fallbackPrimaryConflict") };
       refreshUi();
-      if (categoryForMode(config.mode) === categoryId) {
-        await selectModel({ label: picked.label, meta: picked.meta });
-      }
+      return;
+    }
+    const list = fallbackListFor(categoryId);
+    if (list.length >= FALLBACK_LIMIT) {
+      fallbackNotice = { categoryId, text: L("fallbackMaxReached") };
+      refreshUi();
+      return;
+    }
+    if (list.some((fb) => sameModelEntry(fb, entry))) {
+      fallbackNotice = { categoryId, text: L("fallbackDuplicate") };
+      refreshUi();
+      return;
+    }
+    if (!config.fallbacks || typeof config.fallbacks !== "object") config.fallbacks = {};
+    config.fallbacks[categoryId] = [...list, entry];
+    fallbackNotice = null;
+    saveConfig();
+    refreshUi();
+  }
+
+  function onAddFallback(categoryId) {
+    if (pickingCategory) return;
+    if (fallbackListFor(categoryId).length >= FALLBACK_LIMIT) {
+      fallbackNotice = { categoryId, text: L("fallbackMaxReached") };
+      refreshUi();
+      return;
+    }
+    fallbackNotice = null;
+    try {
+      const pending = pickFallbackForCategory(categoryId);
+      if (pending && typeof pending.catch === "function") pending.catch(() => {});
+    } catch {}
+  }
+
+  function removeFallback(categoryId, index) {
+    const list = fallbackListFor(categoryId);
+    if (index < 0 || index >= list.length) return;
+    const next = list.filter((_, i) => i !== index);
+    if (!config.fallbacks || typeof config.fallbacks !== "object") config.fallbacks = {};
+    if (next.length) config.fallbacks[categoryId] = next;
+    else delete config.fallbacks[categoryId];
+    fallbackNotice = null;
+    saveConfig();
+    refreshUi();
+  }
+
+  async function promoteFallback(categoryId, index) {
+    const list = fallbackListFor(categoryId);
+    const entry = list[index];
+    if (!entry) return;
+    const next = list.filter((_, i) => i !== index);
+    if (!config.fallbacks || typeof config.fallbacks !== "object") config.fallbacks = {};
+    if (next.length) config.fallbacks[categoryId] = next;
+    else delete config.fallbacks[categoryId];
+    config.models[categoryId] = { label: entry.label, meta: entry.meta || "" };
+    fallbackNotice = null;
+    saveConfig();
+    refreshUi();
+    if (categoryForMode(config.mode) === categoryId) {
+      await selectModelWithFallback(categoryId);
     }
   }
 
@@ -1816,25 +2568,114 @@
   const MODE_INSTRUCTION_TAG = "t3cm-mode-instructions";
   const MODE_INSTRUCTION_CLOSE = `</${MODE_INSTRUCTION_TAG}>`;
 
-  function modeInstructionOpenTag(modeId) {
-    const safeId = String(modeId || "").replace(/"/g, "&quot;");
-    return `<${MODE_INSTRUCTION_TAG} mode="${safeId}">`;
+  const bridgeStats = {
+    wsInstalled: false,
+    httpInstalled: false,
+    injected: 0,
+    strippedWs: 0,
+    strippedHttp: 0,
+    httpStripped: 0,
+    errors: 0,
+    lastInjectedAt: null,
+    lastStrippedAt: null,
+    recentInjected: [],
+    failovers: 0,
+    recentFailovers: [],
+  };
+
+  function recordBridgeError() {
+    bridgeStats.errors += 1;
   }
 
-  function buildModeInstructionBlock(modeId) {
+  function recordFailover(entry) {
+    const now = Date.now();
+    const record = {
+      time: now,
+      from: sanitizeFailureText(entry && entry.from ? entry.from : "", 120),
+      to: sanitizeFailureText(entry && entry.to ? entry.to : "", 120),
+      reason: sanitizeFailureText(entry && entry.reason ? entry.reason : "", 120),
+    };
+    if (entry && entry.category) record.category = String(entry.category);
+    bridgeStats.failovers += 1;
+    bridgeStats.recentFailovers.push(record);
+    while (bridgeStats.recentFailovers.length > FAILOVER_RECENT_LIMIT) bridgeStats.recentFailovers.shift();
+    return record;
+  }
+
+  function recordInjection(mode, length) {
+    const now = Date.now();
+    bridgeStats.injected += 1;
+    bridgeStats.lastInjectedAt = now;
+    bridgeStats.recentInjected.push({ time: now, mode, length });
+    while (bridgeStats.recentInjected.length > 10) bridgeStats.recentInjected.shift();
+  }
+
+  function recordWsStrip() {
+    bridgeStats.strippedWs += 1;
+    bridgeStats.lastStrippedAt = Date.now();
+  }
+
+  function recordHttpStrip() {
+    bridgeStats.strippedHttp += 1;
+    bridgeStats.httpStripped += 1;
+    bridgeStats.lastStrippedAt = Date.now();
+  }
+
+  function getBridgeStats() {
+    return {
+      ...bridgeStats,
+      recentInjected: bridgeStats.recentInjected.map((entry) => ({ ...entry })),
+      recentFailovers: bridgeStats.recentFailovers.map((entry) => ({ ...entry })),
+    };
+  }
+
+  function resetBridgeStats() {
+    bridgeStats.injected = 0;
+    bridgeStats.strippedWs = 0;
+    bridgeStats.strippedHttp = 0;
+    bridgeStats.httpStripped = 0;
+    bridgeStats.errors = 0;
+    bridgeStats.lastInjectedAt = null;
+    bridgeStats.lastStrippedAt = null;
+    bridgeStats.recentInjected = [];
+    bridgeStats.failovers = 0;
+    bridgeStats.recentFailovers = [];
+    lastFailoverAt = 0;
+    handledFailureRunIds.clear();
+    bridgeStats.wsInstalled = wsBridgeInstalled;
+    bridgeStats.httpInstalled = httpBridgeInstalled;
+  }
+
+  function modeInstructionOpenTag(modeId, autoSelected) {
+    const safeId = String(modeId || "").replace(/"/g, "&quot;");
+    const selectedAttr = autoSelected ? ' data-selected-mode="auto"' : "";
+    return `<${MODE_INSTRUCTION_TAG} mode="${safeId}"${selectedAttr}>`;
+  }
+
+  function buildModeInstructionBlock(modeId, autoSelected) {
     const prompt = getEffectivePrompt(modeId).trim();
     if (!prompt) return "";
-    return `${modeInstructionOpenTag(modeId)}\n${prompt}\n${MODE_INSTRUCTION_CLOSE}`;
+    return `${modeInstructionOpenTag(modeId, autoSelected)}\n${prompt}\n${MODE_INSTRUCTION_CLOSE}`;
+  }
+
+  function computeModeInstruction(text, modeId) {
+    if (typeof text !== "string") return null;
+    if (!text.trim()) return null;
+    if (text.trimStart().startsWith("/")) return null;
+    if (text.includes(`<${MODE_INSTRUCTION_TAG}`)) return null;
+    const eff = effectiveModeFor(modeId === undefined ? config.mode : modeId, text);
+    const block = buildModeInstructionBlock(eff.mode, eff.auto);
+    if (!block) return null;
+    return { text: `${block}\n\n${text}`, mode: eff.mode, blockLength: block.length };
   }
 
   function withModeInstruction(text, modeId) {
-    if (typeof text !== "string") return text;
-    if (!text.trim()) return text;
-    if (text.trimStart().startsWith("/")) return text;
-    if (text.includes(`<${MODE_INSTRUCTION_TAG}`)) return text;
-    const block = buildModeInstructionBlock(modeId);
-    if (!block) return text;
-    return `${block}\n\n${text}`;
+    const res = computeModeInstruction(text, modeId === undefined ? config.mode : modeId);
+    return res ? res.text : text;
+  }
+
+  function previewInjection(text) {
+    return withModeInstruction(text, config.mode);
   }
 
   function stripModeInstructionFromString(value) {
@@ -1875,9 +2716,14 @@
   function wrapModeInstructionText(target, key) {
     if (!target || typeof target !== "object") return false;
     if (typeof target[key] !== "string") return false;
-    const next = withModeInstruction(target[key], config.mode);
-    if (next === target[key]) return false;
-    target[key] = next;
+    const res = computeModeInstruction(target[key], config.mode);
+    if (!res) return false;
+    target[key] = res.text;
+    if (config.mode === "auto") {
+      lastSentAutoCategory = res.mode;
+      lastSentAutoAt = Date.now();
+    }
+    recordInjection(res.mode, res.blockLength);
     return true;
   }
 
@@ -1937,6 +2783,7 @@
     try {
       root = JSON.parse(data);
     } catch {
+      recordBridgeError();
       return data;
     }
     let changed = false;
@@ -1964,6 +2811,7 @@
     try {
       return JSON.stringify(root);
     } catch {
+      recordBridgeError();
       return data;
     }
   }
@@ -1975,15 +2823,405 @@
     try {
       root = JSON.parse(data);
     } catch {
+      recordBridgeError();
       return data;
     }
     const stripped = stripModeInstructionDeep(root);
     if (stripped === root) return data;
+    let serialized;
     try {
-      return JSON.stringify(stripped);
+      serialized = JSON.stringify(stripped);
     } catch {
+      recordBridgeError();
       return data;
     }
+    recordWsStrip();
+    return serialized;
+  }
+
+  const FAILURE_PRE_CHECK = /failed|provider_error|failure|error/i;
+  const SECRET_KEY_PATTERN =
+    "proxy[_-]?authorization|authorization|client[_-]?secret|secret[_-]?key|private[_-]?key|signing[_-]?key|refresh[_-]?token|session[_-]?token|access[_-]?token|id[_-]?token|auth[_-]?token|api[_-]?key|apikey|password|passwd|credentials?|cookies?|secret|token";
+  const AUTH_HEADER_QUOTED_RE = new RegExp(
+    `(["']?(?:proxy[_-]?authorization|authorization)["']?\\s*[:=]\\s*)(?:"(?:[^"\\\\]|\\\\.)*"|'(?:[^'\\\\]|\\\\.)*')`,
+    "gi",
+  );
+  const AUTH_HEADER_RE = new RegExp(
+    `(["']?(?:proxy[_-]?authorization|authorization)["']?\\s*[:=]\\s*)([^,;"']*)`,
+    "gi",
+  );
+  const SECRET_QUOTED_RE = new RegExp(
+    `(["']?(?:${SECRET_KEY_PATTERN})["']?\\s*[:=]\\s*)(?:"(?:[^"\\\\]|\\\\.)*"|'(?:[^'\\\\]|\\\\.)*')`,
+    "gi",
+  );
+  const SECRET_ASSIGN_RE = new RegExp(
+    `(["']?(?:${SECRET_KEY_PATTERN})["']?\\s*[:=]\\s*)([^\\s,;]+)`,
+    "gi",
+  );
+
+  function sanitizeFailureText(value, maxLen) {
+    let out = String(value || "")
+      .replace(/\s+/g, " ")
+      .trim();
+    out = out.replace(/\bBearer\s+[A-Za-z0-9._~+/=-]+/gi, "Bearer ***");
+    out = out.replace(AUTH_HEADER_QUOTED_RE, "$1***");
+    out = out.replace(AUTH_HEADER_RE, "$1***");
+    out = out.replace(SECRET_QUOTED_RE, "$1***");
+    out = out.replace(SECRET_ASSIGN_RE, "$1***");
+    const limit = Number.isFinite(maxLen) && maxLen > 3 ? maxLen : 120;
+    if (out.length > limit) out = `${out.slice(0, limit - 3)}...`;
+    return out;
+  }
+
+  function sanitizeFailureMessage(value) {
+    return sanitizeFailureText(value, 160);
+  }
+
+  function sanitizeFailureClass(value) {
+    return sanitizeFailureText(value, 120);
+  }
+
+  function failureObjectPresent(failure) {
+    return failureObjectHasFields(failure);
+  }
+
+  function failureObjectHasFields(failure) {
+    if (!failure || typeof failure !== "object" || Array.isArray(failure)) return false;
+    return (
+      typeof failure.class === "string" ||
+      typeof failure.type === "string" ||
+      typeof failure.name === "string" ||
+      typeof failure.message === "string" ||
+      typeof failure.detail === "string"
+    );
+  }
+
+  function extractFailureDetails(failure) {
+    if (!failure || typeof failure !== "object" || Array.isArray(failure)) {
+      return { failureClass: "", message: "" };
+    }
+    const rawClass =
+      typeof failure.class === "string"
+        ? failure.class
+        : typeof failure.type === "string"
+          ? failure.type
+          : typeof failure.name === "string"
+            ? failure.name
+            : "";
+    const rawMessage =
+      typeof failure.message === "string"
+        ? failure.message
+        : typeof failure.detail === "string"
+          ? failure.detail
+          : typeof failure.detail === "object" && failure.detail && typeof failure.detail.message === "string"
+            ? failure.detail.message
+            : "";
+    return { failureClass: sanitizeFailureClass(rawClass), message: sanitizeFailureMessage(rawMessage) };
+  }
+
+  function buildFailureResult(runId, reason, failureClass, message) {
+    return {
+      runId,
+      reason: sanitizeFailureText(reason, 120),
+      failureClass: sanitizeFailureClass(failureClass),
+      message: sanitizeFailureMessage(message),
+    };
+  }
+
+  function extractFailureRunId(node, failure, allowGenericId) {
+    const candidates = [
+      node && node.runId,
+      node && node.run_id,
+      node && node.turnId,
+      node && node.turn_id,
+      failure && failure.runId,
+      failure && failure.run_id,
+      failure && failure.turnId,
+      failure && failure.turn_id,
+    ];
+    if (allowGenericId) {
+      candidates.push(node && node.id, node && node.commandId);
+    }
+    for (const value of candidates) {
+      if (typeof value === "string" && value.trim()) return value.trim();
+      if (typeof value === "number" && Number.isFinite(value)) return String(value);
+    }
+    return null;
+  }
+
+  function isCancellationNode(node) {
+    const status = typeof node.status === "string" ? node.status.toLowerCase() : "";
+    if (status === "cancelled" || status === "canceled" || status === "interrupted") return true;
+    const type = typeof node.type === "string" ? node.type.toLowerCase() : "";
+    if (/cancelled|canceled|interrupted/.test(type)) return true;
+    if (node.cancelled === true || node.canceled === true || node.interrupted === true) return true;
+    return false;
+  }
+
+  const FAILURE_SKIP_SUBTREE_RE = /tool|command|childthread|child_thread|subagent|sub_agent|background/;
+  const FAILURE_REPLAY_MARKER_RE = /snapshot|bounded|history/;
+
+  function failureNodeText(node) {
+    return [node && node.type, node && node.id, node && node.kind]
+      .filter((value) => typeof value === "string")
+      .join(" ")
+      .toLowerCase();
+  }
+
+  function isFailureSkippedSubtree(node) {
+    const text = failureNodeText(node);
+    if (!text) return false;
+    return FAILURE_SKIP_SUBTREE_RE.test(text);
+  }
+
+  function isFailureReplayMarker(node) {
+    const text = [node && node.type, node && node.kind]
+      .filter((value) => typeof value === "string")
+      .join(" ")
+      .toLowerCase();
+    if (!text) return false;
+    return FAILURE_REPLAY_MARKER_RE.test(text);
+  }
+
+  function explicitAncestorRunId(node) {
+    const candidates = [node && node.runId, node && node.run_id, node && node.turnId, node && node.turn_id];
+    for (const value of candidates) {
+      if (typeof value === "string" && value.trim()) return value.trim();
+      if (typeof value === "number" && Number.isFinite(value)) return String(value);
+    }
+    return null;
+  }
+
+  function detectRunFailure(frameString, options) {
+    if (typeof frameString !== "string") return null;
+    if (!FAILURE_PRE_CHECK.test(frameString)) return null;
+    const inheritRunId = Boolean(options && options.inheritRunId === true);
+    let root;
+    try {
+      root = JSON.parse(frameString);
+    } catch {
+      return null;
+    }
+    let found = null;
+    const seen = new Set();
+    const inspect = (node, inheritedRunId) => {
+      const status = typeof node.status === "string" ? node.status.toLowerCase() : "";
+      const type = typeof node.type === "string" ? node.type : "";
+      const typeLower = type.toLowerCase();
+      const typeIsError = typeLower === "error";
+      const typeIsProviderError = /provider[_-]?error/.test(typeLower);
+      const typeHasRun = /(^|[._-])(run|turn)([._-]|$)/.test(typeLower);
+      const failure =
+        node.failure && typeof node.failure === "object" && !Array.isArray(node.failure) ? node.failure : null;
+      const failureHasFields = failureObjectHasFields(failure);
+      const nodeFailureClass =
+        typeof node.class === "string" ? node.class : typeof node.name === "string" ? node.name : "";
+      const nodeMessage = typeof node.message === "string" ? node.message : "";
+      const hasModelSelection = Boolean(node.modelSelection || node.model_selection);
+      const failurePresent = failureObjectPresent(failure);
+      const explicitRunFields = ["runId", "run_id", "turnId", "turn_id"].some(
+        (key) => node[key] !== undefined && node[key] !== null && node[key] !== "",
+      );
+      const genericIdFields = ["id", "commandId"].some(
+        (key) => node[key] !== undefined && node[key] !== null && node[key] !== "",
+      );
+      const allowGenericRunId = typeHasRun || hasModelSelection || failurePresent;
+      const hasRunFields = explicitRunFields || (allowGenericRunId && genericIdFields);
+      const runId = extractFailureRunId(node, failure, allowGenericRunId);
+      const finalRunId = runId || (inheritRunId && inheritedRunId ? inheritedRunId : null);
+      const details = failureHasFields
+        ? extractFailureDetails(failure)
+        : { failureClass: sanitizeFailureClass(nodeFailureClass), message: sanitizeFailureMessage(nodeMessage) };
+
+      if (status === "failed" && (hasModelSelection || hasRunFields || typeHasRun)) {
+        return buildFailureResult(finalRunId, details.failureClass || "failed", details.failureClass, details.message);
+      }
+
+      if (typeIsProviderError && (failureHasFields || status === "failed")) {
+        return buildFailureResult(finalRunId, details.failureClass || type, details.failureClass, details.message);
+      }
+
+      if (typeIsError && failureHasFields) {
+        return buildFailureResult(finalRunId, details.failureClass || "error", details.failureClass, details.message);
+      }
+
+      if (failureHasFields) {
+        return buildFailureResult(finalRunId, details.failureClass || type || "failure", details.failureClass, details.message);
+      }
+
+      return null;
+    };
+    const visit = (node, inheritedRunId) => {
+      if (found) return;
+      if (!node || typeof node !== "object" || seen.has(node)) return;
+      seen.add(node);
+      if (Array.isArray(node)) {
+        for (const item of node) {
+          visit(item, inheritedRunId);
+          if (found) return;
+        }
+        return;
+      }
+      if (isCancellationNode(node)) return;
+      if (isFailureSkippedSubtree(node)) return;
+      if (isFailureReplayMarker(node)) {
+        const typeLower = typeof node.type === "string" ? node.type.toLowerCase() : "";
+        const explicitLiveError = typeLower === "error" || /provider[_-]?error/.test(typeLower);
+        if (!explicitLiveError) return;
+      }
+      const nextInheritedRunId = explicitAncestorRunId(node) || inheritedRunId;
+      const result = inspect(node, inheritedRunId);
+      if (result) {
+        found = result;
+        return;
+      }
+      for (const value of Object.values(node)) {
+        if (value && typeof value === "object") {
+          visit(value, nextInheritedRunId);
+          if (found) return;
+        }
+      }
+    };
+    visit(root, null);
+    return found;
+  }
+
+  function composerMatchesPrimary(primary) {
+    if (!primary || typeof primary.label !== "string") return false;
+    const primaryLabel = primary.label.trim();
+    if (!primaryLabel) return false;
+    let trigger = null;
+    try {
+      trigger = typeof document !== "undefined" && document.querySelector
+        ? document.querySelector('[data-chat-provider-model-picker="true"]')
+        : null;
+    } catch {
+      trigger = null;
+    }
+    if (trigger) {
+      const info = readComposerTriggerModel(trigger, primary);
+      if (info.label !== primaryLabel) return false;
+      const primaryMeta = normalizeMeta(typeof primary.meta === "string" ? primary.meta.trim() : "");
+      if (info.meta && primaryMeta && info.meta.toLowerCase() !== primaryMeta.toLowerCase()) return false;
+      if (!info.meta && primaryMeta) {
+        const sameLabel = (Array.isArray(modelsCache) ? modelsCache : []).filter(
+          (entry) => entry && typeof entry.label === "string" && entry.label.trim() === primaryLabel,
+        );
+        const distinctMetas = new Set(
+          sameLabel.map((entry) => normalizeMeta(typeof entry.meta === "string" ? entry.meta : "").toLowerCase()),
+        );
+        if (
+          distinctMetas.size > 1 &&
+          lastAppliedModelKey !== null &&
+          lastAppliedModelKey !== modelKey(primary.label, primary.meta || "")
+        ) {
+          return false;
+        }
+      }
+      return true;
+    }
+    if (lastAppliedModelKey === null) return true;
+    return lastAppliedModelKey === modelKey(primary.label, primary.meta || "");
+  }
+
+  function flashFallbackSwitched(modelText) {
+    if (!chipEl) return;
+    flashChip(L("fallbackSwitched", { model: modelText }));
+    clearTimeout(fallbackFlashTimer);
+    fallbackFlashTimer = setTimeout(() => {
+      fallbackFlashTimer = null;
+      flashChip(null);
+    }, 2500);
+  }
+
+  function performFailoverRotation(categoryId, reasonText) {
+    if (!categoryId || !activeCategoryIds().includes(categoryId)) return null;
+    const primary = config.models && config.models[categoryId];
+    if (!primary || typeof primary.label !== "string" || !primary.label.trim()) return null;
+    const fallbacks = fallbackListFor(categoryId);
+    if (!fallbacks.length) return null;
+    const oldPrimary = { label: primary.label, meta: primary.meta || "" };
+    const newPrimary = { label: fallbacks[0].label, meta: fallbacks[0].meta || "" };
+    const rotated = [];
+    const seen = new Set();
+    const pushRotated = (entry) => {
+      if (!entry || typeof entry.label !== "string") return;
+      const clean = {
+        label: String(entry.label).trim().slice(0, 120),
+        meta: typeof entry.meta === "string" ? entry.meta.trim().slice(0, 120) : "",
+      };
+      if (!clean.label) return;
+      if (sameModelEntry(clean, newPrimary)) return;
+      const key = normalizedModelEntryKey(clean);
+      if (seen.has(key)) return;
+      seen.add(key);
+      rotated.push(clean);
+    };
+    for (const fb of fallbacks.slice(1)) {
+      if (rotated.length >= FALLBACK_LIMIT - 1) break;
+      pushRotated(fb);
+    }
+    if (rotated.length < FALLBACK_LIMIT) pushRotated(oldPrimary);
+    config.models[categoryId] = newPrimary;
+    if (!config.fallbacks || typeof config.fallbacks !== "object") config.fallbacks = {};
+    if (rotated.length) config.fallbacks[categoryId] = rotated;
+    else delete config.fallbacks[categoryId];
+    saveConfig();
+    lastFailoverAt = Date.now();
+    try {
+      const pending = selectModel(newPrimary, { quiet: true });
+      if (pending && typeof pending.catch === "function") pending.catch(() => {});
+    } catch {}
+    flashFallbackSwitched(modelLabel(newPrimary));
+    const reason = sanitizeFailureText(reasonText || "run-failed", 120) || "run-failed";
+    recordFailover({ from: oldPrimary.label, to: newPrimary.label, reason, category: categoryId });
+    try {
+      if (panelEl) refreshUi();
+    } catch {}
+    return { from: oldPrimary.label, to: newPrimary.label, reason };
+  }
+
+  function failoverNextModel(categoryIdOrOpts, reason) {
+    let categoryId = null;
+    let reasonText = typeof reason === "string" ? reason : "";
+    if (typeof categoryIdOrOpts === "string") {
+      categoryId = categoryIdOrOpts;
+    } else if (categoryIdOrOpts && typeof categoryIdOrOpts === "object") {
+      if (typeof categoryIdOrOpts.categoryId === "string") categoryId = categoryIdOrOpts.categoryId;
+      if (typeof categoryIdOrOpts.reason === "string") reasonText = categoryIdOrOpts.reason;
+    }
+    if (!categoryId || categoryId === "auto") categoryId = categoryForMode(config.mode);
+    if (!reasonText) reasonText = "manual-failover";
+    return performFailoverRotation(categoryId, reasonText);
+  }
+
+  function handleIncomingFrameForFailover(frameString) {
+    const failure = detectRunFailure(frameString, { inheritRunId: true });
+    if (!failure) return false;
+    if (failure.runId && handledFailureRunIds.has(failure.runId)) return false;
+    if (Date.now() - lastFailoverAt < FAILOVER_COOLDOWN_MS) return false;
+    const fallbackCategory = categoryForMode(config.mode);
+    const categoryId =
+      config.mode === "auto" &&
+      lastSentAutoCategory &&
+      activeCategoryIds().includes(lastSentAutoCategory)
+        ? lastSentAutoCategory
+        : fallbackCategory;
+    const primary = config.models && config.models[categoryId];
+    if (!primary || typeof primary.label !== "string" || !primary.label.trim()) return false;
+    if (!fallbackListFor(categoryId).length) return false;
+    if (!composerMatchesPrimary(primary)) return false;
+    const result = failoverNextModel({ categoryId, reason: failure.reason || failure.failureClass || "run-failed" });
+    if (!result) return false;
+    if (failure.runId) {
+      handledFailureRunIds.add(failure.runId);
+      while (handledFailureRunIds.size > FAILOVER_HANDLED_LIMIT) {
+        const first = handledFailureRunIds.values().next().value;
+        handledFailureRunIds.delete(first);
+      }
+    }
+    lastFailoverAt = Date.now();
+    return true;
   }
 
   let wsBridgeInstalled = false;
@@ -2027,6 +3265,7 @@
         try {
           result = nativeFetch.apply(this, args);
         } catch (error) {
+          recordBridgeError();
           return Promise.reject(error);
         }
         return Promise.resolve(result).then(async (response) => {
@@ -2058,14 +3297,19 @@
                 Object.defineProperty(rebuilt, key, { value: response[key], configurable: true });
               } catch {}
             }
+            recordHttpStrip();
             return rebuilt;
-          } catch {
+          } catch (error) {
+            recordBridgeError();
             return response;
           }
         });
       };
       httpBridgeInstalled = true;
-    } catch {}
+      bridgeStats.httpInstalled = true;
+    } catch {
+      recordBridgeError();
+    }
   }
 
   function installModePromptWsBridge() {
@@ -2079,23 +3323,35 @@
           try {
             if (typeof event.data !== "string") return;
             const next = transformIncomingWsFrame(event.data);
+            try {
+              handleIncomingFrameForFailover(next);
+            } catch {
+              recordBridgeError();
+            }
             if (next === event.data) return;
             Object.defineProperty(event, "data", { value: next, configurable: true });
-          } catch {}
+          } catch {
+            recordBridgeError();
+          }
         });
       }
       send(data) {
         let next = data;
         try {
           if (typeof data === "string") next = transformOutgoingWsFrame(data);
-        } catch {}
+        } catch {
+          recordBridgeError();
+        }
         return super.send(next);
       }
     }
     try {
       window.WebSocket = T3CodingModesWebSocket;
       wsBridgeInstalled = true;
-    } catch {}
+      bridgeStats.wsInstalled = true;
+    } catch {
+      recordBridgeError();
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -2158,7 +3414,7 @@
         "aria-haspopup": "menu",
         "aria-expanded": "false",
       });
-      chipEl.innerHTML = `<span class="t3cm-chip-icon">${ICONS.spark}</span><span class="t3cm-chip-label"></span><svg class="t3cm-chip-chevron" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 15-6-6-6 6"/></svg>`;
+      chipEl.innerHTML = `<span class="t3cm-chip-icon">${ICONS.spark}</span><span class="t3cm-chip-label"></span><span class="t3cm-chip-cross" data-t3cm-chip-cross="true" hidden></span><svg class="t3cm-chip-chevron" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 15-6-6-6 6"/></svg>`;
       chipEl.addEventListener("click", (event) => {
         event.preventDefault();
         event.stopPropagation();
@@ -2169,12 +3425,17 @@
     updateChipLabel();
   }
 
-  function closeChipMenu() {
+  function closeChipMenu(restoreFocus) {
     if (chipMenuEl) {
       chipMenuEl.remove();
       chipMenuEl = null;
     }
-    if (chipEl) chipEl.setAttribute("aria-expanded", "false");
+    if (chipEl) {
+      chipEl.setAttribute("aria-expanded", "false");
+      if (restoreFocus === true && typeof chipEl.focus === "function") {
+        chipEl.focus({ preventScroll: true });
+      }
+    }
   }
 
   function toggleChipMenu() {
@@ -2183,9 +3444,20 @@
       return;
     }
     if (!chipEl) return;
+    let menuFilter = "";
     const menu = h("div", { class: "t3cm-menu", role: "menu", "aria-label": L("menuAria") });
-    for (const modeId of activeModeIds()) {
+    const filterHint = h("div", {
+      class: "t3cm-menu-filter",
+      "data-t3cm-menu-filter": "true",
+      role: "status",
+      "aria-live": "polite",
+      hidden: true,
+    });
+    menu.appendChild(filterHint);
+    const modeIds = activeModeIds();
+    modeIds.forEach((modeId, index) => {
       const active = modeId === config.mode;
+      const shortcut = index < 9 ? `Alt+${index + 1}` : "";
       const item = h(
         "button",
         {
@@ -2202,26 +3474,31 @@
           h("span", { class: "t3cm-menu-title" }, modeLabel(modeId)),
           h("span", { class: "t3cm-menu-desc" }, modeDesc(modeId)),
         ),
+        shortcut ? h("kbd", { class: "t3cm-kbd t3cm-menu-kbd", title: L("shortcutHint", { n: index + 1 }) }, shortcut) : null,
       );
+      item.dataset.search = `${modeLabel(modeId)} ${modeDesc(modeId)}`.toLowerCase();
       item.addEventListener("click", async (event) => {
         event.preventDefault();
         event.stopPropagation();
         closeChipMenu();
-        await applyMode(modeId);
+        try {
+          await applyMode(modeId);
+        } catch {}
       });
       menu.appendChild(item);
-    }
+    });
     const panelItem = h(
       "button",
       { type: "button", class: "t3cm-menu-item t3cm-menu-panel-item", role: "menuitem" },
       h("span", { class: "t3cm-menu-check", text: "⚙" }),
       h("span", { class: "t3cm-menu-text" }, h("span", { class: "t3cm-menu-title" }, L("menuPanel"))),
     );
+    panelItem.dataset.search = L("menuPanel").toLowerCase();
     panelItem.addEventListener("click", (event) => {
       event.preventDefault();
       event.stopPropagation();
       closeChipMenu();
-      setPanelOpen(true);
+      setPanelOpen(true, { focusPanel: true });
     });
     menu.appendChild(h("div", { class: "t3cm-menu-sep" }));
     menu.appendChild(panelItem);
@@ -2237,21 +3514,86 @@
     if (left < 8) left = 8;
     menu.style.left = `${left}px`;
     menu.style.top = `${top}px`;
+
+    function visibleMenuItems() {
+      return Array.from(menu.querySelectorAll(".t3cm-menu-item")).filter((item) => !item.hidden);
+    }
+
+    function applyMenuFilter() {
+      const query = menuFilter.trim().toLowerCase();
+      for (const item of menu.querySelectorAll(".t3cm-menu-item")) {
+        const hay = item.dataset.search || "";
+        item.hidden = Boolean(query) && !hay.includes(query);
+      }
+      const visible = visibleMenuItems();
+      if (!menuFilter) {
+        filterHint.hidden = true;
+        filterHint.textContent = "";
+      } else if (!visible.length) {
+        filterHint.hidden = false;
+        filterHint.textContent = L("menuNoMatches");
+      } else {
+        filterHint.hidden = false;
+        filterHint.textContent = L("menuFilter", { query: menuFilter });
+      }
+      if (!visible.includes(document.activeElement) && visible[0]) {
+        visible[0].focus({ preventScroll: true });
+      }
+    }
+
     const menuItems = Array.from(menu.querySelectorAll(".t3cm-menu-item"));
     const initialItem = menuItems.find((item) => item.classList.contains("is-active")) || menuItems[0];
     if (initialItem) initialItem.focus({ preventScroll: true });
     menu.addEventListener("keydown", (event) => {
-      if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
-      const items = Array.from(menu.querySelectorAll(".t3cm-menu-item"));
-      if (!items.length) return;
-      const index = items.indexOf(document.activeElement);
-      let next = index;
-      if (event.key === "ArrowDown") next = (index + 1) % items.length;
-      else if (event.key === "ArrowUp") next = (index - 1 + items.length) % items.length;
-      else if (event.key === "Home") next = 0;
-      else if (event.key === "End") next = items.length - 1;
-      event.preventDefault();
-      items[next]?.focus({ preventScroll: true });
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        closeChipMenu(true);
+        return;
+      }
+      if (event.key === "Enter") {
+        const active = document.activeElement;
+        const activeItem =
+          active && typeof active.closest === "function" ? active.closest(".t3cm-menu-item") : null;
+        const target = activeItem && !activeItem.hidden ? activeItem : visibleMenuItems()[0];
+        if (target) {
+          event.preventDefault();
+          target.click();
+        }
+        return;
+      }
+      if (event.key === "Backspace") {
+        event.preventDefault();
+        if (menuFilter) {
+          menuFilter = menuFilter.slice(0, -1);
+          applyMenuFilter();
+        }
+        return;
+      }
+      if (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) {
+        const items = visibleMenuItems();
+        if (!items.length) return;
+        const index = items.indexOf(document.activeElement);
+        let next = index;
+        if (event.key === "ArrowDown") next = (index + 1) % items.length;
+        else if (event.key === "ArrowUp") next = (index - 1 + items.length) % items.length;
+        else if (event.key === "Home") next = 0;
+        else if (event.key === "End") next = items.length - 1;
+        event.preventDefault();
+        items[next]?.focus({ preventScroll: true });
+        return;
+      }
+      if (
+        typeof event.key === "string" &&
+        event.key.length === 1 &&
+        !event.ctrlKey &&
+        !event.metaKey &&
+        !event.altKey
+      ) {
+        event.preventDefault();
+        menuFilter += event.key;
+        applyMenuFilter();
+      }
     });
   }
 
@@ -2286,10 +3628,14 @@
     (event) => {
       if (event.key !== "Escape") return;
       if (chipMenuEl) {
-        closeChipMenu();
+        if (typeof event.preventDefault === "function") event.preventDefault();
+        if (typeof event.stopPropagation === "function") event.stopPropagation();
+        closeChipMenu(true);
         return;
       }
-      if (config.open && !isPickerOpen()) setPanelOpen(false);
+      if (!config.open || isPickerOpen()) return;
+      if (isEditableFocusTarget(event.target) || isEditableFocusTarget(document.activeElement)) return;
+      setPanelOpen(false, { restoreFocus: true });
     },
     true,
   );
@@ -2298,7 +3644,444 @@
   // Right-side panel
   // ---------------------------------------------------------------------------
 
-  function setPanelOpen(open) {
+  function sectionState() {
+    if (!config.ui || typeof config.ui !== "object") config.ui = {};
+    if (!config.ui.sections || typeof config.ui.sections !== "object") {
+      config.ui.sections = { ...DEFAULT_SECTION_STATE };
+    }
+    return config.ui.sections;
+  }
+
+  function isSectionOpen(id) {
+    const value = sectionState()[id];
+    if (typeof value === "boolean") return value;
+    return Boolean(DEFAULT_SECTION_STATE[id]);
+  }
+
+  function setSectionOpen(id, open) {
+    sectionState()[id] = !!open;
+    saveConfig();
+  }
+
+  function applySectionOpen(section, open) {
+    if (!section) return;
+    section.classList.toggle("is-collapsed", !open);
+    const toggle = section.querySelector(".t3cm-section-toggle");
+    if (toggle) toggle.setAttribute("aria-expanded", open ? "true" : "false");
+    const body = section.querySelector(".t3cm-section-body");
+    if (body) body.hidden = !open;
+  }
+
+  function createSection(id, title, actions) {
+    const section = h("section", { class: "t3cm-section t3cm-collapsible", "data-t3cm-section": id });
+    const toggle = h(
+      "button",
+      {
+        type: "button",
+        class: "t3cm-section-toggle",
+        "aria-expanded": "false",
+        "aria-controls": `t3cm-section-body-${id}`,
+        title: L("sectionCollapseAria", { title }),
+      },
+      h("span", { class: "t3cm-chevron", "aria-hidden": "true", html: ICONS.chevron }),
+      h("span", { class: "t3cm-section-title" }, title),
+    );
+    const head = h("div", { class: "t3cm-section-head" }, toggle, actions || null);
+    const body = h("div", { class: "t3cm-section-body", id: `t3cm-section-body-${id}` });
+    toggle.addEventListener("click", () => {
+      const next = !isSectionOpen(id);
+      setSectionOpen(id, next);
+      applySectionOpen(section, next);
+    });
+    section.appendChild(head);
+    section.appendChild(body);
+    applySectionOpen(section, isSectionOpen(id));
+    return { section, head, body };
+  }
+
+  function formatShortTime(ts) {
+    if (!ts) return "—";
+    try {
+      return new Date(ts).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+    } catch {
+      try {
+        return new Date(ts).toISOString().slice(11, 19);
+      } catch {
+        return "—";
+      }
+    }
+  }
+
+  function setTextIfChanged(el, text) {
+    if (!el) return;
+    if (el.textContent !== text) el.textContent = text;
+  }
+
+  function compareVersions(a, b) {
+    const parse = (value) =>
+      String(value || "")
+        .trim()
+        .replace(/^v/i, "")
+        .split(/[.\s-]/)
+        .map((part) => Number.parseInt(part, 10))
+        .map((n) => (Number.isFinite(n) ? n : 0));
+    const left = parse(a);
+    const right = parse(b);
+    const len = Math.max(left.length, right.length);
+    for (let i = 0; i < len; i += 1) {
+      const x = left[i] || 0;
+      const y = right[i] || 0;
+      if (x !== y) return x > y ? 1 : -1;
+    }
+    return 0;
+  }
+
+  function isEditableFocusTarget(target) {
+    if (!target) return false;
+    const tag = target.tagName ? String(target.tagName).toUpperCase() : "";
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return true;
+    if (target.isContentEditable === true) return true;
+    if (typeof target.closest === "function") {
+      try {
+        if (target.closest("input, textarea, select, [contenteditable=''], [contenteditable='true']")) return true;
+      } catch {}
+    }
+    return false;
+  }
+
+  async function copyTextToClipboard(text) {
+    const value = String(text || "");
+    try {
+      if (typeof navigator !== "undefined" && navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+        await navigator.clipboard.writeText(value);
+        return true;
+      }
+    } catch {}
+    try {
+      if (typeof document === "undefined" || !document.body || typeof document.createElement !== "function") return false;
+      const ta = document.createElement("textarea");
+      ta.value = value;
+      ta.setAttribute("readonly", "");
+      ta.style.position = "fixed";
+      ta.style.top = "-1000px";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      if (typeof ta.select === "function") ta.select();
+      const ok = typeof document.execCommand === "function" ? document.execCommand("copy") : false;
+      ta.remove();
+      return !!ok;
+    } catch {
+      return false;
+    }
+  }
+
+  function buildPromptDiffLines(defaultText, currentText) {
+    const a = String(defaultText ?? "").replace(/\r\n/g, "\n").split("\n");
+    const b = String(currentText ?? "").replace(/\r\n/g, "\n").split("\n");
+    const n = a.length;
+    const m = b.length;
+    const dp = Array.from({ length: n + 1 }, () => new Array(m + 1).fill(0));
+    for (let i = n - 1; i >= 0; i -= 1) {
+      for (let j = m - 1; j >= 0; j -= 1) {
+        dp[i][j] = a[i] === b[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+      }
+    }
+    const out = [];
+    let i = 0;
+    let j = 0;
+    while (i < n && j < m) {
+      if (a[i] === b[j]) {
+        out.push({ type: "same", text: a[i] });
+        i += 1;
+        j += 1;
+      } else if (dp[i + 1][j] >= dp[i][j + 1]) {
+        out.push({ type: "del", text: a[i] });
+        i += 1;
+      } else {
+        out.push({ type: "add", text: b[j] });
+        j += 1;
+      }
+    }
+    while (i < n) {
+      out.push({ type: "del", text: a[i] });
+      i += 1;
+    }
+    while (j < m) {
+      out.push({ type: "add", text: b[j] });
+      j += 1;
+    }
+    return out;
+  }
+
+  function buildPromptDiffText() {
+    const modeId = config.promptFor;
+    const lines = buildPromptDiffLines(defaultPrompt(modeId), getPrompt(modeId));
+    if (lines.every((line) => line.type === "same")) return L("diffNoChanges");
+    return lines
+      .map((line) => {
+        if (line.type === "del") return `- ${line.text}`;
+        if (line.type === "add") return `+ ${line.text}`;
+        return `  ${line.text}`;
+      })
+      .join("\n");
+  }
+
+  function shouldShowCrossModelWarning() {
+    const models = config && config.models ? config.models : {};
+    const review = models.review;
+    const code = models.code;
+    if (!review || !code) return false;
+    const reviewTarget = inferDelegateTarget(review);
+    const codeTarget = inferDelegateTarget(code);
+    return Boolean(
+      reviewTarget.resolved &&
+        codeTarget.resolved &&
+        reviewTarget.providerInstanceId &&
+        codeTarget.providerInstanceId &&
+        reviewTarget.providerInstanceId === codeTarget.providerInstanceId,
+    );
+  }
+
+  function bridgeStatusFromStats(stats) {
+    const count = (stats.wsInstalled ? 1 : 0) + (stats.httpInstalled ? 1 : 0);
+    return count === 2 ? "ok" : count === 1 ? "partial" : "off";
+  }
+
+  function bridgeStatusText(state) {
+    if (state === "ok") return L("bridgeStatusOk");
+    if (state === "partial") return L("bridgeStatusPartial");
+    return L("bridgeStatusOff");
+  }
+
+  function createBridgePill(label, dataAttr) {
+    return h(
+      "span",
+      { class: "t3cm-pill", [dataAttr]: "true" },
+      h("span", { class: "t3cm-pill-dot", "aria-hidden": "true" }),
+      h("span", { class: "t3cm-pill-label" }, label),
+      h("span", { class: "t3cm-pill-state" }, "—"),
+    );
+  }
+
+  function updateBridgePill(selector, installed) {
+    if (!panelEl) return;
+    const pill = panelEl.querySelector(selector);
+    if (!pill) return;
+    const stateEl = pill.querySelector(".t3cm-pill-state");
+    setTextIfChanged(stateEl, installed ? L("bridgeOn") : L("bridgeOff"));
+    pill.classList.toggle("is-on", !!installed);
+    pill.classList.toggle("is-off", !installed);
+  }
+
+  function updatePromptDerived() {
+    if (!panelEl) return;
+    const promptText =
+      promptTextarea && typeof promptTextarea.value === "string"
+        ? promptTextarea.value
+        : getPrompt(config.promptFor);
+    const chars = promptText.length;
+    const tokens = Math.ceil(chars / 4);
+    const counter = panelEl.querySelector("[data-t3cm-prompt-counter]");
+    if (counter) {
+      setTextIfChanged(counter, `${L("promptChars", { count: chars })} · ${L("promptTokens", { tokens })}`);
+    }
+    const effective = panelEl.querySelector("[data-t3cm-effective-prompt]");
+    if (effective) setTextIfChanged(effective, getEffectivePrompt(config.promptFor));
+    const previewBtn = panelEl.querySelector("[data-t3cm-preview-toggle]");
+    const previewBlock = panelEl.querySelector("[data-t3cm-preview-block]");
+    if (previewBtn) {
+      previewBtn.setAttribute("aria-expanded", promptPreviewOpen ? "true" : "false");
+      previewBtn.classList.toggle("is-active", promptPreviewOpen);
+    }
+    if (previewBlock) {
+      previewBlock.hidden = !promptPreviewOpen;
+      if (promptPreviewOpen) setTextIfChanged(previewBlock, previewInjection("..."));
+    }
+    const diffBtn = panelEl.querySelector("[data-t3cm-diff-toggle]");
+    const diffBlock = panelEl.querySelector("[data-t3cm-diff-block]");
+    if (diffBtn) {
+      diffBtn.setAttribute("aria-expanded", promptDiffOpen ? "true" : "false");
+      diffBtn.classList.toggle("is-active", promptDiffOpen);
+    }
+    if (diffBlock) {
+      diffBlock.hidden = !promptDiffOpen;
+      if (promptDiffOpen) setTextIfChanged(diffBlock, buildPromptDiffText());
+    }
+  }
+
+  function updateDiagnosticsUi() {
+    if (!panelEl) return;
+    const stats = getBridgeStats();
+    const dot = panelEl.querySelector("[data-t3cm-bridge-dot]");
+    if (dot) {
+      const state = stats.errors > 0 ? "error" : bridgeStatusFromStats(stats);
+      if (dot.dataset.state !== state) dot.dataset.state = state;
+      const text = L("bridgeDotTitle", {
+        ws: stats.wsInstalled ? L("bridgeOn") : L("bridgeOff"),
+        http: stats.httpInstalled ? L("bridgeOn") : L("bridgeOff"),
+        errors: stats.errors,
+      });
+      if (dot.title !== text) dot.title = text;
+      if (dot.getAttribute("aria-label") !== text) dot.setAttribute("aria-label", text);
+    }
+    updateBridgePill("[data-t3cm-ws-pill]", stats.wsInstalled);
+    updateBridgePill("[data-t3cm-http-pill]", stats.httpInstalled);
+    const statKeys = [
+      ["injected", "bridgeInjected"],
+      ["strippedWs", "bridgeStrippedWs"],
+      ["strippedHttp", "bridgeStrippedHttp"],
+      ["errors", "bridgeErrors"],
+    ];
+    for (const [key] of statKeys) {
+      const el = panelEl.querySelector(`[data-t3cm-stat="${key}"]`);
+      if (el) setTextIfChanged(el, String(typeof stats[key] === "number" ? stats[key] : 0));
+    }
+    const lastInjected = panelEl.querySelector("[data-t3cm-last-injected]");
+    if (lastInjected) setTextIfChanged(lastInjected, formatShortTime(stats.lastInjectedAt));
+    const lastStripped = panelEl.querySelector("[data-t3cm-last-stripped]");
+    if (lastStripped) setTextIfChanged(lastStripped, formatShortTime(stats.lastStrippedAt));
+    const recentEl = panelEl.querySelector("[data-t3cm-bridge-recent]");
+    if (recentEl) {
+      const recent = stats.recentInjected.slice(-5).reverse();
+      const signature = recent.map((entry) => `${entry.time}:${entry.mode}:${entry.length}`).join("|");
+      if (recentEl.dataset.signature !== signature) {
+        recentEl.dataset.signature = signature;
+        while (recentEl.firstChild) recentEl.removeChild(recentEl.firstChild);
+        if (!recent.length) {
+          recentEl.appendChild(h("div", { class: "t3cm-hint" }, L("bridgeNoRecent")));
+        } else {
+          for (const entry of recent) {
+            recentEl.appendChild(
+              h(
+                "div",
+                { class: "t3cm-recent-item" },
+                h("span", { class: "t3cm-recent-time" }, formatShortTime(entry.time)),
+                h("span", { class: "t3cm-recent-mode" }, String(entry.mode || "")),
+                h("span", { class: "t3cm-recent-len" }, L("bridgeLength", { count: entry.length })),
+              ),
+            );
+          }
+        }
+      }
+    }
+    const failoverCountEl = panelEl.querySelector("[data-t3cm-failover-count]");
+    if (failoverCountEl) {
+      setTextIfChanged(failoverCountEl, String(typeof stats.failovers === "number" ? stats.failovers : 0));
+    }
+    const failoverEl = panelEl.querySelector("[data-t3cm-failover-recent]");
+    if (failoverEl) {
+      const recentFailovers = (stats.recentFailovers || []).slice(-5).reverse();
+      const signature = recentFailovers
+        .map((entry) => `${entry.time}:${entry.from}:${entry.to}:${entry.reason}`)
+        .join("|");
+      if (failoverEl.dataset.signature !== signature) {
+        failoverEl.dataset.signature = signature;
+        while (failoverEl.firstChild) failoverEl.removeChild(failoverEl.firstChild);
+        if (!recentFailovers.length) {
+          failoverEl.appendChild(h("div", { class: "t3cm-hint" }, L("failoverNone")));
+        } else {
+          for (const entry of recentFailovers) {
+            const time = formatShortTime(entry.time);
+            failoverEl.appendChild(
+              h(
+                "div",
+                {
+                  class: "t3cm-failover-item",
+                  title: `${time} · ${entry.from || "—"} → ${entry.to || "—"} · ${entry.reason || ""}`,
+                },
+                L("failoverRow", {
+                  time,
+                  from: entry.from || "—",
+                  to: entry.to || "—",
+                  reason: entry.reason || "",
+                }),
+              ),
+            );
+          }
+        }
+      }
+    }
+    const importStatus = panelEl.querySelector("[data-t3cm-import-status]");
+    if (importStatus) {
+      if (bridgeImportMessage && bridgeImportMessage.text) {
+        importStatus.hidden = false;
+        setTextIfChanged(importStatus, bridgeImportMessage.text);
+        importStatus.classList.toggle("t3cm-error", bridgeImportMessage.kind === "error");
+        importStatus.classList.toggle("t3cm-success", bridgeImportMessage.kind === "ok");
+      } else {
+        importStatus.hidden = true;
+        setTextIfChanged(importStatus, "");
+      }
+    }
+  }
+
+  function readFileAsText(file) {
+    if (file && typeof file.text === "function") return file.text();
+    return new Promise((resolve, reject) => {
+      try {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ""));
+        reader.onerror = () => reject(reader.error || new Error("Read failed"));
+        reader.readAsText(file);
+      } catch (error) {
+        reject(error);
+      }
+    });
+  }
+
+  function downloadConfigFile() {
+    try {
+      if (
+        typeof Blob === "undefined" ||
+        typeof URL === "undefined" ||
+        typeof URL.createObjectURL !== "function"
+      ) {
+        return false;
+      }
+      const blob = new Blob([exportConfig()], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "t3code-coding-modes-config.json";
+      link.rel = "noopener";
+      link.style.display = "none";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => {
+        try {
+          URL.revokeObjectURL(url);
+        } catch {}
+      }, 1000);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function focusPanelInitial() {
+    if (!panelEl) return;
+    const target =
+      panelEl.querySelector(".t3cm-mode-btn") ||
+      panelEl.querySelector('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])');
+    if (target && typeof target.focus === "function") target.focus({ preventScroll: true });
+  }
+
+  function restoreHeaderFocus() {
+    if (headerBtn && headerBtn.isConnected && typeof headerBtn.focus === "function") {
+      headerBtn.focus({ preventScroll: true });
+    }
+  }
+
+  function setPanelOpen(open, options) {
+    const focusPanel = Boolean(options && options.focusPanel);
+    const restoreFocus = Boolean(options && options.restoreFocus);
+    const activeInsidePanel = Boolean(
+      panelEl &&
+        document.activeElement &&
+        typeof panelEl.contains === "function" &&
+        panelEl.contains(document.activeElement),
+    );
     config.open = !!open;
     saveConfig();
     if (panelEl) panelEl.classList.toggle("is-open", config.open);
@@ -2325,6 +4108,11 @@
       refreshUi();
     }
     syncPanelTop();
+    if (config.open) {
+      if (focusPanel) focusPanelInitial();
+    } else if (restoreFocus || activeInsidePanel) {
+      restoreHeaderFocus();
+    }
   }
 
   function ensureHeaderButton() {
@@ -2353,7 +4141,8 @@
     headerBtn.addEventListener("click", (event) => {
       event.preventDefault();
       event.stopPropagation();
-      setPanelOpen(!config.open);
+      const next = !config.open;
+      setPanelOpen(next, { focusPanel: next });
     });
     rightToggle.parentElement.insertBefore(headerBtn, rightToggle);
     if (config.open) {
@@ -2399,50 +4188,69 @@
         h("span", { class: "t3cm-panel-icon", html: ICONS.sliders }),
         h(
           "div",
-          null,
+          { class: "t3cm-panel-heading" },
           h("div", { class: "t3cm-panel-title" }, L("panelTitle")),
           h("div", { class: "t3cm-panel-subtitle" }, L("panelSubtitle")),
         ),
       ),
-      h("button", {
-        type: "button",
-        class: "t3cm-icon-btn",
-        "aria-label": L("close"),
-        title: L("close"),
-        html: ICONS.close,
-        onclick: () => setPanelOpen(false),
-      }),
+      h(
+        "div",
+        { class: "t3cm-panel-header-actions" },
+        h("span", {
+          class: "t3cm-status-dot",
+          "data-t3cm-bridge-dot": "true",
+          role: "status",
+          "aria-live": "polite",
+        }),
+        h("button", {
+          type: "button",
+          class: "t3cm-icon-btn",
+          "aria-label": L("close"),
+          title: L("close"),
+          html: ICONS.close,
+          onclick: () => setPanelOpen(false, { restoreFocus: true }),
+        }),
+      ),
     );
     panelEl.appendChild(header);
 
     const body = h("div", { class: "t3cm-panel-body" });
 
     // Modes section
-    const modesSection = h("section", { class: "t3cm-section" });
-    modesSection.appendChild(h("div", { class: "t3cm-section-title" }, L("sectionMode")));
-    const modesGrid = h("div", { class: "t3cm-modes-grid" });
-    for (const modeId of activeModeIds()) {
+    const modesSection = createSection("modes", L("sectionMode"));
+    const modesGrid = h("div", { class: "t3cm-modes-grid", role: "radiogroup", "aria-label": L("modesGroupAria") });
+    const modeIds = activeModeIds();
+    modeIds.forEach((modeId, index) => {
+      const shortcut = index < 9 ? `Alt+${index + 1}` : "";
       const btn = h(
         "button",
         {
           type: "button",
           class: "t3cm-mode-btn",
           "data-mode": modeId,
+          role: "radio",
+          "aria-checked": "false",
           title: modeDesc(modeId),
-          onclick: () => applyMode(modeId),
+          onclick: () => {
+            try {
+              const pending = applyMode(modeId);
+              if (pending && typeof pending.catch === "function") pending.catch(() => {});
+            } catch {}
+          },
         },
-        modeLabel(modeId),
+        h("span", { class: "t3cm-mode-label" }, modeLabel(modeId)),
+        shortcut
+          ? h("kbd", { class: "t3cm-kbd", title: L("shortcutHint", { n: index + 1 }) }, shortcut)
+          : null,
       );
       modesGrid.appendChild(btn);
-    }
-    modesSection.appendChild(modesGrid);
-    detectHintEl = h("div", { class: "t3cm-hint" });
-    modesSection.appendChild(detectHintEl);
-    body.appendChild(modesSection);
+    });
+    modesSection.body.appendChild(modesGrid);
+    detectHintEl = h("div", { class: "t3cm-hint", "aria-live": "polite" });
+    modesSection.body.appendChild(detectHintEl);
+    body.appendChild(modesSection.section);
 
     // Models section
-    const modelsSection = h("section", { class: "t3cm-section" });
-    const modelsHead = h("div", { class: "t3cm-section-head" }, h("div", { class: "t3cm-section-title" }, L("sectionModels")));
     const modelsActions = h("div", { class: "t3cm-section-actions" });
     const addModeBtn = h("button", {
       type: "button",
@@ -2465,10 +4273,9 @@
     refreshBtn.innerHTML = `${ICONS.refresh}<span>${escapeHtml(L("refresh"))}</span>`;
     modelsActions.appendChild(addModeBtn);
     modelsActions.appendChild(refreshBtn);
-    modelsHead.appendChild(modelsActions);
-    modelsSection.appendChild(modelsHead);
-    modelsStatusEl = h("div", { class: "t3cm-hint" });
-    modelsSection.appendChild(modelsStatusEl);
+    const modelsSection = createSection("models", L("sectionModels"), modelsActions);
+    modelsStatusEl = h("div", { class: "t3cm-hint t3cm-models-status" });
+    modelsSection.body.appendChild(modelsStatusEl);
 
     const addForm = h("form", { class: "t3cm-add-form", hidden: true });
     const addNameInput = h("input", {
@@ -2535,7 +4342,7 @@
         prompt: addPromptInput.value,
       });
     });
-    modelsSection.appendChild(addForm);
+    modelsSection.body.appendChild(addForm);
     for (const categoryId of activeCategoryIds()) {
       const label = categoryLabel(categoryId);
       const button = h("button", {
@@ -2545,7 +4352,12 @@
         "aria-label": `${L("modelFor")}: ${label}`,
         "aria-haspopup": "dialog",
         title: L("pickModelTitle"),
-        onclick: () => pickModelForCategory(categoryId),
+        onclick: () => {
+          try {
+            const pending = pickModelForCategory(categoryId);
+            if (pending && typeof pending.catch === "function") pending.catch(() => {});
+          } catch {}
+        },
       });
       button.innerHTML =
         '<span class="t3cm-model-btn-label"></span><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
@@ -2556,31 +4368,108 @@
         "aria-label": `${L("deleteMode")}: ${label}`,
         title: `${L("deleteMode")}: ${label}`,
         html: ICONS.trash,
-        onclick: () => deleteMode(categoryId),
+        onclick: () => {
+          try {
+            const pending = deleteMode(categoryId);
+            if (pending && typeof pending.catch === "function") pending.catch(() => {});
+          } catch {}
+        },
       });
-      modelsSection.appendChild(
+      const providerBadge = h("span", {
+        class: "t3cm-badge t3cm-provider-badge",
+        "data-t3cm-provider-badge": categoryId,
+      });
+      const targetEl = h("div", {
+        class: "t3cm-model-target",
+        "data-t3cm-model-target": categoryId,
+      });
+      const fallbacksEl = h("div", {
+        class: "t3cm-fallbacks",
+        "data-t3cm-fallbacks": categoryId,
+      });
+      modelsSection.body.appendChild(
         h(
           "div",
-          { class: "t3cm-row" },
-          h("span", { class: "t3cm-row-label", title: label }, label),
+          { class: "t3cm-model-row", "data-t3cm-model-row": categoryId },
+          h(
+            "div",
+            { class: "t3cm-model-row-head" },
+            h(
+              "div",
+              { class: "t3cm-model-row-title" },
+              h("span", {
+                class: "t3cm-model-status-dot",
+                "data-t3cm-model-status": "loading",
+                role: "img",
+                "aria-label": L("modelStatusLoading"),
+                title: L("modelStatusLoading"),
+              }),
+              h("span", { class: "t3cm-row-label", title: label }, label),
+            ),
+            providerBadge,
+          ),
           h("div", { class: "t3cm-model-cell" }, button, deleteBtn),
+          targetEl,
+          fallbacksEl,
         ),
       );
     }
-    body.appendChild(modelsSection);
+    const crossWarning = h("div", {
+      class: "t3cm-warning-banner",
+      "data-t3cm-cross-warning": "true",
+      role: "status",
+      "aria-live": "polite",
+      hidden: true,
+    });
+    const warningAnchor =
+      modelsSection.body.querySelector('[data-t3cm-model-row="review"]') ||
+      modelsSection.body.querySelector('[data-t3cm-model-row="code"]');
+    if (warningAnchor && warningAnchor.parentElement === modelsSection.body) {
+      modelsSection.body.insertBefore(crossWarning, warningAnchor.nextSibling);
+    } else {
+      modelsSection.body.appendChild(crossWarning);
+    }
+    body.appendChild(modelsSection.section);
+
+    // Delegation & review section
+    const delegationSection = createSection("delegation", L("sectionDelegation"));
+    const delegationBadge = h("span", {
+      class: "t3cm-badge t3cm-delegation-badge",
+      "data-t3cm-delegation-badge": "true",
+      role: "status",
+      "aria-live": "polite",
+    });
+    const delegationList = h("div", {
+      class: "t3cm-delegation-list",
+      "data-t3cm-delegation-list": "true",
+    });
+    delegationSection.body.appendChild(delegationBadge);
+    delegationSection.body.appendChild(delegationList);
+    delegationSection.body.appendChild(
+      h("div", { class: "t3cm-hint t3cm-note" }, L("delegationNote")),
+    );
+    body.appendChild(delegationSection.section);
 
     // Access & MCP section
-    const accessSection = h("section", { class: "t3cm-section" });
-    accessSection.appendChild(h("div", { class: "t3cm-section-title" }, L("sectionAccess")));
-    accessSection.appendChild(
+    const accessSection = createSection("access", L("sectionAccess"));
+    const accessTable = h("div", { class: "t3cm-access-table" });
+    accessTable.appendChild(
       h(
         "div",
         { class: "t3cm-access-row t3cm-access-head" },
         h("span", { class: "t3cm-access-mode" }, L("columnMode")),
-        h("span", { class: "t3cm-access-ro" }, "RO"),
+        h("span", { class: "t3cm-access-ro", title: L("roTitle") }, "RO"),
         h("span", { class: "t3cm-access-mcp" }, "MCP"),
+        h("span", { class: "t3cm-access-step", title: L("stepLimitHint") }, L("stepLimitLabel")),
       ),
     );
+    const stepLimitMsg = h("div", {
+      class: "t3cm-hint t3cm-error",
+      "data-t3cm-step-limit-msg": "true",
+      role: "status",
+      "aria-live": "polite",
+      hidden: true,
+    });
     for (const modeId of activeModeIds()) {
       const label = modeLabel(modeId);
       const ro = h("input", {
@@ -2599,6 +4488,7 @@
         class: "t3cm-select t3cm-select-sm",
         "data-t3cm-mcp": modeId,
         "aria-label": `${L("mcpAria")}: ${label}`,
+        title: L("mcpAria"),
       });
       mcp.appendChild(h("option", { value: "inherit" }, L("mcpInherit")));
       mcp.appendChild(h("option", { value: "allow" }, L("mcpAllow")));
@@ -2608,22 +4498,130 @@
         saveConfig();
         refreshUi();
       });
-      accessSection.appendChild(
+      const step = h("input", {
+        type: "number",
+        class: "t3cm-step-input",
+        "data-t3cm-step-limit": modeId,
+        min: "1",
+        max: "999",
+        step: "1",
+        inputmode: "numeric",
+        placeholder: L("stepLimitPlaceholder"),
+        "aria-label": `${L("stepLimitLabel")}: ${label}`,
+        title: L("stepLimitHint"),
+      });
+      const applyStepLimitInput = () => {
+        const rawValue = typeof step.value === "string" ? step.value.trim() : "";
+        const clearInvalid = () => {
+          step.classList.remove("is-invalid");
+          step.removeAttribute("aria-invalid");
+          step.title = L("stepLimitHint");
+          stepLimitMsg.hidden = true;
+          stepLimitMsg.textContent = "";
+        };
+        if (!rawValue) {
+          if (config.stepLimits && typeof config.stepLimits === "object") delete config.stepLimits[modeId];
+          clearInvalid();
+          saveConfig();
+          updatePromptDerived();
+          return;
+        }
+        const value = Number(rawValue);
+        if (/^\d+$/.test(rawValue) && Number.isInteger(value) && value >= 1 && value <= 999) {
+          if (!config.stepLimits || typeof config.stepLimits !== "object") config.stepLimits = {};
+          config.stepLimits[modeId] = value;
+          clearInvalid();
+          saveConfig();
+          updatePromptDerived();
+        } else {
+          step.classList.add("is-invalid");
+          step.setAttribute("aria-invalid", "true");
+          step.title = L("stepLimitInvalid");
+          stepLimitMsg.hidden = false;
+          stepLimitMsg.textContent = L("stepLimitInvalid");
+        }
+      };
+      step.addEventListener("input", applyStepLimitInput);
+      step.addEventListener("change", applyStepLimitInput);
+      accessTable.appendChild(
         h(
           "div",
           { class: "t3cm-access-row" },
           h("span", { class: "t3cm-access-mode", title: label }, label),
           h("span", { class: "t3cm-access-ro" }, ro),
           h("span", { class: "t3cm-access-mcp" }, mcp),
+          h("span", { class: "t3cm-access-step" }, step),
         ),
       );
     }
-    accessSection.appendChild(h("div", { class: "t3cm-hint" }, L("accessHint")));
-    body.appendChild(accessSection);
+    accessSection.body.appendChild(accessTable);
+    accessSection.body.appendChild(stepLimitMsg);
+    accessSection.body.appendChild(
+      h("div", { class: "t3cm-hint t3cm-note", title: L("roPromptOnlyNote") }, L("roPromptOnlyNote")),
+    );
+    accessSection.body.appendChild(
+      h("div", { class: "t3cm-hint", title: L("stepLimitHint") }, L("stepLimitHint")),
+    );
+    accessSection.body.appendChild(
+      h("div", { class: "t3cm-hint", title: L("accessHint") }, L("accessHint")),
+    );
+    body.appendChild(accessSection.section);
 
     // Prompt section
-    const promptSection = h("section", { class: "t3cm-section" });
-    promptSection.appendChild(h("div", { class: "t3cm-section-title" }, L("sectionPrompt")));
+    const promptExportBtn = h(
+      "button",
+      {
+        type: "button",
+        class: "t3cm-small-btn",
+        "data-t3cm-bridge-export": "true",
+        title: L("bridgeExportTitle"),
+      },
+      L("bridgeExportConfig"),
+    );
+    promptExportBtn.addEventListener("click", () => {
+      downloadConfigFile();
+    });
+    const promptImportInput = h("input", {
+      type: "file",
+      accept: "application/json,.json",
+      "data-t3cm-import-input": "true",
+      hidden: true,
+    });
+    promptImportInput.addEventListener("change", async () => {
+      const file = promptImportInput.files && promptImportInput.files[0];
+      if (!file) return;
+      try {
+        const text = await readFileAsText(file);
+        const result = importConfig(text);
+        bridgeImportMessage = result.ok
+          ? { kind: "ok", text: L("bridgeImportOk") }
+          : { kind: "error", text: L("bridgeImportError", { error: result.error || "" }) };
+        if (typeof promptImportInput.value === "string") promptImportInput.value = "";
+        refreshUi();
+      } catch (error) {
+        bridgeImportMessage = {
+          kind: "error",
+          text: L("bridgeImportError", { error: error && error.message ? error.message : String(error) }),
+        };
+        if (typeof promptImportInput.value === "string") promptImportInput.value = "";
+        refreshUi();
+      }
+    });
+    const promptImportBtn = h(
+      "button",
+      {
+        type: "button",
+        class: "t3cm-small-btn",
+        "data-t3cm-bridge-import": "true",
+        title: L("bridgeImportConfig"),
+      },
+      L("bridgeImportConfig"),
+    );
+    promptImportBtn.addEventListener("click", () => {
+      if (typeof promptImportInput.click === "function") promptImportInput.click();
+    });
+    const promptHeadActions = h("div", { class: "t3cm-section-actions" }, promptExportBtn, promptImportBtn);
+    const promptSection = createSection("prompt", L("sectionPrompt"), promptHeadActions);
     promptSelect = h("select", {
       class: "t3cm-select",
       "data-t3cm-prompt-for": "true",
@@ -2637,7 +4635,7 @@
       saveConfig();
       refreshUi();
     });
-    promptSection.appendChild(
+    promptSection.body.appendChild(
       h("label", { class: "t3cm-row t3cm-row-column" }, h("span", { class: "t3cm-row-label" }, L("choosePrompt")), promptSelect),
     );
     promptTextarea = h("textarea", {
@@ -2648,8 +4646,16 @@
     promptTextarea.addEventListener("input", () => {
       const key = config.promptFor;
       setPrompt(key, promptTextarea.value);
+      updatePromptDerived();
     });
-    promptSection.appendChild(promptTextarea);
+    promptSection.body.appendChild(promptTextarea);
+    promptSection.body.appendChild(
+      h("div", {
+        class: "t3cm-prompt-counter",
+        "data-t3cm-prompt-counter": "true",
+        "aria-live": "polite",
+      }),
+    );
     const promptActions = h("div", { class: "t3cm-actions" });
     const insertBtn = h("button", { type: "button", class: "t3cm-btn t3cm-btn-primary" }, L("insertMessage"));
     insertBtn.addEventListener("click", async () => {
@@ -2669,12 +4675,290 @@
       resetPrompt(key);
       refreshUi();
     });
+    const copyBtn = h(
+      "button",
+      { type: "button", class: "t3cm-btn", "data-t3cm-copy-effective": "true", title: L("copyEffective") },
+      L("copyEffective"),
+    );
+    let copyResetTimer = null;
+    copyBtn.addEventListener("click", async () => {
+      const ok = await copyTextToClipboard(getEffectivePrompt(config.promptFor));
+      copyBtn.textContent = ok ? L("copiedFeedback") : L("copyFailed");
+      copyBtn.classList.toggle("is-active", ok);
+      clearTimeout(copyResetTimer);
+      copyResetTimer = setTimeout(() => {
+        if (copyBtn.isConnected) {
+          copyBtn.textContent = L("copyEffective");
+          copyBtn.classList.remove("is-active");
+        }
+      }, 1500);
+    });
     promptActions.appendChild(insertBtn);
     promptActions.appendChild(replaceBtn);
     promptActions.appendChild(resetBtn);
-    promptSection.appendChild(promptActions);
-    promptSection.appendChild(h("div", { class: "t3cm-hint" }, L("promptHint")));
-    body.appendChild(promptSection);
+    promptActions.appendChild(copyBtn);
+    promptSection.body.appendChild(promptActions);
+    promptSection.body.appendChild(promptImportInput);
+    promptSection.body.appendChild(
+      h("div", { class: "t3cm-hint t3cm-import-status", "data-t3cm-import-status": "true", hidden: true }),
+    );
+    const diffToggle = h(
+      "button",
+      {
+        type: "button",
+        class: "t3cm-small-btn",
+        "data-t3cm-diff-toggle": "true",
+        "aria-expanded": "false",
+        title: L("diffVsDefault"),
+      },
+      L("diffVsDefault"),
+    );
+    diffToggle.addEventListener("click", () => {
+      promptDiffOpen = !promptDiffOpen;
+      updatePromptDerived();
+    });
+    promptSection.body.appendChild(
+      h(
+        "div",
+        { class: "t3cm-subhead-row" },
+        h("div", { class: "t3cm-subhead", title: L("effectivePromptHint") }, L("effectivePrompt")),
+        diffToggle,
+      ),
+    );
+    promptSection.body.appendChild(
+      h("pre", {
+        class: "t3cm-code-block t3cm-effective-prompt",
+        "data-t3cm-effective-prompt": "true",
+        "aria-label": L("effectivePrompt"),
+        title: L("effectivePromptHint"),
+      }),
+    );
+    promptSection.body.appendChild(
+      h("pre", {
+        class: "t3cm-code-block t3cm-diff-block",
+        "data-t3cm-diff-block": "true",
+        "aria-label": L("diffVsDefault"),
+        title: L("diffVsDefault"),
+        hidden: true,
+      }),
+    );
+    const previewToggle = h(
+      "button",
+      {
+        type: "button",
+        class: "t3cm-small-btn",
+        "data-t3cm-preview-toggle": "true",
+        "aria-expanded": "false",
+        title: L("promptPreviewTitle"),
+      },
+      L("promptPreviewTitle"),
+    );
+    previewToggle.addEventListener("click", () => {
+      promptPreviewOpen = !promptPreviewOpen;
+      updatePromptDerived();
+    });
+    promptSection.body.appendChild(previewToggle);
+    promptSection.body.appendChild(
+      h("pre", {
+        class: "t3cm-code-block t3cm-preview-block",
+        "data-t3cm-preview-block": "true",
+        "aria-label": L("promptPreviewTitle"),
+        hidden: true,
+      }),
+    );
+    promptSection.body.appendChild(
+      h("div", { class: "t3cm-hint", title: L("promptHint") }, L("promptHint")),
+    );
+    body.appendChild(promptSection.section);
+
+    // Bridge & diagnostics section
+    const diagnosticsSection = createSection("diagnostics", L("sectionDiagnostics"));
+    diagnosticsSection.body.appendChild(
+      h(
+        "div",
+        { class: "t3cm-pills" },
+        createBridgePill(L("wsBridge"), "data-t3cm-ws-pill"),
+        createBridgePill(L("httpBridge"), "data-t3cm-http-pill"),
+      ),
+    );
+    const statsGrid = h("div", { class: "t3cm-stats-grid" });
+    const statDefs = [
+      ["injected", "bridgeInjected"],
+      ["strippedWs", "bridgeStrippedWs"],
+      ["strippedHttp", "bridgeStrippedHttp"],
+      ["errors", "bridgeErrors"],
+    ];
+    for (const [statKey, labelKey] of statDefs) {
+      statsGrid.appendChild(
+        h(
+          "div",
+          { class: "t3cm-stat" },
+          h("span", { class: "t3cm-stat-label" }, L(labelKey)),
+          h("span", { class: "t3cm-stat-value", "data-t3cm-stat": statKey }, "0"),
+        ),
+      );
+    }
+    diagnosticsSection.body.appendChild(statsGrid);
+    diagnosticsSection.body.appendChild(
+      h(
+        "div",
+        { class: "t3cm-panel-meta" },
+        h(
+          "span",
+          { class: "t3cm-meta-item" },
+          h("span", { class: "t3cm-meta-label" }, `${L("bridgeLastInjected")}: `),
+          h("code", { "data-t3cm-last-injected": "true" }, "—"),
+        ),
+        h(
+          "span",
+          { class: "t3cm-meta-item" },
+          h("span", { class: "t3cm-meta-label" }, `${L("bridgeLastStripped")}: `),
+          h("code", { "data-t3cm-last-stripped": "true" }, "—"),
+        ),
+      ),
+    );
+    diagnosticsSection.body.appendChild(h("div", { class: "t3cm-subhead" }, L("bridgeRecent")));
+    diagnosticsSection.body.appendChild(
+      h("div", { class: "t3cm-recent-list", "data-t3cm-bridge-recent": "true" }),
+    );
+    diagnosticsSection.body.appendChild(
+      h(
+        "div",
+        { class: "t3cm-panel-meta" },
+        h(
+          "span",
+          { class: "t3cm-meta-item" },
+          h("span", { class: "t3cm-meta-label" }, `${L("failoverCount")}: `),
+          h("code", { "data-t3cm-failover-count": "true" }, "0"),
+        ),
+      ),
+    );
+    diagnosticsSection.body.appendChild(h("div", { class: "t3cm-subhead" }, L("failoverRecent")));
+    diagnosticsSection.body.appendChild(
+      h("div", { class: "t3cm-recent-list t3cm-failover-list", "data-t3cm-failover-recent": "true" }),
+    );
+    const diagActions = h("div", { class: "t3cm-actions" });
+    const testBtn = h(
+      "button",
+      {
+        type: "button",
+        class: "t3cm-btn t3cm-btn-sm",
+        "data-t3cm-bridge-test": "true",
+        title: L("bridgeTestTitle"),
+      },
+      L("bridgeTestRun"),
+    );
+    const testOutput = h("pre", {
+      class: "t3cm-code-block",
+      "data-t3cm-bridge-test-output": "true",
+      hidden: true,
+    });
+    testBtn.addEventListener("click", () => {
+      testOutput.textContent = previewInjection("hello");
+      testOutput.hidden = false;
+    });
+    const diagResetBtn = h(
+      "button",
+      {
+        type: "button",
+        class: "t3cm-btn t3cm-btn-sm",
+        "data-t3cm-bridge-reset": "true",
+      },
+      L("bridgeResetCounters"),
+    );
+    diagResetBtn.addEventListener("click", () => {
+      resetBridgeStats();
+      refreshUi();
+    });
+    diagActions.appendChild(testBtn);
+    diagActions.appendChild(diagResetBtn);
+    diagnosticsSection.body.appendChild(diagActions);
+    const updateStatus = h("div", {
+      class: "t3cm-hint t3cm-update-status",
+      "data-t3cm-update-status": "true",
+      role: "status",
+      "aria-live": "polite",
+    });
+    const updateCheckBtn = h(
+      "button",
+      {
+        type: "button",
+        class: "t3cm-btn t3cm-btn-sm",
+        "data-t3cm-update-check": "true",
+      },
+      L("checkUpdates"),
+    );
+    updateCheckBtn.addEventListener("click", async () => {
+      if (updateCheckBtn.disabled) return;
+      if (typeof navigator !== "undefined" && navigator.onLine === false) {
+        updateStatus.dataset.state = "error";
+        updateStatus.textContent = L("updateOffline");
+        return;
+      }
+      updateCheckBtn.disabled = true;
+      updateStatus.dataset.state = "loading";
+      updateStatus.textContent = L("checkingUpdates");
+      let timer = null;
+      const controller = typeof AbortController === "function" ? new AbortController() : null;
+      if (controller) {
+        timer = setTimeout(() => {
+          try {
+            controller.abort();
+          } catch {}
+        }, 5000);
+      }
+      try {
+        const response = await fetch(UPDATE_VERSION_URL, {
+          cache: "no-store",
+          signal: controller ? controller.signal : undefined,
+        });
+        if (!response || !response.ok) {
+          throw new Error(`HTTP ${response ? response.status : "?"}`);
+        }
+        const text = String(await response.text()).trim();
+        const latest = text.split(/\s+/)[0] || "";
+        if (!/^\d+\.\d+\.\d+/.test(latest)) throw new Error("Invalid VERSION file");
+        if (compareVersions(latest, ADDON_VERSION) > 0) {
+          updateStatus.dataset.state = "available";
+          updateStatus.textContent = L("updateAvailable", { version: latest });
+        } else {
+          updateStatus.dataset.state = "ok";
+          updateStatus.textContent = L("updateUpToDate", { version: ADDON_VERSION });
+        }
+      } catch (error) {
+        const message =
+          error && error.name === "AbortError"
+            ? "timeout"
+            : error && error.message
+              ? error.message
+              : String(error);
+        updateStatus.dataset.state = "error";
+        updateStatus.textContent = L("updateFailed", { error: message });
+      } finally {
+        if (timer) clearTimeout(timer);
+        updateCheckBtn.disabled = false;
+      }
+    });
+    diagnosticsSection.body.appendChild(
+      h(
+        "div",
+        { class: "t3cm-updates-row" },
+        h(
+          "div",
+          { class: "t3cm-updates-info" },
+          h("div", { class: "t3cm-subhead" }, L("updatesLabel")),
+          h(
+            "div",
+            { class: "t3cm-hint", "data-t3cm-current-version": "true" },
+            L("updateCurrent", { version: ADDON_VERSION }),
+          ),
+        ),
+        updateCheckBtn,
+      ),
+    );
+    diagnosticsSection.body.appendChild(updateStatus);
+    diagnosticsSection.body.appendChild(testOutput);
+    body.appendChild(diagnosticsSection.section);
 
     panelEl.appendChild(body);
     panelEl.appendChild(h("footer", { class: "t3cm-panel-footer" }, L("panelFooter")));
@@ -2685,34 +4969,312 @@
     return panelEl;
   }
 
+  function modelStatusForRow(categoryId) {
+    const current = config.models && config.models[categoryId];
+    if (activeModelsStatus === "loadingModels" || scrapingModels) return "loading";
+    if (!current || typeof current.label !== "string") return "error";
+    if (!modelsCache.length) return "loading";
+    if (!modelsCache.some((m) => m.label === current.label)) return "error";
+    return "ok";
+  }
+
+  function updateModelStatusDots() {
+    if (!panelEl) return;
+    for (const categoryId of activeCategoryIds()) {
+      const row = panelEl.querySelector(`[data-t3cm-model-row="${categoryId}"]`);
+      const dot = row && row.querySelector("[data-t3cm-model-status]");
+      if (!dot) continue;
+      const status = modelStatusForRow(categoryId);
+      if (dot.getAttribute("data-t3cm-model-status") !== status) {
+        dot.setAttribute("data-t3cm-model-status", status);
+      }
+      const key = status === "ok" ? "modelStatusOk" : status === "loading" ? "modelStatusLoading" : "modelStatusError";
+      const label = L(key);
+      if (dot.title !== label) dot.title = label;
+      if (dot.getAttribute("aria-label") !== label) dot.setAttribute("aria-label", label);
+    }
+  }
+
+  function renderModelsStatus() {
+    if (!modelsStatusEl) return;
+    let mode = "";
+    if (activeModelsStatus === "loadingModels") mode = "loading";
+    else if (!modelsCache.length) mode = "empty";
+    const targetMode = mode || "hidden";
+    if (modelsStatusEl.dataset.mode === targetMode) return;
+    modelsStatusEl.dataset.mode = targetMode;
+    while (modelsStatusEl.firstChild) modelsStatusEl.removeChild(modelsStatusEl.firstChild);
+    if (mode === "loading") {
+      modelsStatusEl.style.display = "";
+      modelsStatusEl.appendChild(document.createTextNode(L("loadingModels")));
+    } else if (mode === "empty") {
+      modelsStatusEl.style.display = "";
+      modelsStatusEl.appendChild(h("div", { class: "t3cm-empty-hint" }, L("modelsEmptyHint")));
+      const detectBtn = h(
+        "button",
+        { type: "button", class: "t3cm-small-btn", "data-t3cm-detect-again": "true" },
+        L("detectAgain"),
+      );
+      detectBtn.addEventListener("click", async () => {
+        setModelsStatus("loadingModels");
+        await ensureModelsReady(10000);
+        setModelsStatus(null);
+        refreshUi();
+      });
+      modelsStatusEl.appendChild(detectBtn);
+    } else {
+      modelsStatusEl.style.display = "none";
+    }
+  }
+
+  function renderFallbacksForCategory(categoryId, row) {
+    const container = row && row.querySelector(`[data-t3cm-fallbacks="${categoryId}"]`);
+    if (!container) return;
+    const list = fallbackListFor(categoryId);
+    const primary = config.models && config.models[categoryId];
+    const notice = fallbackNotice && fallbackNotice.categoryId === categoryId ? fallbackNotice.text : "";
+    const picking = pickingCategory === categoryId;
+    const signature = JSON.stringify({
+      primary: primary ? [primary.label || "", primary.meta || ""] : null,
+      list: list.map((entry) => [entry.label, entry.meta || ""]),
+      notice,
+      picking,
+    });
+    if (container.dataset.signature === signature) return;
+    container.dataset.signature = signature;
+    while (container.firstChild) container.removeChild(container.firstChild);
+    for (let i = 0; i < list.length; i += 1) {
+      const entry = list[i];
+      const chip = h("span", {
+        class: "t3cm-fallback-chip",
+        "data-t3cm-fallback-chip": categoryId,
+        title: entry.meta ? `${entry.label} (${entry.meta})` : entry.label,
+      });
+      chip.appendChild(h("span", { class: "t3cm-fallback-label" }, entry.label));
+      const promote = h(
+        "button",
+        {
+          type: "button",
+          class: "t3cm-fallback-btn",
+          "data-t3cm-fallback-promote": categoryId,
+          "aria-label": `${L("fallbackPromote")}: ${entry.label}`,
+          title: L("fallbackPromote"),
+        },
+        "↑",
+      );
+      promote.addEventListener("click", (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        try {
+          const pending = promoteFallback(categoryId, i);
+          if (pending && typeof pending.catch === "function") pending.catch(() => {});
+        } catch {}
+      });
+      const remove = h(
+        "button",
+        {
+          type: "button",
+          class: "t3cm-fallback-btn",
+          "data-t3cm-fallback-remove": categoryId,
+          "aria-label": `${L("fallbackRemove")}: ${entry.label}`,
+          title: L("fallbackRemove"),
+        },
+        "×",
+      );
+      remove.addEventListener("click", (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        removeFallback(categoryId, i);
+      });
+      chip.appendChild(promote);
+      chip.appendChild(remove);
+      container.appendChild(chip);
+    }
+    if (!list.length) {
+      container.appendChild(h("span", { class: "t3cm-hint t3cm-fallback-empty" }, L("fallbackEmpty")));
+    }
+    if (notice) {
+      container.appendChild(
+        h("div", { class: "t3cm-hint t3cm-error t3cm-fallback-notice", role: "status" }, notice),
+      );
+    }
+    const addBtn = h(
+      "button",
+      {
+        type: "button",
+        class: "t3cm-small-btn t3cm-fallback-add" + (picking ? " is-picking" : ""),
+        "data-t3cm-fallback-add": categoryId,
+        "aria-label": `${L("fallbackAdd")}: ${categoryLabel(categoryId)}`,
+        title: L("fallbackAdd"),
+      },
+      L("fallbackAdd"),
+    );
+    addBtn.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      onAddFallback(categoryId);
+    });
+    container.appendChild(addBtn);
+  }
+
+  function updateDelegationUi() {
+    if (!panelEl) return;
+    const list = panelEl.querySelector("[data-t3cm-delegation-list]");
+    if (list) {
+      const lines = delegationModelLines();
+      const rowFallbacks = new Map();
+      for (const categoryId of activeCategoryIds()) {
+        if (!fallbackListFor(categoryId).length) continue;
+        const labels = fallbackChainLabels(categoryId);
+        if (!labels.length) continue;
+        rowFallbacks.set(categoryLabel(categoryId), labels);
+      }
+      const fallbackSignature = activeCategoryIds()
+        .map((categoryId) => {
+          const fallbacks = fallbackListFor(categoryId);
+          if (!fallbacks.length) return "";
+          return `${categoryId}:${fallbacks.map((entry) => `${entry.label}(${entry.meta || ""})`).join(",")}`;
+        })
+        .filter(Boolean)
+        .join("|");
+      const signature = `${lines.join("\n")}#${fallbackSignature}`;
+      if (list.dataset.signature !== signature) {
+        list.dataset.signature = signature;
+        while (list.firstChild) list.removeChild(list.firstChild);
+        if (!lines.length && !rowFallbacks.size) {
+          list.appendChild(h("div", { class: "t3cm-hint" }, L("delegationEmpty")));
+        } else {
+          const seenRoles = new Set();
+          for (const line of lines) {
+            const idx = line.indexOf(" -> ");
+            const role = idx >= 0 ? line.slice(0, idx) : line;
+            const model = idx >= 0 ? line.slice(idx + 4) : "";
+            seenRoles.add(role);
+            const chain = rowFallbacks.get(role);
+            list.appendChild(
+              h(
+                "div",
+                {
+                  class: "t3cm-delegation-row" + (line.includes("(unmapped") ? " is-warning" : ""),
+                  title: line,
+                },
+                h("span", { class: "t3cm-delegation-role" }, role),
+                h("span", { class: "t3cm-delegation-model" }, model),
+                chain
+                  ? h(
+                      "span",
+                      {
+                        class: "t3cm-delegation-fallbacks",
+                        title: `${L("fallbackChainLabel")}: ${chain.join(" -> ")}`,
+                      },
+                      `${L("fallbackChainLabel")}: ${chain.join(" → ")}`,
+                    )
+                  : null,
+              ),
+            );
+          }
+          for (const [role, labels] of rowFallbacks.entries()) {
+            if (seenRoles.has(role)) continue;
+            list.appendChild(
+              h(
+                "div",
+                { class: "t3cm-delegation-row", title: `${role} -> ${labels.join(" -> ")}` },
+                h("span", { class: "t3cm-delegation-role" }, role),
+                h("span", { class: "t3cm-delegation-model" }, L("fallbackChainLabel")),
+                h("span", { class: "t3cm-delegation-fallbacks" }, labels.join(" → ")),
+              ),
+            );
+          }
+        }
+      }
+    }
+    const badge = panelEl.querySelector("[data-t3cm-delegation-badge]");
+    if (badge) {
+      const reviewTarget = inferDelegateTarget(config.models && config.models.review);
+      const codeTarget = inferDelegateTarget(config.models && config.models.code);
+      const ok = crossModelReviewOk();
+      let state = "unknown";
+      let key = "delegationCrossUnknown";
+      if (ok) {
+        state = "ok";
+        key = "delegationCrossOk";
+      } else if (reviewTarget.resolved && codeTarget.resolved && reviewTarget.providerInstanceId && codeTarget.providerInstanceId) {
+        state = "warning";
+        key = "delegationCrossWarn";
+      }
+      if (badge.dataset.state !== state) badge.dataset.state = state;
+      setTextIfChanged(badge, L(key));
+    }
+  }
+
   function setModelsStatus(key) {
     activeModelsStatus = key || null;
-    if (modelsStatusEl) {
-      const text = key ? L(key) : "";
-      modelsStatusEl.textContent = text;
-      modelsStatusEl.style.display = text ? "" : "none";
-    }
+    renderModelsStatus();
+    updateModelStatusDots();
   }
 
   function refreshUi() {
     if (chipEl) updateChipLabel();
     if (panelEl) {
       panelEl.classList.toggle("is-open", config.open);
+      for (const section of panelEl.querySelectorAll("[data-t3cm-section]")) {
+        const sectionId = section.getAttribute("data-t3cm-section");
+        applySectionOpen(section, isSectionOpen(sectionId));
+      }
       for (const btn of panelEl.querySelectorAll(".t3cm-mode-btn")) {
         const active = btn.dataset.mode === config.mode;
         btn.classList.toggle("is-active", active);
         btn.setAttribute("aria-pressed", active ? "true" : "false");
+        btn.setAttribute("aria-checked", active ? "true" : "false");
       }
       for (const categoryId of activeCategoryIds()) {
+        const current = config.models[categoryId];
+        const row = panelEl.querySelector(`[data-t3cm-model-row="${categoryId}"]`);
+        if (row) {
+          const badge = row.querySelector("[data-t3cm-provider-badge]");
+          const targetEl = row.querySelector("[data-t3cm-model-target]");
+          if (!current) {
+            if (badge) {
+              badge.textContent = "—";
+              badge.classList.remove("is-warning");
+              badge.title = "";
+            }
+            if (targetEl) {
+              targetEl.textContent = "";
+              targetEl.classList.remove("is-warning");
+            }
+          } else {
+            const target = inferDelegateTarget(current);
+            if (badge) {
+              badge.textContent = target.providerInstanceId || L("modelsTargetUnmapped");
+              badge.classList.toggle("is-warning", !target.resolved);
+              badge.title = target.resolved
+                ? `${target.providerInstanceId}/${target.model}`
+                : L("modelsTargetUnmapped");
+            }
+            if (targetEl) {
+              targetEl.textContent = target.resolved
+                ? `${target.providerInstanceId}/${target.model}`
+                : `${L("modelsTargetUnmapped")}${target.model ? `: ${target.model}` : ""}`;
+              targetEl.classList.toggle("is-warning", !target.resolved);
+            }
+          }
+        }
         const button = panelEl.querySelector(`button[data-t3cm-model-pick="${categoryId}"]`);
         if (!button) continue;
-        const current = config.models[categoryId];
         const labelEl = button.querySelector(".t3cm-model-btn-label");
         const text = current ? modelLabel(current) : L("chooseModel");
         if (labelEl) labelEl.textContent = text;
         button.title = current ? modelLabel(current) : L("pickModelTitle");
         button.classList.toggle("is-empty", !current);
         button.classList.toggle("is-picking", pickingCategory === categoryId);
+        renderFallbacksForCategory(categoryId, row);
+      }
+      const crossWarning = panelEl.querySelector("[data-t3cm-cross-warning]");
+      if (crossWarning) {
+        const show = shouldShowCrossModelWarning();
+        crossWarning.hidden = !show;
+        if (show) setTextIfChanged(crossWarning, L("crossModelWarning"));
       }
       if (promptSelect) {
         if (!Array.from(promptSelect.options).some((o) => o.value === config.promptFor)) config.promptFor = config.mode;
@@ -2722,6 +5284,7 @@
         const next = getPrompt(config.promptFor);
         if (promptTextarea.value !== next) promptTextarea.value = next;
       }
+      let hasInvalidStepLimit = false;
       for (const modeId of activeModeIds()) {
         const opts = modeOptions(modeId);
         const ro = panelEl.querySelector(`input[data-t3cm-ro="${modeId}"]`);
@@ -2733,18 +5296,41 @@
         const mcp = panelEl.querySelector(`select[data-t3cm-mcp="${modeId}"]`);
         if (mcp) {
           mcp.value = opts.mcp;
+          mcp.title = L("mcpAria");
           mcp.setAttribute("aria-label", `${L("mcpAria")}: ${modeLabel(modeId)}`);
           mcp.options[0].textContent = L("mcpInherit");
           mcp.options[1].textContent = L("mcpAllow");
           mcp.options[2].textContent = L("mcpOff");
         }
+        const step = panelEl.querySelector(`input[data-t3cm-step-limit="${modeId}"]`);
+        if (step) {
+          const limit =
+            config.stepLimits && Number.isInteger(config.stepLimits[modeId]) ? config.stepLimits[modeId] : null;
+          const nextValue = limit !== null ? String(limit) : "";
+          const invalid = step.classList.contains("is-invalid");
+          if (invalid) {
+            hasInvalidStepLimit = true;
+          } else {
+            if (step.value !== nextValue) step.value = nextValue;
+            step.classList.remove("is-invalid");
+            step.removeAttribute("aria-invalid");
+            step.title = L("stepLimitHint");
+          }
+          step.placeholder = L("stepLimitPlaceholder");
+          step.setAttribute("aria-label", `${L("stepLimitLabel")}: ${modeLabel(modeId)}`);
+        }
       }
-      if (modelsStatusEl) {
-        const text = activeModelsStatus ? L(activeModelsStatus) : "";
-        modelsStatusEl.textContent = text;
-        modelsStatusEl.style.display = text ? "" : "none";
+      const stepLimitMsg = panelEl.querySelector("[data-t3cm-step-limit-msg]");
+      if (stepLimitMsg && !hasInvalidStepLimit) {
+        stepLimitMsg.hidden = true;
+        stepLimitMsg.textContent = "";
       }
+      if (modelsStatusEl) renderModelsStatus();
+      updateModelStatusDots();
+      updateDelegationUi();
       updateDetectionHint();
+      updatePromptDerived();
+      updateDiagnosticsUi();
     }
     if (headerBtn) {
       headerBtn.setAttribute("aria-label", L("headerAria"));
@@ -2795,6 +5381,8 @@
     delete config.models[modeId];
     delete config.options[modeId];
     delete config.prompts[modeId];
+    if (config.stepLimits && typeof config.stepLimits === "object") delete config.stepLimits[modeId];
+    if (config.fallbacks && typeof config.fallbacks === "object") delete config.fallbacks[modeId];
     if (config.promptFor === modeId || wasActive) config.promptFor = "auto";
     if (wasActive) {
       config.mode = "auto";
@@ -2892,13 +5480,19 @@
     startupApplied = true;
     ensureDefaultModels();
     if (config.mode === "auto") {
-      detectedCategory = resolveCategory(detectCategory(getComposerText()));
+      const composerText = getComposerText();
+      if (composerText) detectedCategory = resolveCategory(detectCategory(composerText));
+      else detectedCategory = resolveCategory(detectedCategory);
       lastAutoCategory = detectedCategory;
     }
     refreshUi();
-    const target = config.models[categoryForMode(config.mode)];
+    const startupCategory = categoryForMode(config.mode);
+    const target = config.models[startupCategory];
     if (target && !modelMatchesTrigger(trigger, target)) {
-      selectModel(target, { quiet: true });
+      try {
+        const pending = selectModelWithFallback(startupCategory, { quiet: true });
+        if (pending && typeof pending.catch === "function") pending.catch(() => {});
+      } catch {}
     }
   }
 
@@ -2911,6 +5505,7 @@
       panelEl.classList.add("is-open");
       document.documentElement.classList.add("t3cm-panel-open");
     }
+    if (panelEl) updateDiagnosticsUi();
     syncPanelTop();
     maybeApplyStartupMode();
   }
@@ -2945,8 +5540,9 @@
       const target = event.target;
       if (target && target.closest && target.closest('[data-testid="composer-editor"]')) handleComposerInput();
     });
+    document.addEventListener("keydown", handleShortcutKeydown);
 
-    if (config.open) setPanelOpen(true);
+    if (config.open) setPanelOpen(true, { focusPanel: false });
     else refreshUi();
   }
 
@@ -2966,5 +5562,27 @@
     withModeInstruction,
     transformOutgoingWsFrame,
     transformIncomingWsFrame,
+    modeForText,
+    delegationModelLines,
+    inferDelegateTarget,
+    crossModelReviewOk,
+    getBridgeStats,
+    resetBridgeStats,
+    modelAvailable,
+    selectModelWithFallback,
+    detectRunFailure,
+    handleIncomingFrameForFailover,
+    failoverNextModel,
+    buildStepLimitLine,
+    previewInjection,
+    exportConfig,
+    importConfig,
+    handleShortcutKeydown,
+    applyShortcutIndex,
+    defaultPromptForLocale,
+    getLocaleIds: () => Object.keys(MESSAGES),
+    addonVersion: ADDON_VERSION,
+    getAddonVersion: () => ADDON_VERSION,
+    compareVersions,
   };
 })();
