@@ -16,6 +16,7 @@
   const BUILTIN_MODE_IDS = ["auto", "plan", "explorer", "code", "tester", "review", "fast", "orchestrator"];
   const BUILTIN_CATEGORY_IDS = ["plan", "explorer", "code", "tester", "review", "fast", "orchestrator"];
   const FALLBACK_LIMIT = 5;
+  const DUAL_DELEGATION_MARKER = "[parallel dual: run both]";
   const FAILOVER_COOLDOWN_MS = 5000;
   const FAILOVER_RECENT_LIMIT = 10;
   const FAILOVER_HANDLED_LIMIT = 50;
@@ -138,6 +139,13 @@
       delegationCrossWarn: "Review and Code use the same provider — cross-model review recommended.",
       delegationCrossUnknown: "Assign both Review and Code models to check cross-model review.",
       delegationEmpty: "No mapped task models yet.",
+      dualModelLabel: "Run both models in parallel",
+      dualModelHint: "Runs both models in parallel for delegated tasks (e.g. Orchestrator dual review).",
+      dualModelNeedsFallback: "Add a fallback model to enable dual-model mode",
+      dualModelBadge: "2x",
+      dualModelFallbackBadge: "[2nd model]",
+      dualDelegationNote: "Parallel dual-model review: for delegation lines marked [parallel dual], start TWO delegate_task calls in parallel (same role and task, one per listed model target), then wait for both. Compare findings (agreements, disagreements, file:line) and present a synthesized verdict stating which model found what. If one call fails, use the other result and note the failure. Never run the two models sequentially.",
+      dualModelPanelNote: "Runs both models in parallel for delegated tasks (e.g. Orchestrator dual review, such as Review/debug on Gemini Hydrogen + DeepSeek); direct messages in non-orchestrator modes are unchanged.",
       diffVsDefault: "Diff vs default",
       diffNoChanges: "Current prompt matches the default.",
       copyEffective: "Copy effective prompt",
@@ -295,6 +303,13 @@
       delegationCrossWarn: "Review i Kod używają tego samego dostawcy — zalecany cross-model review.",
       delegationCrossUnknown: "Przypisz modele Review i Kod, aby sprawdzić cross-model review.",
       delegationEmpty: "Brak zmapowanych modeli zadań.",
+      dualModelLabel: "Uruchom oba modele równolegle",
+      dualModelHint: "Uruchamia oba modele równolegle dla zadań delegowanych (np. podwójny review Orkiestratora).",
+      dualModelNeedsFallback: "Dodaj model zapasowy, aby włączyć tryb dwóch modeli",
+      dualModelBadge: "2x",
+      dualModelFallbackBadge: "[2. model]",
+      dualDelegationNote: "Równoległy podwójny review modeli: dla linii delegacji oznaczonych [parallel dual] uruchom DWA wywołania delegate_task równolegle (ta sama rola i zadanie, po jednym na każdy wymieniony model docelowy), a potem poczekaj na oba. Porównaj ustalenia (zgodności, rozbieżności, file:line / plik:linia) i przedstaw zsyntetyzowany werdykt wskazujący, co znalazł każdy model. Jeśli jedno wywołanie się nie powiedzie, użyj wyniku drugiego i odnotuj błąd. Nigdy nie uruchamiaj obu modeli sekwencyjnie.",
+      dualModelPanelNote: "Uruchamia oba modele równolegle dla zadań delegowanych (np. podwójny review Orkiestratora, jak Review/debug na Gemini Hydrogen + DeepSeek); bezpośrednie wiadomości w trybach innych niż Orkiestrator pozostają bez zmian.",
       diffVsDefault: "Diff względem domyślnego",
       diffNoChanges: "Obecny prompt jest zgodny z domyślnym.",
       copyEffective: "Kopiuj efektywny prompt",
@@ -1164,6 +1179,7 @@
       options: cloneDefaultOptions(),
       stepLimits: {},
       fallbacks: {},
+      dualModels: {},
       customModes: [],
       removedModes: [],
       open: false,
@@ -1207,6 +1223,7 @@
 
   function sanitizeConfig(raw) {
     const base = defaultConfig();
+    base.dualModels = {};
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) return base;
 
     if (Array.isArray(raw.removedModes)) {
@@ -1299,6 +1316,16 @@
           out.push(clean);
         }
         if (out.length) base.fallbacks[id] = out;
+      }
+    }
+
+    if (
+      raw.dualModels &&
+      typeof raw.dualModels === "object" &&
+      !Array.isArray(raw.dualModels)
+    ) {
+      for (const id of activeCategories) {
+        if (raw.dualModels[id] === true) base.dualModels[id] = true;
       }
     }
 
@@ -1623,6 +1650,30 @@
       if (!label) continue;
       const meta = cleanModelMeta(entry.meta);
       const target = inferDelegateTarget({ ...entry, label, meta });
+      if (dualModelEnabled(categoryId)) {
+        const fallback = fallbackListFor(categoryId)[0];
+        if (fallback) {
+          const fallbackLabel =
+            cleanModelLabel(fallback.label) ||
+            (typeof fallback.label === "string" ? fallback.label.trim() : "");
+          if (fallbackLabel) {
+            const fallbackMeta = cleanModelMeta(fallback.meta);
+            const fallbackTarget = inferDelegateTarget({ ...fallback, label: fallbackLabel, meta: fallbackMeta });
+            const primaryTargetText =
+              target.resolved && target.providerInstanceId && target.model
+                ? `${target.providerInstanceId}/${target.model}`
+                : `unmapped: ${meta || "unknown"}`;
+            const fallbackTargetText =
+              fallbackTarget.resolved && fallbackTarget.providerInstanceId && fallbackTarget.model
+                ? `${fallbackTarget.providerInstanceId}/${fallbackTarget.model}`
+                : `unmapped: ${fallbackMeta || "unknown"}`;
+            lines.push(
+              `${categoryLabel(categoryId)} -> ${label} (${primaryTargetText}) + ${fallbackLabel} (${fallbackTargetText}) ${DUAL_DELEGATION_MARKER}`,
+            );
+            continue;
+          }
+        }
+      }
       if (target.resolved && target.providerInstanceId && target.model) {
         lines.push(`${categoryLabel(categoryId)} -> ${label} (${target.providerInstanceId}/${target.model})`);
       } else {
@@ -1678,6 +1729,9 @@
     if (modeId === "orchestrator") {
       const lines = delegationModelLines();
       if (lines.length) parts.push(`${L("delegationModels")}\n${lines.join("\n")}`);
+      if (activeCategoryIds().some((id) => dualModelEnabled(id))) {
+        parts.push(L("dualDelegationNote"));
+      }
     }
     const stepLimitLine = buildStepLimitLine(modeId);
     if (stepLimitLine) parts.push(stepLimitLine);
@@ -1779,6 +1833,16 @@
     const list = map[categoryId];
     if (!Array.isArray(list)) return [];
     return list.filter((entry) => entry && typeof entry.label === "string" && entry.label.trim());
+  }
+
+  function dualModelEnabled(categoryId) {
+    if (!config || !config.dualModels || typeof config.dualModels !== "object" || Array.isArray(config.dualModels)) {
+      return false;
+    }
+    if (config.dualModels[categoryId] !== true) return false;
+    const primary = config.models && typeof config.models === "object" ? config.models[categoryId] : null;
+    if (!primary || typeof primary.label !== "string" || !primary.label.trim()) return false;
+    return fallbackListFor(categoryId).length >= 1;
   }
 
   function modelAvailable(entry) {
@@ -2463,12 +2527,21 @@
     return picked;
   }
 
+  function clearDualFlagIfNoFallbacks(categoryId, nextList) {
+    if (nextList.length) return;
+    if (!config.dualModels || typeof config.dualModels !== "object" || Array.isArray(config.dualModels)) return;
+    if (Object.prototype.hasOwnProperty.call(config.dualModels, categoryId)) {
+      delete config.dualModels[categoryId];
+    }
+  }
+
   function removeFallbackEqual(categoryId, entry) {
     const list = fallbackListFor(categoryId);
     const next = list.filter((fb) => !sameModelEntry(fb, entry));
     if (!config.fallbacks || typeof config.fallbacks !== "object") config.fallbacks = {};
     if (next.length) config.fallbacks[categoryId] = next;
     else delete config.fallbacks[categoryId];
+    clearDualFlagIfNoFallbacks(categoryId, next);
   }
 
   async function pickModelForCategory(categoryId) {
@@ -2536,6 +2609,7 @@
     if (!config.fallbacks || typeof config.fallbacks !== "object") config.fallbacks = {};
     if (next.length) config.fallbacks[categoryId] = next;
     else delete config.fallbacks[categoryId];
+    clearDualFlagIfNoFallbacks(categoryId, next);
     fallbackNotice = null;
     saveConfig();
     refreshUi();
@@ -2549,6 +2623,7 @@
     if (!config.fallbacks || typeof config.fallbacks !== "object") config.fallbacks = {};
     if (next.length) config.fallbacks[categoryId] = next;
     else delete config.fallbacks[categoryId];
+    clearDualFlagIfNoFallbacks(categoryId, next);
     config.models[categoryId] = { label: entry.label, meta: entry.meta || "" };
     fallbackNotice = null;
     saveConfig();
@@ -4446,6 +4521,16 @@
     delegationSection.body.appendChild(delegationBadge);
     delegationSection.body.appendChild(delegationList);
     delegationSection.body.appendChild(
+      h(
+        "div",
+        {
+          class: "t3cm-hint t3cm-note t3cm-dual-panel-note",
+          "data-t3cm-dual-panel-note": "true",
+        },
+        L("dualModelPanelNote"),
+      ),
+    );
+    delegationSection.body.appendChild(
       h("div", { class: "t3cm-hint t3cm-note" }, L("delegationNote")),
     );
     body.appendChild(delegationSection.section);
@@ -5027,6 +5112,48 @@
     }
   }
 
+  function rememberFallbackFocus(container, categoryId) {
+    if (typeof document === "undefined" || !document.activeElement) return null;
+    const active = document.activeElement;
+    if (typeof container.contains !== "function" || !container.contains(active)) return null;
+    if (typeof active.getAttribute !== "function") return null;
+    if (active.getAttribute("data-t3cm-dual-toggle") === categoryId) {
+      return { attr: "data-t3cm-dual-toggle", index: 0 };
+    }
+    if (active.getAttribute("data-t3cm-fallback-add") === categoryId) {
+      return { attr: "data-t3cm-fallback-add", index: 0 };
+    }
+    for (const attr of ["data-t3cm-fallback-promote", "data-t3cm-fallback-remove"]) {
+      if (active.getAttribute(attr) !== categoryId) continue;
+      const controls = container.querySelectorAll(`[${attr}="${categoryId}"]`);
+      for (let i = 0; i < controls.length; i += 1) {
+        if (controls[i] === active) return { attr, index: i };
+      }
+    }
+    return null;
+  }
+
+  function restoreFallbackFocus(container, categoryId, focusInfo) {
+    if (!focusInfo) return;
+    let target = null;
+    if (focusInfo.attr === "data-t3cm-fallback-promote" || focusInfo.attr === "data-t3cm-fallback-remove") {
+      const controls = container.querySelectorAll(`[${focusInfo.attr}="${categoryId}"]`);
+      target = controls[focusInfo.index] || controls[controls.length - 1] || null;
+    } else {
+      target = container.querySelector(`[${focusInfo.attr}="${categoryId}"]`);
+    }
+    if (!target || target.disabled) {
+      target =
+        container.querySelector(`[data-t3cm-fallback-add="${categoryId}"]`) ||
+        container.querySelector(`[data-t3cm-dual-toggle="${categoryId}"]`);
+    }
+    if (target && !target.disabled && typeof target.focus === "function") {
+      try {
+        target.focus({ preventScroll: true });
+      } catch {}
+    }
+  }
+
   function renderFallbacksForCategory(categoryId, row) {
     const container = row && row.querySelector(`[data-t3cm-fallbacks="${categoryId}"]`);
     if (!container) return;
@@ -5034,23 +5161,31 @@
     const primary = config.models && config.models[categoryId];
     const notice = fallbackNotice && fallbackNotice.categoryId === categoryId ? fallbackNotice.text : "";
     const picking = pickingCategory === categoryId;
+    const dualEnabled = dualModelEnabled(categoryId);
     const signature = JSON.stringify({
       primary: primary ? [primary.label || "", primary.meta || ""] : null,
       list: list.map((entry) => [entry.label, entry.meta || ""]),
       notice,
       picking,
+      dual: dualEnabled,
     });
     if (container.dataset.signature === signature) return;
+    const focusInfo = rememberFallbackFocus(container, categoryId);
     container.dataset.signature = signature;
     while (container.firstChild) container.removeChild(container.firstChild);
     for (let i = 0; i < list.length; i += 1) {
       const entry = list[i];
+      const dualSecond = dualEnabled && i === 0;
+      const chipTitle = entry.meta ? `${entry.label} (${entry.meta})` : entry.label;
       const chip = h("span", {
-        class: "t3cm-fallback-chip",
+        class: "t3cm-fallback-chip" + (dualSecond ? " is-dual-second" : ""),
         "data-t3cm-fallback-chip": categoryId,
-        title: entry.meta ? `${entry.label} (${entry.meta})` : entry.label,
+        title: dualSecond ? `${chipTitle} · ${L("dualModelFallbackBadge")}` : chipTitle,
       });
       chip.appendChild(h("span", { class: "t3cm-fallback-label" }, entry.label));
+      if (dualSecond) {
+        chip.appendChild(h("span", { class: "t3cm-dual-chip-badge" }, L("dualModelFallbackBadge")));
+      }
       const promote = h(
         "button",
         {
@@ -5115,6 +5250,58 @@
       onAddFallback(categoryId);
     });
     container.appendChild(addBtn);
+    const primaryLabel = primary && typeof primary.label === "string" ? primary.label.trim() : "";
+    const canEnable = Boolean(primaryLabel) && list.length > 0;
+    const dualTitle = canEnable ? L("dualModelHint") : L("dualModelNeedsFallback");
+    const dualControl = h("div", {
+      class:
+        "t3cm-dual-control" +
+        (dualEnabled ? " is-enabled" : "") +
+        (!canEnable ? " is-disabled" : ""),
+      "data-t3cm-dual-control": categoryId,
+      title: dualTitle,
+    });
+    const dualToggle = h(
+      "button",
+      {
+        type: "button",
+        class: "t3cm-dual-toggle",
+        role: "switch",
+        "aria-checked": dualEnabled ? "true" : "false",
+        "aria-disabled": canEnable ? "false" : "true",
+        "data-t3cm-dual-toggle": categoryId,
+        "data-t3cm-dual-enabled": dualEnabled ? "true" : "false",
+        "data-t3cm-dual-disabled": canEnable ? "false" : "true",
+        "aria-label": `${L("dualModelLabel")}: ${categoryLabel(categoryId)}`,
+        title: dualTitle,
+      },
+      h("span", { class: "t3cm-dual-badge" }, L("dualModelBadge")),
+      h("span", { class: "t3cm-dual-label" }, L("dualModelLabel")),
+      h(
+        "span",
+        { class: "t3cm-switch", "aria-hidden": "true" },
+        h("span", { class: "t3cm-switch-knob" }),
+      ),
+    );
+    dualToggle.disabled = !canEnable;
+    dualToggle.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      if (!canEnable) return;
+      if (!config.dualModels || typeof config.dualModels !== "object" || Array.isArray(config.dualModels)) {
+        config.dualModels = {};
+      }
+      if (config.dualModels[categoryId] === true) delete config.dualModels[categoryId];
+      else config.dualModels[categoryId] = true;
+      saveConfig();
+      refreshUi();
+    });
+    dualControl.appendChild(dualToggle);
+    if (!canEnable) {
+      dualControl.appendChild(h("span", { class: "t3cm-dual-hint" }, L("dualModelNeedsFallback")));
+    }
+    container.appendChild(dualControl);
+    restoreFallbackFocus(container, categoryId, focusInfo);
   }
 
   function updateDelegationUi() {
@@ -5149,13 +5336,17 @@
             const idx = line.indexOf(" -> ");
             const role = idx >= 0 ? line.slice(0, idx) : line;
             const model = idx >= 0 ? line.slice(idx + 4) : "";
+            const isDual = line.endsWith(DUAL_DELEGATION_MARKER);
             seenRoles.add(role);
             const chain = rowFallbacks.get(role);
             list.appendChild(
               h(
                 "div",
                 {
-                  class: "t3cm-delegation-row" + (line.includes("(unmapped") ? " is-warning" : ""),
+                  class:
+                    "t3cm-delegation-row" +
+                    (line.includes("(unmapped") ? " is-warning" : "") +
+                    (isDual ? " t3cm-dual" : ""),
                   title: line,
                 },
                 h("span", { class: "t3cm-delegation-role" }, role),
@@ -5169,6 +5360,9 @@
                       },
                       `${L("fallbackChainLabel")}: ${chain.join(" → ")}`,
                     )
+                  : null,
+                isDual
+                  ? h("span", { class: "t3cm-delegation-dual-badge" }, L("dualModelBadge"))
                   : null,
               ),
             );
@@ -5231,6 +5425,7 @@
         const current = config.models[categoryId];
         const row = panelEl.querySelector(`[data-t3cm-model-row="${categoryId}"]`);
         if (row) {
+          row.classList.toggle("is-dual-enabled", dualModelEnabled(categoryId));
           const badge = row.querySelector("[data-t3cm-provider-badge]");
           const targetEl = row.querySelector("[data-t3cm-model-target]");
           if (!current) {
@@ -5383,6 +5578,7 @@
     delete config.prompts[modeId];
     if (config.stepLimits && typeof config.stepLimits === "object") delete config.stepLimits[modeId];
     if (config.fallbacks && typeof config.fallbacks === "object") delete config.fallbacks[modeId];
+    if (config.dualModels && typeof config.dualModels === "object") delete config.dualModels[modeId];
     if (config.promptFor === modeId || wasActive) config.promptFor = "auto";
     if (wasActive) {
       config.mode = "auto";
@@ -5564,6 +5760,7 @@
     transformIncomingWsFrame,
     modeForText,
     delegationModelLines,
+    dualModelEnabled,
     inferDelegateTarget,
     crossModelReviewOk,
     getBridgeStats,

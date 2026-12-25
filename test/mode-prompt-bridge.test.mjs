@@ -2090,4 +2090,202 @@ assert.ok(plPlural.api.buildStepLimitLine("fast").includes("co najwyżej 22 krok
 assert.ok(!plPlural.api.buildStepLimitLine("fast").includes("22 kroków"));
 assert.ok(plPlural.api.buildStepLimitLine("orchestrator").includes("co najwyżej 14 kroków ("));
 
+// dual-model mode: config default, sanitize, export/import round-trip
+assert.equal(api.importConfig(initialConfigJson).ok, true);
+const defaultDualCfg = JSON.parse(api.exportConfig());
+assert.deepEqual(plain(defaultDualCfg.dualModels), {});
+assert.deepEqual(plain(api.getConfig().dualModels), {});
+assert.equal(api.dualModelEnabled("review"), false);
+const dualSanitizeCfg = JSON.parse(initialConfigJson);
+dualSanitizeCfg.dualModels = {
+  review: true,
+  code: true,
+  plan: false,
+  tester: "true",
+  fast: 1,
+  explorer: null,
+  auto: true,
+  unknown: true,
+};
+assert.equal(api.importConfig(JSON.stringify(dualSanitizeCfg)).ok, true);
+assert.deepEqual(plain(api.getConfig().dualModels), { review: true, code: true });
+assert.equal(api.dualModelEnabled("review"), false);
+const dualRoundTrip = api.exportConfig();
+assert.deepEqual(plain(JSON.parse(dualRoundTrip).dualModels), { review: true, code: true });
+assert.equal(api.importConfig(dualRoundTrip).ok, true);
+assert.deepEqual(plain(api.getConfig().dualModels), { review: true, code: true });
+const dualArrayCfg = JSON.parse(initialConfigJson);
+dualArrayCfg.dualModels = ["review"];
+assert.equal(api.importConfig(JSON.stringify(dualArrayCfg)).ok, true);
+assert.deepEqual(plain(api.getConfig().dualModels), {});
+
+// dualModelEnabled: requires dual flag true + primary model + at least one fallback
+const dualNoFallbackCfg = JSON.parse(initialConfigJson);
+dualNoFallbackCfg.dualModels = { review: true, code: true };
+dualNoFallbackCfg.fallbacks = {};
+assert.equal(api.importConfig(JSON.stringify(dualNoFallbackCfg)).ok, true);
+assert.equal(api.dualModelEnabled("review"), false);
+assert.equal(api.dualModelEnabled("code"), false);
+const dualNoPrimaryCfg = JSON.parse(initialConfigJson);
+dualNoPrimaryCfg.models = { code: { label: "DeepSeek V4.1 Flash 1214", meta: "OpenCode Go" } };
+dualNoPrimaryCfg.fallbacks = { review: [{ label: "DeepSeek V4.1 Flash 1214", meta: "OpenCode Go" }] };
+dualNoPrimaryCfg.dualModels = { review: true };
+assert.equal(api.importConfig(JSON.stringify(dualNoPrimaryCfg)).ok, true);
+assert.equal(api.getConfig().models.review, null);
+assert.equal(api.dualModelEnabled("review"), false);
+const dualReadyCfg = JSON.parse(initialConfigJson);
+dualReadyCfg.models = {
+  review: { label: "Gemini Hydrogen", meta: "Antigravity" },
+  code: { label: "DeepSeek V4.1 Flash 1214", meta: "OpenCode Go" },
+  plan: { label: "Gemini Neon", meta: "Antigravity" },
+};
+dualReadyCfg.fallbacks = {
+  review: [{ label: "DeepSeek V4.1 Flash 1214", meta: "OpenCode Go" }],
+  code: [{ label: "Gemini Hydrogen", meta: "Antigravity" }],
+  plan: [{ label: "DeepSeek V4.1 Flash 1214", meta: "OpenCode Go" }],
+};
+dualReadyCfg.dualModels = { review: true, code: true, plan: false, auto: true, unknown: true };
+assert.equal(api.importConfig(JSON.stringify(dualReadyCfg)).ok, true);
+assert.equal(api.dualModelEnabled("review"), true);
+assert.equal(api.dualModelEnabled("code"), true);
+assert.equal(api.dualModelEnabled("plan"), false);
+assert.equal(api.dualModelEnabled("auto"), false);
+assert.equal(api.dualModelEnabled("unknown"), false);
+
+// delegationModelLines: dual review line pairs primary + first fallback, other categories stay single
+const dualLinesCfg = JSON.parse(initialConfigJson);
+dualLinesCfg.models = {
+  review: { label: "Gemini Hydrogen", meta: "Antigravity" },
+  code: { label: "DeepSeek V4.1 Flash 1214", meta: "OpenCode Go" },
+  plan: { label: "Gemini Neon", meta: "Antigravity" },
+};
+dualLinesCfg.fallbacks = {
+  review: [{ label: "DeepSeek V4.1 Flash 1214", meta: "OpenCode Go" }],
+  code: [{ label: "Gemini Hydrogen", meta: "Antigravity" }],
+  plan: [{ label: "DeepSeek V4.1 Flash 1214", meta: "OpenCode Go" }],
+};
+dualLinesCfg.dualModels = { review: true };
+assert.equal(api.importConfig(JSON.stringify(dualLinesCfg)).ok, true);
+const dualLines = api.delegationModelLines();
+assert.ok(
+  dualLines.includes(
+    "Review / debug -> Gemini Hydrogen (antigravity/gemini-4-hydrogen) + DeepSeek V4.1 Flash 1214 (opencode/opencode-go/deepseek-v4.1-flash) [parallel dual: run both]",
+  ),
+);
+assert.ok(dualLines.includes("Code / implementation -> DeepSeek V4.1 Flash 1214 (opencode/opencode-go/deepseek-v4.1-flash)"));
+assert.ok(dualLines.includes("Plan / analysis -> Gemini Neon (antigravity/gemini-4-neon)"));
+assert.ok(!dualLines.some((line) => line.startsWith("Code / implementation") && line.includes("[parallel dual")));
+assert.ok(!dualLines.some((line) => line.startsWith("Plan / analysis") && line.includes("[parallel dual")));
+
+// delegationModelLines: multiple fallbacks uses only the first fallback in the dual pair
+const dualMultiFallbackCfg = JSON.parse(JSON.stringify(dualLinesCfg));
+dualMultiFallbackCfg.fallbacks.review = [
+  { label: "DeepSeek V4.1 Flash 1214", meta: "OpenCode Go" },
+  { label: "Gemini Carbon", meta: "Antigravity" },
+];
+assert.equal(api.importConfig(JSON.stringify(dualMultiFallbackCfg)).ok, true);
+const dualMultiReviewLines = api.delegationModelLines().filter((line) => line.startsWith("Review / debug ->"));
+assert.equal(dualMultiReviewLines.length, 1);
+assert.ok(
+  dualMultiReviewLines[0].includes(
+    "+ DeepSeek V4.1 Flash 1214 (opencode/opencode-go/deepseek-v4.1-flash) [parallel dual: run both]",
+  ),
+);
+assert.ok(!dualMultiReviewLines[0].includes("Gemini Carbon"));
+assert.equal(api.getConfig().fallbacks.review.length, 2);
+
+// delegationModelLines: unresolved fallback target renders unmapped form
+const dualUnmappedFallbackCfg = JSON.parse(JSON.stringify(dualLinesCfg));
+dualUnmappedFallbackCfg.fallbacks.review = [{ label: "Mystery Fallback", meta: "Unknown Provider" }];
+assert.equal(api.importConfig(JSON.stringify(dualUnmappedFallbackCfg)).ok, true);
+const dualUnmappedReviewLines = api.delegationModelLines().filter((line) => line.startsWith("Review / debug ->"));
+assert.ok(
+  dualUnmappedReviewLines[0].includes(
+    "Review / debug -> Gemini Hydrogen (antigravity/gemini-4-hydrogen) + Mystery Fallback (unmapped: Unknown Provider) [parallel dual: run both]",
+  ),
+);
+
+// delegationModelLines: dual flag off or missing fallback keeps the old single-model line
+const dualFlagOffCfg = JSON.parse(JSON.stringify(dualLinesCfg));
+dualFlagOffCfg.dualModels = {};
+assert.equal(api.importConfig(JSON.stringify(dualFlagOffCfg)).ok, true);
+const dualFlagOffLines = api.delegationModelLines();
+assert.ok(dualFlagOffLines.includes("Review / debug -> Gemini Hydrogen (antigravity/gemini-4-hydrogen)"));
+assert.ok(!dualFlagOffLines.some((line) => line.includes("[parallel dual")));
+const dualNoFallbackLineCfg = JSON.parse(JSON.stringify(dualLinesCfg));
+dualNoFallbackLineCfg.fallbacks.review = [];
+dualNoFallbackLineCfg.dualModels = { review: true };
+assert.equal(api.importConfig(JSON.stringify(dualNoFallbackLineCfg)).ok, true);
+const dualNoFallbackLines = api.delegationModelLines();
+assert.ok(dualNoFallbackLines.includes("Review / debug -> Gemini Hydrogen (antigravity/gemini-4-hydrogen)"));
+assert.ok(!dualNoFallbackLines.some((line) => line.includes("[parallel dual")));
+
+// orchestrator effective prompt: dualDelegationNote only when a category is dual-enabled
+assert.equal(api.importConfig(initialConfigJson).ok, true);
+const noDualOrchWrapped = api.withModeInstruction("fix bug", "orchestrator");
+const noDualOrchBlock = noDualOrchWrapped.slice(0, noDualOrchWrapped.indexOf(closeTag));
+assert.ok(noDualOrchBlock.includes("Review / debug -> Gemini Hydrogen (antigravity/gemini-4-hydrogen)"));
+assert.ok(!noDualOrchBlock.includes("Parallel dual-model review"));
+assert.ok(!noDualOrchBlock.includes("[parallel dual"));
+assert.equal(api.importConfig(JSON.stringify(dualLinesCfg)).ok, true);
+const dualOrchWrapped = api.withModeInstruction("fix bug", "orchestrator");
+const dualOrchBlock = dualOrchWrapped.slice(0, dualOrchWrapped.indexOf(closeTag));
+assert.ok(
+  dualOrchBlock.includes(
+    "Review / debug -> Gemini Hydrogen (antigravity/gemini-4-hydrogen) + DeepSeek V4.1 Flash 1214 (opencode/opencode-go/deepseek-v4.1-flash) [parallel dual: run both]",
+  ),
+);
+assert.ok(
+  dualOrchBlock.includes(
+    "Parallel dual-model review: for delegation lines marked [parallel dual], start TWO delegate_task calls in parallel",
+  ),
+);
+assert.ok(dualOrchBlock.includes("Never run the two models sequentially."));
+
+// review mode remains unchanged with dual models active (manual and auto injection)
+const dualReviewWrapped = api.withModeInstruction("fix bug", "review");
+assert.ok(dualReviewWrapped.startsWith('<t3cm-mode-instructions mode="review">\n'));
+assert.ok(dualReviewWrapped.endsWith(`${closeTag}\n\nfix bug`));
+const dualReviewBlock = dualReviewWrapped.slice(0, dualReviewWrapped.indexOf(closeTag));
+assert.ok(dualReviewBlock.includes("Review the code for bugs"));
+assert.ok(!dualReviewBlock.includes("Parallel dual-model review"));
+assert.ok(!dualReviewBlock.includes("[parallel dual"));
+const dualAutoReviewWrapped = api.withModeInstruction("fix bug");
+assert.ok(dualAutoReviewWrapped.startsWith('<t3cm-mode-instructions mode="review" data-selected-mode="auto">\n'));
+assert.ok(dualAutoReviewWrapped.endsWith(`${closeTag}\n\nfix bug`));
+assert.ok(!dualAutoReviewWrapped.includes("Parallel dual-model review"));
+assert.ok(!dualAutoReviewWrapped.includes("[parallel dual"));
+
+// dualDelegationNote localization: EN + PL text, other locales fall back to EN
+const dualFreshStore = {
+  "t3code:coding-modes:v2": JSON.stringify({
+    mode: "auto",
+    models: {
+      review: { label: "Gemini Hydrogen", meta: "Antigravity" },
+      code: { label: "DeepSeek V4.1 Flash 1214", meta: "OpenCode Go" },
+    },
+    fallbacks: { review: [{ label: "DeepSeek V4.1 Flash 1214", meta: "OpenCode Go" }] },
+    dualModels: { review: true },
+  }),
+};
+const dualEnCtx = loadFreshAddon(dualFreshStore, { lang: "en" });
+const dualEnBlock = dualEnCtx.api.withModeInstruction("fix bug", "orchestrator").split(closeTag)[0];
+assert.ok(
+  dualEnBlock.includes(
+    "Parallel dual-model review: for delegation lines marked [parallel dual], start TWO delegate_task calls in parallel",
+  ),
+);
+const dualPlCtx = loadFreshAddon(dualFreshStore, { lang: "pl" });
+const dualPlBlock = dualPlCtx.api.withModeInstruction("fix bug", "orchestrator").split(closeTag)[0];
+assert.ok(
+  dualPlBlock.includes(
+    "Równoległy podwójny review modeli: dla linii delegacji oznaczonych [parallel dual] uruchom DWA wywołania delegate_task równolegle",
+  ),
+);
+assert.ok(dualPlBlock.includes("[parallel dual: run both]"));
+const dualDeCtx = loadFreshAddon(dualFreshStore, { lang: "de" });
+const dualDeBlock = dualDeCtx.api.withModeInstruction("fix bug", "orchestrator").split(closeTag)[0];
+assert.ok(dualDeBlock.includes("Parallel dual-model review:"));
+assert.equal(api.importConfig(initialConfigJson).ok, true);
+
 console.log(`mode-prompt-bridge tests: OK (${assertionCount} assertions)`);
