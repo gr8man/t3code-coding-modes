@@ -124,7 +124,17 @@ try {
     /\s*<link rel="stylesheet" href="\/coding-modes\.css" \/>\n\s*<script type="module" src="\/coding-modes\.js"><\/script>\n?/,
     "\n",
   );
-  indexHtml = indexHtml.replace("</head>", `${tags}  </head>`);
+  // Inject before the app entry module so the add-on (WebSocket bridge) runs before T3 Code connects.
+  const entryScriptPattern =
+    /[ \t]*<script\b(?=[^>]*\btype="module")(?=[^>]*\bsrc="\/assets\/[^"]+")[^>]*><\/script>/;
+  if (entryScriptPattern.test(indexHtml)) {
+    indexHtml = indexHtml.replace(entryScriptPattern, (match) => `${tags}${match}`);
+  } else {
+    console.warn(
+      "Uwaga: nie znaleziono skryptu entry T3 Code (/assets/*.js) w index.html — dodatek zostanie wstrzyknięty przed </head> i może załadować się po T3 (prompt trybu może nie zostać wstrzyknięty).",
+    );
+    indexHtml = indexHtml.replace("</head>", `${tags}  </head>`);
+  }
   fs.writeFileSync(indexPath, indexHtml);
 
   // Swap directories only after the new tree is complete. Roll back on failure.

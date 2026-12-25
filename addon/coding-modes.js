@@ -63,6 +63,7 @@
       accessHint: "RO and MCP constraints are appended to the prompt when inserted.",
       constraintReadOnly: "Read-only mode: do not modify files or run state-changing commands; only read, analyze, and plan.",
       constraintDelegateReadOnly: "Delegate every subagent in read-only mode (T3 interactionMode: \"plan\") unless the user explicitly asks for implementation.",
+      delegationModels: "Task-model delegation mapping (from the panel; use the matching target.providerInstanceId/model in delegate_task):",
       constraintMcpAllow: "You may use MCP servers and tools.",
       constraintMcpOff: "Do not use MCP servers or tools.",
       categories: { plan: "Plan / analysis", code: "Code / implementation", review: "Review / debug", fast: "Fast / simple", orchestrator: "Orchestrator / subagents", explorer: "Explorer / read-only", tester: "Tester / tests" },
@@ -82,7 +83,7 @@
         code: "Implement the change directly in the code. Follow the project conventions, add or update tests, and verify the result.",
         review: "Review the code for bugs, regressions, security issues, and edge cases. Give concrete findings with location and a suggested fix.",
         fast: "Make a simple, quick change. Keep answers concise, without unnecessary analysis.",
-        orchestrator: "Act as the orchestrator (read-only; do not edit files or run state-changing commands; use MCP when needed). Follow this workflow strictly: 1) Recon & plan: map code and impact with MCP code-review-graph, check notes/skills, and produce atomic steps, files/symbols, risks, and a test strategy. 2) Implementation: delegate to a writer subagent with a self-contained brief (goal, scope, expected diff, acceptance criteria, exclusions, skills, required MCP tools, output contract). 3) Tests: delegate focused test writing and execution to a tester subagent. 4) Review: only after tests, delegate independent review to a reviewer subagent; require a verdict and blocking issues with file:line and suggested fixes. 5) Fix loop: send blocking issues back to writer/tester; max 3 iterations, then stop and escalate to the user. Rules: one responsibility per subagent, no context dumping or scope creep, report side issues without fixing, require MCP code-review-graph first in every delegation, parallelize only disjoint file sets, and run tests/git/dependency config/migrations sequentially. Finish with: changed files/symbols, review verdict, test result.",
+        orchestrator: "Act as the orchestrator (read-only; do not edit files or run state-changing commands; use MCP when needed). Always delegate subagents through T3 subagent tools: call orchestrator_capabilities first, then delegate_task (with role, target.providerInstanceId/model matching the task-model mapping appended below, interactionMode: \"plan\" for read-only roles, isolation \"shared\" unless a separate worktree is needed) so every subagent runs as a visible child thread with visible reasoning; never use hidden CLI/MCP wrappers (e.g. ask-agy) or hidden internal subagents for delegation when T3 delegate_task is available. Follow this workflow strictly: 1) Recon & plan: map code and impact with MCP code-review-graph, check notes/skills, and produce atomic steps, files/symbols, risks, and a test strategy. 2) Implementation: delegate to a writer subagent with a self-contained brief (goal, scope, expected diff, acceptance criteria, exclusions, skills, required MCP tools, output contract). 3) Tests: delegate focused test writing and execution to a tester subagent. 4) Review: only after tests, delegate independent review to a reviewer subagent; require a verdict and blocking issues with file:line and suggested fixes. 5) Fix loop: send blocking issues back to writer/tester; max 3 iterations, then stop and escalate to the user. Rules: one responsibility per subagent, no context dumping or scope creep, report side issues without fixing, require MCP code-review-graph first in every delegation, parallelize only disjoint file sets, and run tests/git/dependency config/migrations sequentially. Finish with: changed files/symbols, review verdict, test result.",
         explorer: "Explore the codebase read-only. Use MCP code-review-graph first to map relevant files, symbols, dependencies, existing tests, and risks; fall back to grep/read only when the graph lacks detail. Report concise findings with file:line. Do not edit files or run state-changing commands.",
         tester: "Write and run focused tests for the changed behavior: happy path, edge cases, and regressions. Use MCP code-review-graph to find affected code and existing tests. Do not refactor production code unless a clear bug prevents testing—report it instead. Run the real test command and report the command and pass/fail counts.",
       },
@@ -135,6 +136,7 @@
       accessHint: "Ograniczenia RO i MCP są dopisywane do prompta przy wstawianiu.",
       constraintReadOnly: "Tryb tylko do odczytu (RO): nie modyfikuj plików ani nie uruchamiaj komend zmieniających stan; tylko czytaj, analizuj i planuj.",
       constraintDelegateReadOnly: "Każdego subagenta deleguj w trybie tylko do odczytu (T3 interactionMode: \"plan\"), chyba że użytkownik wyraźnie poprosi o implementację.",
+      delegationModels: "Mapowanie modeli zadań (z panelu; użyj zgodnego target.providerInstanceId/model w delegate_task):",
       constraintMcpAllow: "Możesz korzystać z serwerów i narzędzi MCP.",
       constraintMcpOff: "Nie korzystaj z serwerów ani narzędzi MCP.",
       categories: { plan: "Plan / analiza", code: "Kod / implementacja", review: "Review / debug", fast: "Fast / proste", orchestrator: "Orkiestrator / subagenci", explorer: "Eksplorator / tylko odczyt", tester: "Tester / testy" },
@@ -154,7 +156,7 @@
         code: "Zaimplementuj zmianę bezpośrednio w kodzie. Trzymaj się konwencji projektu, dodaj lub zaktualizuj testy i sprawdź wynik.",
         review: "Przeanalizuj kod pod kątem błędów, regresji, bezpieczeństwa i przypadków brzegowych. Podaj konkretne uwagi z lokalizacją i propozycją poprawki.",
         fast: "Wykonaj prostą, szybką zmianę. Odpowiadaj zwięźle, bez zbędnych analiz.",
-        orchestrator: "Działaj jako orkiestrator (tylko odczyt; nie edytuj plików ani nie uruchamiaj komend zmieniających stan; używaj MCP, gdy potrzeba). Realizuj ściśle ten workflow: 1) Rekonesans i plan: zmapuj kod i wpływ zmian przez MCP code-review-graph, sprawdź notatki/skille i przygotuj atomowe kroki, pliki/symbole, ryzyka i strategię testów. 2) Implementacja: deleguj do subagenta writer z samowystarczalnym briefem (cel, zakres, oczekiwany diff, kryteria akceptacji, wykluczenia, skille, wymagane narzędzia MCP, kontrakt wyjścia). 3) Testy: deleguj pisanie i uruchomienie testów do subagenta tester. 4) Review: dopiero po testach deleguj niezależny przegląd do subagenta reviewer; wymagaj werdyktu i blokujących uwag z plik:linia i propozycją poprawki. 5) Pętla naprawcza: przekazuj blokujące uwagi do writer/tester; maks. 3 iteracje, potem zatrzymaj i eskaluj do użytkownika. Zasady: jedna odpowiedzialność na subagenta, bez wklejania całego kontekstu i scope creep, błędy poboczne tylko raportuj, w każdej delegacji wymagaj MCP code-review-graph jako pierwszego narzędzia, równolegle tylko rozłączne pliki, testy/git/konfiguracja zależności/migracje sekwencyjnie. Zakończ raportem: zmienione pliki/symbole, werdykt review, wynik testów.",
+        orchestrator: "Działaj jako orkiestrator (tylko odczyt; nie edytuj plików ani nie uruchamiaj komend zmieniających stan; używaj MCP, gdy potrzeba). Zawsze deleguj subagentów przez narzędzia subagentów T3: najpierw wywołaj orchestrator_capabilities, potem delegate_task (z rolą, target.providerInstanceId/model zgodnym z mapowaniem modeli zadań dopisanym poniżej, interactionMode: \"plan\" dla ról tylko do odczytu, isolation \"shared\", chyba że potrzebny jest osobny worktree), aby każdy subagent działał jako widoczny wątek potomny z widocznym rozumowaniem; gdy T3 delegate_task jest dostępne, nigdy nie deleguj przez ukryte nakładki CLI/MCP (np. ask-agy) ani ukrytych wewnętrznych subagentów. Realizuj ściśle ten workflow: 1) Rekonesans i plan: zmapuj kod i wpływ zmian przez MCP code-review-graph, sprawdź notatki/skille i przygotuj atomowe kroki, pliki/symbole, ryzyka i strategię testów. 2) Implementacja: deleguj do subagenta writer z samowystarczalnym briefem (cel, zakres, oczekiwany diff, kryteria akceptacji, wykluczenia, skille, wymagane narzędzia MCP, kontrakt wyjścia). 3) Testy: deleguj pisanie i uruchomienie testów do subagenta tester. 4) Review: dopiero po testach deleguj niezależny przegląd do subagenta reviewer; wymagaj werdyktu i blokujących uwag z plik:linia i propozycją poprawki. 5) Pętla naprawcza: przekazuj blokujące uwagi do writer/tester; maks. 3 iteracje, potem zatrzymaj i eskaluj do użytkownika. Zasady: jedna odpowiedzialność na subagenta, bez wklejania całego kontekstu i scope creep, błędy poboczne tylko raportuj, w każdej delegacji wymagaj MCP code-review-graph jako pierwszego narzędzia, równolegle tylko rozłączne pliki, testy/git/konfiguracja zależności/migracje sekwencyjnie. Zakończ raportem: zmienione pliki/symbole, werdykt review, wynik testów.",
         explorer: "Zbadaj kod tylko do odczytu. Najpierw użyj MCP code-review-graph, aby zmapować istotne pliki, symbole, zależności, istniejące testy i ryzyka; do grep/read sięgaj tylko, gdy graf nie ma szczegółów. Podaj zwięzłe ustalenia z plik:linia. Nie edytuj plików ani nie uruchamiaj komend zmieniających stan.",
         tester: "Napisz i uruchom skupione testy dla zmienionego zachowania: happy path, edge cases i regresje. Użyj MCP code-review-graph, aby znaleźć objęty kod i istniejące testy. Nie refaktoruj kodu produkcyjnego, chyba że wyraźny błąd uniemożliwia testowanie — zgłoś to zamiast tego. Uruchom prawdziwą komendę testów i podaj komendę oraz liczbę pass/fail.",
       },
@@ -207,6 +209,7 @@
       accessHint: "RO- und MCP-Regeln werden beim Einfügen an den Prompt angehängt.",
       constraintReadOnly: "Nur-Lese-Modus: Dateien nicht ändern und keine zustandsändernden Befehle ausführen; nur lesen, analysieren und planen.",
       constraintDelegateReadOnly: "Delegiere jeden Subagenten im Nur-Lese-Modus (T3 interactionMode: \"plan\"), es sei denn, der Benutzer verlangt ausdrücklich eine Umsetzung.",
+      delegationModels: "Aufgabenmodell-Zuordnung (aus dem Panel; passendes target.providerInstanceId/model in delegate_task verwenden):",
       constraintMcpAllow: "Du darfst MCP-Server und -Tools verwenden.",
       constraintMcpOff: "Verwende keine MCP-Server oder -Tools.",
       categories: { plan: "Plan / Analyse", code: "Code / Implementierung", review: "Review / Debug", fast: "Schnell / einfach", orchestrator: "Orchestrator / Subagenten", explorer: "Explorer / nur lesen", tester: "Tester / Tests" },
@@ -226,7 +229,7 @@
         code: "Setze die Änderung direkt im Code um. Halte dich an die Projektkonventionen, ergänze oder aktualisiere Tests und prüfe das Ergebnis.",
         review: "Prüfe den Code auf Fehler, Regressionen, Sicherheitsprobleme und Randfälle. Nenne konkrete Fundstellen mit Ort und Korrekturvorschlag.",
         fast: "Führe eine einfache, schnelle Änderung durch. Antworte knapp, ohne unnötige Analyse.",
-        orchestrator: "Handle als Orchestrator (nur lesen; keine Dateien ändern und keine zustandsändernden Befehle ausführen; MCP bei Bedarf nutzen). Folge streng diesem Workflow: 1) Erkundung & Plan: Code und Auswirkungen mit MCP code-review-graph erfassen, Notizen/Skills prüfen und atomare Schritte, Dateien/Symbole, Risiken und Teststrategie erstellen. 2) Umsetzung: an einen Writer-Subagenten mit eigenständigem Brief delegieren (Ziel, Umfang, erwarteter Diff, Akzeptanzkriterien, Ausschlüsse, Skills, benötigte MCP-Tools, Ausgabevertrag). 3) Tests: fokussiertes Schreiben und Ausführen von Tests an einen Tester-Subagenten delegieren. 4) Review: erst nach den Tests eine unabhängige Prüfung an einen Reviewer-Subagenten delegieren; Urteil und blockierende Punkte mit Datei:Zeile und Korrekturvorschlag verlangen. 5) Fix-Schleife: blockierende Punkte an Writer/Tester zurückgeben; max. 3 Iterationen, dann stoppen und an den Benutzer eskalieren. Regeln: eine Verantwortung pro Subagent, kein Kontext-Dumping oder Scope Creep, Nebenfehler nur melden, in jeder Delegation MCP code-review-graph zuerst verlangen, nur disjunkte Dateimengen parallel, Tests/Git/Abhängigkeitskonfiguration/Migrationen sequenziell. Abschlussbericht: geänderte Dateien/Symbole, Review-Urteil, Testergebnis.",
+        orchestrator: "Handle als Orchestrator (nur lesen; keine Dateien ändern und keine zustandsändernden Befehle ausführen; MCP bei Bedarf nutzen). Delegiere Subagenten IMMER über T3-Subagent-Tools: Rufe zuerst orchestrator_capabilities auf, dann delegate_task (mit Rolle, target.providerInstanceId/model gemäß der unten angehängten Aufgabenmodell-Zuordnung, interactionMode: \"plan\" für Nur-Lese-Rollen, isolation \"shared\", außer ein separater Worktree ist nötig), damit jeder Subagent als sichtbarer Kind-Thread mit sichtbarem Reasoning läuft; nutze niemals versteckte CLI/MCP-Wrapper (z. B. ask-agy) oder versteckte interne Subagenten zur Delegation, wenn T3 delegate_task verfügbar ist. Folge streng diesem Workflow: 1) Erkundung & Plan: Code und Auswirkungen mit MCP code-review-graph erfassen, Notizen/Skills prüfen und atomare Schritte, Dateien/Symbole, Risiken und Teststrategie erstellen. 2) Umsetzung: an einen Writer-Subagenten mit eigenständigem Brief delegieren (Ziel, Umfang, erwarteter Diff, Akzeptanzkriterien, Ausschlüsse, Skills, benötigte MCP-Tools, Ausgabevertrag). 3) Tests: fokussiertes Schreiben und Ausführen von Tests an einen Tester-Subagenten delegieren. 4) Review: erst nach den Tests eine unabhängige Prüfung an einen Reviewer-Subagenten delegieren; Urteil und blockierende Punkte mit Datei:Zeile und Korrekturvorschlag verlangen. 5) Fix-Schleife: blockierende Punkte an Writer/Tester zurückgeben; max. 3 Iterationen, dann stoppen und an den Benutzer eskalieren. Regeln: eine Verantwortung pro Subagent, kein Kontext-Dumping oder Scope Creep, Nebenfehler nur melden, in jeder Delegation MCP code-review-graph zuerst verlangen, nur disjunkte Dateimengen parallel, Tests/Git/Abhängigkeitskonfiguration/Migrationen sequenziell. Abschlussbericht: geänderte Dateien/Symbole, Review-Urteil, Testergebnis.",
         explorer: "Erkunde den Code nur lesend. Nutze zuerst MCP code-review-graph, um relevante Dateien, Symbole, Abhängigkeiten, vorhandene Tests und Risiken zu erfassen; grep/read nur als Fallback, wenn dem Graphen Details fehlen. Berichte knapp mit Datei:Zeile. Keine Dateien ändern und keine zustandsändernden Befehle ausführen.",
         tester: "Schreibe und führe gezielte Tests für das geänderte Verhalten aus: Happy Path, Edge Cases und Regressionen. Nutze MCP code-review-graph, um betroffenen Code und vorhandene Tests zu finden. Refaktoriere keinen Produktionscode, außer ein klarer Bug verhindert das Testen—melde ihn stattdessen. Führe den echten Testbefehl aus und berichte Befehl sowie Pass/Fail-Zahlen.",
       },
@@ -279,6 +282,7 @@
       accessHint: "Las restricciones de RO y MCP se añaden al prompt al insertarlo.",
       constraintReadOnly: "Modo de solo lectura: no modifiques archivos ni ejecutes comandos que cambien el estado; solo lee, analiza y planifica.",
       constraintDelegateReadOnly: "Delega cada subagente en modo de solo lectura (T3 interactionMode: \"plan\") salvo que el usuario pida explícitamente la implementación.",
+      delegationModels: "Mapeo de modelos de tareas (del panel; usa el target.providerInstanceId/model correspondiente en delegate_task):",
       constraintMcpAllow: "Puedes usar servidores y herramientas MCP.",
       constraintMcpOff: "No uses servidores ni herramientas MCP.",
       categories: { plan: "Plan / análisis", code: "Código / implementación", review: "Revisión / depuración", fast: "Rápido / simple", orchestrator: "Orquestador / subagentes", explorer: "Explorador / solo lectura", tester: "Tester / pruebas" },
@@ -298,7 +302,7 @@
         code: "Implementa el cambio directamente en el código. Sigue las convenciones del proyecto, añade o actualiza pruebas y verifica el resultado.",
         review: "Revisa el código en busca de errores, regresiones, problemas de seguridad y casos límite. Da hallazgos concretos con ubicación y corrección sugerida.",
         fast: "Haz un cambio simple y rápido. Responde de forma concisa, sin análisis innecesario.",
-        orchestrator: "Actúa como orquestador (solo lectura; no edites archivos ni ejecutes comandos que cambien el estado; usa MCP cuando haga falta). Sigue estrictamente este flujo: 1) Reconocimiento y plan: mapea código e impacto con MCP code-review-graph, revisa notas/skills y produce pasos atómicos, archivos/símbolos, riesgos y estrategia de pruebas. 2) Implementación: delega en un subagente writer con un brief autocontenido (objetivo, alcance, diff esperado, criterios de aceptación, exclusiones, skills, herramientas MCP requeridas, contrato de salida). 3) Pruebas: delega la escritura y ejecución de pruebas enfocadas en un subagente tester. 4) Revisión: solo después de las pruebas, delega una revisión independiente en un subagente reviewer; exige veredicto e incidencias bloqueantes con archivo:línea y corrección sugerida. 5) Bucle de corrección: devuelve las incidencias bloqueantes a writer/tester; máximo 3 iteraciones y luego detente y escala al usuario. Reglas: una responsabilidad por subagente, sin volcar contexto ni scope creep, reporta incidencias laterales sin corregirlas, exige MCP code-review-graph primero en cada delegación, paraleliza solo conjuntos de archivos disjuntos y ejecuta pruebas/git/config de dependencias/migraciones en secuencia. Cierra con: archivos/símbolos cambiados, veredicto de revisión, resultado de pruebas.",
+        orchestrator: "Actúa como orquestador (solo lectura; no edites archivos ni ejecutes comandos que cambien el estado; usa MCP cuando haga falta). Delega SIEMPRE los subagentes mediante las herramientas de subagentes de T3: llama primero a orchestrator_capabilities y luego a delegate_task (con rol, target.providerInstanceId/model acorde con el mapeo de modelos de tareas añadido abajo, interactionMode: \"plan\" para roles de solo lectura, isolation \"shared\" salvo que se necesite un worktree separado) para que cada subagente se ejecute como un hilo hijo visible con razonamiento visible; nunca delegues a través de envoltorios CLI/MCP ocultos (p. ej. ask-agy) ni subagentes internos ocultos cuando T3 delegate_task esté disponible. Sigue estrictamente este flujo: 1) Reconocimiento y plan: mapea código e impacto con MCP code-review-graph, revisa notas/skills y produce pasos atómicos, archivos/símbolos, riesgos y estrategia de pruebas. 2) Implementación: delega en un subagente writer con un brief autocontenido (objetivo, alcance, diff esperado, criterios de aceptación, exclusiones, skills, herramientas MCP requeridas, contrato de salida). 3) Pruebas: delega la escritura y ejecución de pruebas enfocadas en un subagente tester. 4) Revisión: solo después de las pruebas, delega una revisión independiente en un subagente reviewer; exige veredicto e incidencias bloqueantes con archivo:línea y corrección sugerida. 5) Bucle de corrección: devuelve las incidencias bloqueantes a writer/tester; máximo 3 iteraciones y luego detente y escala al usuario. Reglas: una responsabilidad por subagente, sin volcar contexto ni scope creep, reporta incidencias laterales sin corregirlas, exige MCP code-review-graph primero en cada delegación, paraleliza solo conjuntos de archivos disjuntos y ejecuta pruebas/git/config de dependencias/migraciones en secuencia. Cierra con: archivos/símbolos cambiados, veredicto de revisión, resultado de pruebas.",
         explorer: "Explora el código en modo solo lectura. Usa primero MCP code-review-graph para mapear archivos, símbolos, dependencias, pruebas existentes y riesgos; recurre a grep/read solo si al grafo le faltan detalles. Informa hallazgos concisos con archivo:línea. No edites archivos ni ejecutes comandos que cambien el estado.",
         tester: "Escribe y ejecuta pruebas enfocadas para el comportamiento modificado: caso feliz, casos límite y regresiones. Usa MCP code-review-graph para encontrar el código afectado y las pruebas existentes. No refactorices código de producción salvo que un fallo claro impida probar; repórtalo en su lugar. Ejecuta el comando real de pruebas e informa el comando y los recuentos de aprobados/fallidos.",
       },
@@ -351,6 +355,7 @@
       accessHint: "Les contraintes RO et MCP sont ajoutées au prompt lors de l’insertion.",
       constraintReadOnly: "Mode lecture seule : ne modifiez pas de fichiers et n’exécutez pas de commandes qui changent l’état ; lisez, analysez et planifiez uniquement.",
       constraintDelegateReadOnly: "Délègue chaque sous-agent en lecture seule (T3 interactionMode : \"plan\"), sauf si l’utilisateur demande explicitement une implémentation.",
+      delegationModels: "Mappage des modèles de tâches (du panneau ; utilisez le target.providerInstanceId/model correspondant dans delegate_task) :",
       constraintMcpAllow: "Tu peux utiliser les serveurs et outils MCP.",
       constraintMcpOff: "N’utilise pas les serveurs ni les outils MCP.",
       categories: { plan: "Plan / analyse", code: "Code / implémentation", review: "Revue / débogage", fast: "Rapide / simple", orchestrator: "Orchestrateur / sous-agents", explorer: "Explorateur / lecture seule", tester: "Testeur / tests" },
@@ -370,7 +375,7 @@
         code: "Implémente la modification directement dans le code. Respecte les conventions du projet, ajoute ou mets à jour les tests et vérifie le résultat.",
         review: "Analyse le code pour trouver des bugs, régressions, problèmes de sécurité et cas limites. Donne des constats concrets avec l’emplacement et une correction suggérée.",
         fast: "Effectue une modification simple et rapide. Réponds de façon concise, sans analyse inutile.",
-        orchestrator: "Agis en tant qu’orchestrateur (lecture seule ; ne modifie pas de fichiers et n’exécute pas de commandes qui changent l’état ; utilise MCP au besoin). Suis strictement ce workflow : 1) Reconnaissance et plan : cartographie le code et l’impact avec MCP code-review-graph, consulte notes/skills et produis des étapes atomiques, fichiers/symboles, risques et stratégie de test. 2) Implémentation : délègue à un sous-agent writer avec un brief autonome (objectif, périmètre, diff attendu, critères d’acceptation, exclusions, skills, outils MCP requis, contrat de sortie). 3) Tests : délègue l’écriture et l’exécution de tests ciblés à un sous-agent tester. 4) Revue : seulement après les tests, délègue une revue indépendante à un sous-agent reviewer ; exige un verdict et des points bloquants avec fichier:ligne et correction proposée. 5) Boucle de correction : renvoie les points bloquants au writer/tester ; maximum 3 itérations puis arrête et escalade vers l’utilisateur. Règles : une responsabilité par sous-agent, pas de déversement de contexte ni de scope creep, signale les problèmes annexes sans les corriger, impose MCP code-review-graph en premier dans chaque délégation, parallélise uniquement des ensembles de fichiers disjoints et exécute tests/git/config de dépendances/migrations en séquence. Termine par : fichiers/symboles modifiés, verdict de revue, résultat des tests.",
+        orchestrator: "Agis en tant qu’orchestrateur (lecture seule ; ne modifie pas de fichiers et n’exécute pas de commandes qui changent l’état ; utilise MCP au besoin). Délègue TOUJOURS les sous-agents via les outils de sous-agents T3 : appelle d’abord orchestrator_capabilities, puis delegate_task (avec rôle, target.providerInstanceId/model correspondant au mappage des modèles de tâches ajouté ci-dessous, interactionMode: \"plan\" pour les rôles en lecture seule, isolation \"shared\" sauf si un worktree séparé est nécessaire) afin que chaque sous-agent s’exécute comme un thread enfant visible avec un raisonnement visible ; n’utilise jamais de wrappers CLI/MCP cachés (p. ex. ask-agy) ni de sous-agents internes cachés pour déléguer lorsque T3 delegate_task est disponible. Suis strictement ce workflow : 1) Reconnaissance et plan : cartographie le code et l’impact avec MCP code-review-graph, consulte notes/skills et produis des étapes atomiques, fichiers/symboles, risques et stratégie de test. 2) Implémentation : délègue à un sous-agent writer avec un brief autonome (objectif, périmètre, diff attendu, critères d’acceptation, exclusions, skills, outils MCP requis, contrat de sortie). 3) Tests : délègue l’écriture et l’exécution de tests ciblés à un sous-agent tester. 4) Revue : seulement après les tests, délègue une revue indépendante à un sous-agent reviewer ; exige un verdict et des points bloquants avec fichier:ligne et correction proposée. 5) Boucle de correction : renvoie les points bloquants au writer/tester ; maximum 3 itérations puis arrête et escalade vers l’utilisateur. Règles : une responsabilité par sous-agent, pas de déversement de contexte ni de scope creep, signale les problèmes annexes sans les corriger, impose MCP code-review-graph en premier dans chaque délégation, parallélise uniquement des ensembles de fichiers disjoints et exécute tests/git/config de dépendances/migrations en séquence. Termine par : fichiers/symboles modifiés, verdict de revue, résultat des tests.",
         explorer: "Explore le code en lecture seule. Utilise d’abord MCP code-review-graph pour cartographier les fichiers, symboles, dépendances, tests existants et risques ; n’utilise grep/read qu’en repli si le graphe manque de détails. Rend des constats concis avec fichier:ligne. Ne modifie pas de fichiers et n’exécute pas de commandes qui changent l’état.",
         tester: "Écris et exécute des tests ciblés pour le comportement modifié : cas nominal, cas limites et régressions. Utilise MCP code-review-graph pour trouver le code concerné et les tests existants. Ne refactorise pas le code de production sauf si un bug clair empêche de tester — signale-le plutôt. Exécute la vraie commande de test et indique la commande et les compteurs réussis/échoués.",
       },
@@ -423,6 +428,7 @@
       accessHint: "RO と MCP の制約は、挿入時にプロンプトへ追加されます。",
       constraintReadOnly: "読み取り専用モード：ファイルを変更したり状態を変えるコマンドを実行したりせず、読む・分析する・計画することだけを行ってください。",
       constraintDelegateReadOnly: "ユーザーが明示的に実装を求めない限り、すべてのサブエージェントを読み取り専用モード（T3 interactionMode: \"plan\"）で委任してください。",
+      delegationModels: "タスク別モデルマッピング（パネル設定。delegate_task では対応する target.providerInstanceId/model を使用）：",
       constraintMcpAllow: "MCP サーバーとツールを使用できます。",
       constraintMcpOff: "MCP サーバーやツールを使用しないでください。",
       categories: { plan: "計画 / 分析", code: "コード / 実装", review: "レビュー / デバッグ", fast: "高速 / 簡単", orchestrator: "オーケストレーター / サブエージェント", explorer: "エクスプローラー / 読み取り専用", tester: "テスター / テスト" },
@@ -442,7 +448,7 @@
         code: "変更をコードに直接実装してください。プロジェクトの規約に従い、テストを追加または更新して結果を確認してください。",
         review: "バグ、リグレッション、セキュリティ、エッジケースを観点にコードをレビューし、場所と修正案を具体的に示してください。",
         fast: "シンプルですぐ終わる変更を行い、余計な分析なしで簡潔に回答してください。",
-        orchestrator: "オーケストレーターとして動作してください（読み取り専用。ファイルを変更したり状態を変えるコマンドを実行したりせず、必要に応じて MCP を使用）。次のワークフローを厳守します：1) 調査と計画：MCP code-review-graph でコードと影響範囲を把握し、ノート/スキルを確認して、原子的な手順、ファイル/シンボル、リスク、テスト戦略を作成。2) 実装：writer サブエージェントへ自己完結した brief（目的、範囲、期待する diff、受け入れ条件、除外項目、スキル、必要な MCP ツール、出力契約）で委任。3) テスト：tester サブエージェントへ焦点を絞ったテストの作成と実行を委任。4) レビュー：テスト後にのみ reviewer サブエージェントへ独立レビューを委任し、判定と file:line 付きのブロッキング課題＋修正案を要求。5) 修正ループ：ブロッキング課題を writer/tester に返し、最大 3 回で停止してユーザーへエスカレーション。ルール：1 サブエージェント 1 責務、コンテキストの丸投げやスコープクリープ禁止、副次的な問題は報告のみ、各委任で MCP code-review-graph を最初に使うよう明記、並列化はファイル集合が完全に素な場合のみ、テスト/git/依存設定/マイグレーションは逐次実行。最後に変更ファイル/シンボル、レビュー判定、テスト結果を報告。",
+        orchestrator: "オーケストレーターとして動作してください（読み取り専用。ファイルを変更したり状態を変えるコマンドを実行したりせず、必要に応じて MCP を使用）。サブエージェントは必ず T3 のサブエージェントツールで委任してください：まず orchestrator_capabilities を呼び、次に delegate_task を呼びます（role、下に追加されたタスク別モデルマッピングに一致する target.providerInstanceId/model、読み取り専用ロールには interactionMode: \"plan\"、別の worktree が必要な場合を除き isolation \"shared\"）。これにより各サブエージェントは可視の子スレッドとして可視の推論付きで実行されます。T3 delegate_task が利用可能な場合、隠れた CLI/MCP ラッパー（例：ask-agy）や隠れた内部サブエージェントで委任してはいけません。次のワークフローを厳守します：1) 調査と計画：MCP code-review-graph でコードと影響範囲を把握し、ノート/スキルを確認して、原子的な手順、ファイル/シンボル、リスク、テスト戦略を作成。2) 実装：writer サブエージェントへ自己完結した brief（目的、範囲、期待する diff、受け入れ条件、除外項目、スキル、必要な MCP ツール、出力契約）で委任。3) テスト：tester サブエージェントへ焦点を絞ったテストの作成と実行を委任。4) レビュー：テスト後にのみ reviewer サブエージェントへ独立レビューを委任し、判定と file:line 付きのブロッキング課題＋修正案を要求。5) 修正ループ：ブロッキング課題を writer/tester に返し、最大 3 回で停止してユーザーへエスカレーション。ルール：1 サブエージェント 1 責務、コンテキストの丸投げやスコープクリープ禁止、副次的な問題は報告のみ、各委任で MCP code-review-graph を最初に使うよう明記、並列化はファイル集合が完全に素な場合のみ、テスト/git/依存設定/マイグレーションは逐次実行。最後に変更ファイル/シンボル、レビュー判定、テスト結果を報告。",
         explorer: "コードベースを読み取り専用で調査してください。まず MCP code-review-graph を使い、関連ファイル、シンボル、依存関係、既存テスト、リスクを把握します。グラフに詳細が足りない場合のみ grep/read にフォールバックします。file:line 付きで簡潔に報告してください。ファイルを変更したり、状態を変えるコマンドを実行したりしないでください。",
         tester: "変更された動作に対する焦点を絞ったテストを作成して実行してください：正常系、エッジケース、回帰。MCP code-review-graph を使って影響を受けるコードと既存テストを特定します。明確なバグがテストを妨げる場合を除き、本番コードをリファクタリングせず、その場合は報告してください。実際のテストコマンドを実行し、コマンドと成功/失敗件数を報告してください。",
       },
@@ -495,6 +501,7 @@
       accessHint: "RO 및 MCP 제약은 삽입 시 프롬프트에 추가됩니다.",
       constraintReadOnly: "읽기 전용 모드: 파일을 수정하거나 상태를 변경하는 명령을 실행하지 말고 읽기, 분석, 계획만 하세요.",
       constraintDelegateReadOnly: "사용자가 명시적으로 구현을 요청하지 않는 한 모든 서브에이전트를 읽기 전용 모드(T3 interactionMode: \"plan\")로 위임하세요.",
+      delegationModels: "작업별 모델 매핑(패널 설정, delegate_task에서 일치하는 target.providerInstanceId/model 사용):",
       constraintMcpAllow: "MCP 서버와 도구를 사용할 수 있습니다.",
       constraintMcpOff: "MCP 서버나 도구를 사용하지 마세요.",
       categories: { plan: "계획 / 분석", code: "코드 / 구현", review: "리뷰 / 디버그", fast: "빠름 / 간단", orchestrator: "오케스트레이터 / 서브에이전트", explorer: "탐색기 / 읽기 전용", tester: "테스터 / 테스트" },
@@ -514,7 +521,7 @@
         code: "변경 사항을 코드에 직접 구현하세요. 프로젝트 규칙을 따르고 테스트를 추가하거나 갱신한 뒤 결과를 확인하세요.",
         review: "버그, 회귀, 보안 문제, 경계 조건을 중심으로 코드를 검토하고 위치와 수정 제안을 구체적으로 제시하세요.",
         fast: "간단하고 빠른 변경을 수행하고 불필요한 분석 없이 간결하게 답하세요.",
-        orchestrator: "오케스트레이터로 동작하세요(읽기 전용; 파일을 수정하거나 상태를 바꾸는 명령을 실행하지 말고 필요 시 MCP 사용). 다음 워크플로를 엄격히 따르세요: 1) 탐색 및 계획: MCP code-review-graph로 코드와 영향을 파악하고 노트/스킬을 확인해 원자적 단계, 파일/심볼, 위험, 테스트 전략을 작성. 2) 구현: writer 서브에이전트에게 자기완결적 brief(목표, 범위, 기대 diff, 수용 기준, 제외 항목, 스킬, 필요한 MCP 도구, 출력 계약)로 위임. 3) 테스트: tester 서브에이전트에게 집중 테스트 작성과 실행을 위임. 4) 리뷰: 테스트 이후에만 reviewer 서브에이전트에게 독립 리뷰를 위임하고 file:line 포함 블로킹 이슈와 수정안, 판정을 요구. 5) 수정 루프: 블로킹 이슈를 writer/tester에게 되돌리고 최대 3회 후 중지·사용자에게 에스컬레이션. 규칙: 서브에이전트당 하나의 책임, 컨텍스트 덤핑/스코프 크리프 금지, 부수적 문제는 보고만, 모든 위임에서 MCP code-review-graph를 먼저 요구, 파일 집합이 완전히 겹치지 않을 때만 병렬화, 테스트/git/의존성 설정/마이그레이션은 순차 실행. 마지막에 변경 파일/심볼, 리뷰 판정, 테스트 결과 보고.",
+        orchestrator: "오케스트레이터로 동작하세요(읽기 전용; 파일을 수정하거나 상태를 바꾸는 명령을 실행하지 말고 필요 시 MCP 사용). 서브에이전트는 항상 T3 서브에이전트 도구로 위임하세요: 먼저 orchestrator_capabilities를 호출한 뒤 delegate_task를 호출합니다(role, 아래에 추가된 작업별 모델 매핑에 맞는 target.providerInstanceId/model, 읽기 전용 역할에는 interactionMode: \"plan\", 별도 worktree가 필요하지 않으면 isolation \"shared\"). 이렇게 하면 모든 서브에이전트가 보이는 하위 스레드로 보이는 추론과 함께 실행됩니다. T3 delegate_task를 사용할 수 있을 때는 숨겨진 CLI/MCP 래퍼(예: ask-agy)나 숨겨진 내부 서브에이전트로 위임하지 마세요. 다음 워크플로를 엄격히 따르세요: 1) 탐색 및 계획: MCP code-review-graph로 코드와 영향을 파악하고 노트/스킬을 확인해 원자적 단계, 파일/심볼, 위험, 테스트 전략을 작성. 2) 구현: writer 서브에이전트에게 자기완결적 brief(목표, 범위, 기대 diff, 수용 기준, 제외 항목, 스킬, 필요한 MCP 도구, 출력 계약)로 위임. 3) 테스트: tester 서브에이전트에게 집중 테스트 작성과 실행을 위임. 4) 리뷰: 테스트 이후에만 reviewer 서브에이전트에게 독립 리뷰를 위임하고 file:line 포함 블로킹 이슈와 수정안, 판정을 요구. 5) 수정 루프: 블로킹 이슈를 writer/tester에게 되돌리고 최대 3회 후 중지·사용자에게 에스컬레이션. 규칙: 서브에이전트당 하나의 책임, 컨텍스트 덤핑/스코프 크리프 금지, 부수적 문제는 보고만, 모든 위임에서 MCP code-review-graph를 먼저 요구, 파일 집합이 완전히 겹치지 않을 때만 병렬화, 테스트/git/의존성 설정/마이그레이션은 순차 실행. 마지막에 변경 파일/심볼, 리뷰 판정, 테스트 결과 보고.",
         explorer: "코드베이스를 읽기 전용으로 탐색하세요. 먼저 MCP code-review-graph로 관련 파일, 심볼, 의존성, 기존 테스트, 위험을 파악하고, 그래프에 세부 정보가 없을 때만 grep/read를 사용하세요. file:line과 함께 간결하게 보고하세요. 파일을 수정하거나 상태를 변경하는 명령을 실행하지 마세요.",
         tester: "변경된 동작에 대한 집중 테스트를 작성하고 실행하세요: 정상 경로, 경계 사례, 회귀. MCP code-review-graph로 영향을 받는 코드와 기존 테스트를 찾으세요. 명확한 버그가 테스트를 막지 않는 한 프로덕션 코드를 리팩터링하지 말고, 그 경우 보고하세요. 실제 테스트 명령을 실행하고 명령과 통과/실패 수를 보고하세요.",
       },
@@ -567,6 +574,7 @@
       accessHint: "As restrições de RO e MCP são anexadas ao prompt ao inserir.",
       constraintReadOnly: "Modo somente leitura: não modifique arquivos nem execute comandos que alterem o estado; apenas leia, analise e planeje.",
       constraintDelegateReadOnly: "Delegue cada subagente em modo somente leitura (T3 interactionMode: \"plan\") a menos que o usuário peça explicitamente a implementação.",
+      delegationModels: "Mapeamento de modelos de tarefas (do painel; use o target.providerInstanceId/model correspondente em delegate_task):",
       constraintMcpAllow: "Você pode usar servidores e ferramentas MCP.",
       constraintMcpOff: "Não use servidores nem ferramentas MCP.",
       categories: { plan: "Plano / análise", code: "Código / implementação", review: "Revisão / depuração", fast: "Rápido / simples", orchestrator: "Orquestrador / subagentes", explorer: "Explorador / somente leitura", tester: "Testador / testes" },
@@ -586,7 +594,7 @@
         code: "Implemente a mudança diretamente no código. Siga as convenções do projeto, adicione ou atualize testes e verifique o resultado.",
         review: "Revise o código em busca de bugs, regressões, problemas de segurança e casos de borda. Dê achados concretos com localização e correção sugerida.",
         fast: "Faça uma alteração simples e rápida. Responda de forma concisa, sem análise desnecessária.",
-        orchestrator: "Atue como orquestrador (somente leitura; não modifique arquivos nem execute comandos que alterem o estado; use MCP quando necessário). Siga rigorosamente este fluxo: 1) Reconhecimento e plano: mapeie código e impacto com o MCP code-review-graph, consulte notas/skills e produza passos atômicos, arquivos/símbolos, riscos e estratégia de testes. 2) Implementação: delegue a um subagente writer com brief autocontido (objetivo, escopo, diff esperado, critérios de aceitação, exclusões, skills, ferramentas MCP necessárias, contrato de saída). 3) Testes: delegue a escrita e execução de testes focados a um subagente tester. 4) Revisão: somente após os testes, delegue revisão independente a um subagente reviewer; exija veredito e problemas bloqueantes com arquivo:linha e correção sugerida. 5) Ciclo de correção: devolva problemas bloqueantes para writer/tester; máximo 3 iterações e depois pare e escale ao usuário. Regras: uma responsabilidade por subagente, sem despejo de contexto ou scope creep, reporte problemas colaterais sem corrigir, exija MCP code-review-graph primeiro em toda delegação, paralelize apenas conjuntos de arquivos disjuntos e execute testes/git/configuração de dependências/migrações sequencialmente. Finalize com: arquivos/símbolos alterados, veredito da revisão, resultado dos testes.",
+        orchestrator: "Atue como orquestrador (somente leitura; não modifique arquivos nem execute comandos que alterem o estado; use MCP quando necessário). Delegue SEMPRE os subagentes pelas ferramentas de subagentes do T3: chame orchestrator_capabilities primeiro e depois delegate_task (com role, target.providerInstanceId/model correspondente ao mapeamento de modelos de tarefas anexado abaixo, interactionMode: \"plan\" para papéis somente leitura, isolation \"shared\" a menos que um worktree separado seja necessário) para que cada subagente execute como um thread filho visível com raciocínio visível; nunca delegue por meio de wrappers CLI/MCP ocultos (ex.: ask-agy) nem subagentes internos ocultos quando T3 delegate_task estiver disponível. Siga rigorosamente este fluxo: 1) Reconhecimento e plano: mapeie código e impacto com o MCP code-review-graph, consulte notas/skills e produza passos atômicos, arquivos/símbolos, riscos e estratégia de testes. 2) Implementação: delegue a um subagente writer com brief autocontido (objetivo, escopo, diff esperado, critérios de aceitação, exclusões, skills, ferramentas MCP necessárias, contrato de saída). 3) Testes: delegue a escrita e execução de testes focados a um subagente tester. 4) Revisão: somente após os testes, delegue revisão independente a um subagente reviewer; exija veredito e problemas bloqueantes com arquivo:linha e correção sugerida. 5) Ciclo de correção: devolva problemas bloqueantes para writer/tester; máximo 3 iterações e depois pare e escale ao usuário. Regras: uma responsabilidade por subagente, sem despejo de contexto ou scope creep, reporte problemas colaterais sem corrigir, exija MCP code-review-graph primeiro em toda delegação, paralelize apenas conjuntos de arquivos disjuntos e execute testes/git/configuração de dependências/migrações sequencialmente. Finalize com: arquivos/símbolos alterados, veredito da revisão, resultado dos testes.",
         explorer: "Explore o código somente para leitura. Use primeiro o MCP code-review-graph para mapear arquivos, símbolos, dependências, testes existentes e riscos; use grep/read apenas como fallback quando faltar detalhe no grafo. Reporte achados concisos com arquivo:linha. Não modifique arquivos nem execute comandos que alterem o estado.",
         tester: "Escreva e execute testes focados para o comportamento alterado: caminho feliz, casos de borda e regressões. Use o MCP code-review-graph para encontrar o código afetado e os testes existentes. Não refatore código de produção, a menos que um bug claro impeça o teste — reporte-o em vez disso. Execute o comando real de testes e informe o comando e as contagens de aprovados/falhos.",
       },
@@ -639,6 +647,7 @@
       accessHint: "Ограничения RO и MCP добавляются к промпту при вставке.",
       constraintReadOnly: "Режим только чтения: не изменяйте файлы и не запускайте команды, меняющие состояние; только читайте, анализируйте и планируйте.",
       constraintDelegateReadOnly: "Делегируй каждому субагенту режим только чтения (T3 interactionMode: \"plan\"), если пользователь явно не попросил реализацию.",
+      delegationModels: "Маппинг моделей задач (из панели; используй соответствующий target.providerInstanceId/model в delegate_task):",
       constraintMcpAllow: "Ты можешь использовать серверы и инструменты MCP.",
       constraintMcpOff: "Не используй серверы и инструменты MCP.",
       categories: { plan: "План / анализ", code: "Код / реализация", review: "Ревью / отладка", fast: "Быстро / просто", orchestrator: "Оркестратор / субагенты", explorer: "Исследователь / только чтение", tester: "Тестировщик / тесты" },
@@ -658,7 +667,7 @@
         code: "Реализуй изменение прямо в коде. Следуй соглашениям проекта, добавь или обнови тесты и проверь результат.",
         review: "Проверь код на ошибки, регрессии, проблемы безопасности и краевые случаи. Дай конкретные замечания с адресом и предложенным исправлением.",
         fast: "Внеси простое быстрое изменение. Отвечай кратко, без лишнего анализа.",
-        orchestrator: "Работай как оркестратор (только чтение; не изменяй файлы и не запускай команды, меняющие состояние; при необходимости используй MCP). Строго следуй workflow: 1) Разведка и план: определи код и влияние через MCP code-review-graph, проверь заметки/скиллы и составь атомарные шаги, файлы/символы, риски и стратегию тестов. 2) Реализация: делегируй субагенту writer самодостаточный brief (цель, объём, ожидаемый diff, критерии приёмки, исключения, скиллы, необходимые MCP-инструменты, контракт вывода). 3) Тесты: делегируй написание и запуск сфокусированных тестов субагенту tester. 4) Ревью: только после тестов делегируй независимое ревью субагенту reviewer; требуй вердикт и блокирующие замечания с file:line и предложенной правкой. 5) Цикл исправлений: возвращай блокирующие замечания writer/tester; максимум 3 итерации, затем остановись и эскалируй пользователю. Правила: одна ответственность на субагента, без вываливания контекста и scope creep, побочные проблемы только сообщай, в каждой делегации требуй MCP code-review-graph первым, параллель только для непересекающихся файлов, тесты/git/конфиг зависимостей/миграции — последовательно. Заверши отчётом: изменённые файлы/символы, вердикт ревью, результат тестов.",
+        orchestrator: "Работай как оркестратор (только чтение; не изменяй файлы и не запускай команды, меняющие состояние; при необходимости используй MCP). ВСЕГДА делегируй субагентов через инструменты субагентов T3: сначала вызови orchestrator_capabilities, затем delegate_task (с role, target.providerInstanceId/model согласно добавленному ниже маппингу моделей задач, interactionMode: \"plan\" для ролей только чтения, isolation \"shared\", если не нужен отдельный worktree), чтобы каждый субагент работал как видимый дочерний поток с видимым рассуждением; никогда не делегируй через скрытые обёртки CLI/MCP (например, ask-agy) или скрытых внутренних субагентов, когда T3 delegate_task доступен. Строго следуй workflow: 1) Разведка и план: определи код и влияние через MCP code-review-graph, проверь заметки/скиллы и составь атомарные шаги, файлы/символы, риски и стратегию тестов. 2) Реализация: делегируй субагенту writer самодостаточный brief (цель, объём, ожидаемый diff, критерии приёмки, исключения, скиллы, необходимые MCP-инструменты, контракт вывода). 3) Тесты: делегируй написание и запуск сфокусированных тестов субагенту tester. 4) Ревью: только после тестов делегируй независимое ревью субагенту reviewer; требуй вердикт и блокирующие замечания с file:line и предложенной правкой. 5) Цикл исправлений: возвращай блокирующие замечания writer/tester; максимум 3 итерации, затем остановись и эскалируй пользователю. Правила: одна ответственность на субагента, без вываливания контекста и scope creep, побочные проблемы только сообщай, в каждой делегации требуй MCP code-review-graph первым, параллель только для непересекающихся файлов, тесты/git/конфиг зависимостей/миграции — последовательно. Заверши отчётом: изменённые файлы/символы, вердикт ревью, результат тестов.",
         explorer: "Исследуй кодовую базу только для чтения. Сначала используй MCP code-review-graph, чтобы собрать релевантные файлы, символы, зависимости, существующие тесты и риски; к grep/read прибегай только если графу не хватает деталей. Сообщай краткие находки с file:line. Не изменяй файлы и не запускай команды, меняющие состояние.",
         tester: "Напиши и запусти сфокусированные тесты на изменённое поведение: happy path, краевые случаи и регрессии. Используй MCP code-review-graph, чтобы найти затронутый код и существующие тесты. Не рефактори продакшн-код, если только явная ошибка не мешает тестированию — тогда сообщи о ней. Запусти реальную команду тестов и укажи команду и число успешных/неуспешных.",
       },
@@ -711,6 +720,7 @@
       accessHint: "RO- och MCP-regler läggs till i prompten när den infogas.",
       constraintReadOnly: "Endast läsning: ändra inte filer och kör inga tillståndsändrande kommandon; läs, analysera och planera bara.",
       constraintDelegateReadOnly: "Delegera varje underagent i endast läsning (T3 interactionMode: \"plan\") om inte användaren uttryckligen ber om implementation.",
+      delegationModels: "Uppgiftsmodellmappning (från panelen; använd matchande target.providerInstanceId/model i delegate_task):",
       constraintMcpAllow: "Du får använda MCP-servrar och verktyg.",
       constraintMcpOff: "Använd inte MCP-servrar eller verktyg.",
       categories: { plan: "Plan / analys", code: "Kod / implementering", review: "Granskning / felsökning", fast: "Snabb / enkel", orchestrator: "Orkestrerare / underagenter", explorer: "Utforskare / skrivskyddat", tester: "Testare / tester" },
@@ -730,7 +740,7 @@
         code: "Implementera ändringen direkt i koden. Följ projektets konventioner, lägg till eller uppdatera tester och verifiera resultatet.",
         review: "Granska koden efter buggar, regressioner, säkerhetsproblem och kantfall. Ge konkreta fynd med plats och föreslagen rättning.",
         fast: "Gör en enkel, snabb ändring. Svara kortfattat utan onödig analys.",
-        orchestrator: "Agera som orkestrerare (skrivskyddat; ändra inte filer och kör inga tillståndsändrande kommandon; använd MCP vid behov). Följ denna workflow strikt: 1) Rekognosering och plan: kartlägg kod och påverkan med MCP code-review-graph, kontrollera anteckningar/skills och ta fram atomära steg, filer/symboler, risker och teststrategi. 2) Implementering: delegera till en writer-underagent med en självständig brief (mål, omfattning, förväntad diff, acceptanskriterier, uteslutningar, skills, nödvändiga MCP-verktyg, utkontrakt). 3) Tester: delegera skrivande och körning av fokuserade tester till en tester-underagent. 4) Granskning: först efter testerna, delegera oberoende granskning till en reviewer-underagent; kräv omdöme och blockerande punkter med fil:rad och föreslagen rättning. 5) Fixloop: skicka blockerande punkter tillbaka till writer/tester; max 3 iterationer, stoppa sedan och eskalera till användaren. Regler: ett ansvar per underagent, ingen kontextdump eller scope creep, rapportera sidoproblem utan att åtgärda, kräv MCP code-review-graph först i varje delegering, parallellisera bara helt skilda filuppsättningar och kör tester/git/beroendekonfig/migrationer sekventiellt. Avsluta med: ändrade filer/symboler, granskningsomdöme, testresultat.",
+        orchestrator: "Agera som orkestrerare (skrivskyddat; ändra inte filer och kör inga tillståndsändrande kommandon; använd MCP vid behov). Delegera ALLTID underagenter via T3:s underagentverktyg: anropa orchestrator_capabilities först och sedan delegate_task (med roll, target.providerInstanceId/model enligt uppgiftsmodellmappningen som läggs till nedan, interactionMode: \"plan\" för skrivskyddade roller, isolation \"shared\" om inte en separat worktree behövs) så att varje underagent körs som en synlig barntråd med synligt resonemang; använd aldrig dolda CLI/MCP-omslag (t.ex. ask-agy) eller dolda interna underagenter för delegering när T3 delegate_task är tillgängligt. Följ denna workflow strikt: 1) Rekognosering och plan: kartlägg kod och påverkan med MCP code-review-graph, kontrollera anteckningar/skills och ta fram atomära steg, filer/symboler, risker och teststrategi. 2) Implementering: delegera till en writer-underagent med en självständig brief (mål, omfattning, förväntad diff, acceptanskriterier, uteslutningar, skills, nödvändiga MCP-verktyg, utkontrakt). 3) Tester: delegera skrivande och körning av fokuserade tester till en tester-underagent. 4) Granskning: först efter testerna, delegera oberoende granskning till en reviewer-underagent; kräv omdöme och blockerande punkter med fil:rad och föreslagen rättning. 5) Fixloop: skicka blockerande punkter tillbaka till writer/tester; max 3 iterationer, stoppa sedan och eskalera till användaren. Regler: ett ansvar per underagent, ingen kontextdump eller scope creep, rapportera sidoproblem utan att åtgärda, kräv MCP code-review-graph först i varje delegering, parallellisera bara helt skilda filuppsättningar och kör tester/git/beroendekonfig/migrationer sekventiellt. Avsluta med: ändrade filer/symboler, granskningsomdöme, testresultat.",
         explorer: "Utforska kodbasen skrivskyddat. Använd först MCP code-review-graph för att kartlägga relevanta filer, symboler, beroenden, befintliga tester och risker; fall tillbaka till grep/read endast när grafen saknar detaljer. Rapportera kortfattat med fil:rad. Ändra inte filer och kör inga tillståndsändrande kommandon.",
         tester: "Skriv och kör fokuserade tester för det ändrade beteendet: happy path, kantfall och regressioner. Använd MCP code-review-graph för att hitta påverkad kod och befintliga tester. Refaktorera inte produktionskod om inte en tydlig bugg hindrar testning—rapportera den i stället. Kör det riktiga testkommandot och rapportera kommando samt godkända/underkända antal.",
       },
@@ -783,6 +793,7 @@
       accessHint: "插入时会将 RO 和 MCP 约束追加到提示词中。",
       constraintReadOnly: "只读模式：不要修改文件或运行会改变状态的命令，只进行阅读、分析和规划。",
       constraintDelegateReadOnly: "除非用户明确要求实现，否则将所有子代理都按只读模式（T3 interactionMode: \"plan\"）委派。",
+      delegationModels: "任务模型映射（来自面板；在 delegate_task 中使用对应的 target.providerInstanceId/model）：",
       constraintMcpAllow: "你可以使用 MCP 服务器和工具。",
       constraintMcpOff: "不要使用 MCP 服务器或工具。",
       categories: { plan: "计划 / 分析", code: "代码 / 实现", review: "审查 / 调试", fast: "快速 / 简单", orchestrator: "编排器 / 子代理", explorer: "探索器 / 只读", tester: "测试员 / 测试" },
@@ -802,7 +813,7 @@
         code: "直接在代码中实现更改。遵循项目约定，添加或更新测试并验证结果。",
         review: "检查代码中的错误、回归、安全问题和边界情况。给出包含位置和修复建议的具体发现。",
         fast: "进行简单快速的更改。回答简洁，不做多余分析。",
-        orchestrator: "作为编排器工作（只读；不要修改文件或运行会改变状态的命令；需要时使用 MCP）。严格遵循以下流程：1）勘察与计划：用 MCP code-review-graph 梳理代码和影响范围，查看笔记/技能，产出原子步骤、文件/符号、风险和测试策略。2）实现：委派给 writer 子代理，并提供自包含 brief（目标、范围、预期 diff、验收标准、排除项、技能、所需 MCP 工具、输出契约）。3）测试：委派 tester 子代理编写并运行聚焦测试。4）审查：仅在测试完成后委派 reviewer 子代理进行独立审查；要求给出结论以及带 file:line 和修复建议的阻塞问题。5）修复循环：将阻塞问题退回 writer/tester；最多 3 轮，仍未解决则停止并向用户升级。规则：每个子代理单一职责，禁止上下文倾倒和范围蔓延，附带问题只报告不修复，每次委派都要求优先使用 MCP code-review-graph，仅在文件集合完全不相交时并行，测试/git/依赖配置/迁移必须串行。结束时报告：变更文件/符号、审查结论、测试结果。",
+        orchestrator: "作为编排器工作（只读；不要修改文件或运行会改变状态的命令；需要时使用 MCP）。始终通过 T3 子代理工具委派子代理：先调用 orchestrator_capabilities，再调用 delegate_task（包含 role、与下方任务模型映射一致的 target.providerInstanceId/model，只读角色使用 interactionMode: \"plan\"，除非需要单独的 worktree，否则 isolation \"shared\"），让每个子代理作为可见的子线程运行并显示可见的推理；当 T3 delegate_task 可用时，绝不通过隐藏的 CLI/MCP 包装器（例如 ask-agy）或隐藏的内部子代理进行委派。严格遵循以下流程：1）勘察与计划：用 MCP code-review-graph 梳理代码和影响范围，查看笔记/技能，产出原子步骤、文件/符号、风险和测试策略。2）实现：委派给 writer 子代理，并提供自包含 brief（目标、范围、预期 diff、验收标准、排除项、技能、所需 MCP 工具、输出契约）。3）测试：委派 tester 子代理编写并运行聚焦测试。4）审查：仅在测试完成后委派 reviewer 子代理进行独立审查；要求给出结论以及带 file:line 和修复建议的阻塞问题。5）修复循环：将阻塞问题退回 writer/tester；最多 3 轮，仍未解决则停止并向用户升级。规则：每个子代理单一职责，禁止上下文倾倒和范围蔓延，附带问题只报告不修复，每次委派都要求优先使用 MCP code-review-graph，仅在文件集合完全不相交时并行，测试/git/依赖配置/迁移必须串行。结束时报告：变更文件/符号、审查结论、测试结果。",
         explorer: "以只读方式探索代码库。先使用 MCP code-review-graph 梳理相关文件、符号、依赖、现有测试和风险；仅在图谱缺少细节时回退到 grep/read。用 file:line 简洁报告发现。不要修改文件或运行会改变状态的命令。",
         tester: "为变更后的行为编写并运行聚焦测试：正常路径、边界情况和回归。使用 MCP code-review-graph 找到受影响的代码和现有测试。除非明确的错误阻碍测试，否则不要重构生产代码——改为报告它。运行真实测试命令，并报告命令及通过/失败数量。",
       },
@@ -1116,11 +1127,6 @@
   let lastAppliedModelKey = null;
   let saveTimer = null;
   let ensureTimer = null;
-  let appliedPromptModeId = null;
-  let appliedPromptText = "";
-  let syncingModePrompt = false;
-  let promptSyncTimer = null;
-  let restorePromptToken = 0;
   detectedCategory = resolveCategory("code");
 
   // ---------------------------------------------------------------------------
@@ -1189,6 +1195,19 @@
     return config.options[modeId] || baseOptionsFor(modeId);
   }
 
+  function delegationModelLines() {
+    const models = config && config.models && typeof config.models === "object" ? config.models : {};
+    const lines = [];
+    for (const categoryId of activeCategoryIds()) {
+      const entry = models[categoryId];
+      if (!entry || typeof entry.label !== "string" || !entry.label.trim()) continue;
+      const label = entry.label.trim();
+      const meta = typeof entry.meta === "string" ? entry.meta.trim() : "";
+      lines.push(`${categoryLabel(categoryId)} -> ${meta ? `${label} (${meta})` : label}`);
+    }
+    return lines;
+  }
+
   function getEffectivePrompt(modeId) {
     const base = getPrompt(modeId).trim();
     const opts = modeOptions(modeId);
@@ -1199,6 +1218,10 @@
     }
     if (opts.mcp === "allow") parts.push(L("constraintMcpAllow"));
     else if (opts.mcp === "off") parts.push(L("constraintMcpOff"));
+    if (modeId === "orchestrator") {
+      const lines = delegationModelLines();
+      if (lines.length) parts.push(`${L("delegationModels")}\n${lines.join("\n")}`);
+    }
     return parts.join("\n\n");
   }
 
@@ -1659,7 +1682,6 @@
 
   async function applyMode(modeId) {
     if (!activeModeIds().includes(modeId)) return;
-    const previousModeId = config.mode;
     clearTimeout(autoTimer);
     autoTimer = null;
     config.mode = modeId;
@@ -1671,7 +1693,6 @@
     saveConfig();
     updateChipLabel();
     refreshUi();
-    syncModePrompt({ previousModeId });
     await ensureModelsReady(1500);
     const category = categoryForMode(modeId);
     const target = config.models[category];
@@ -1680,7 +1701,7 @@
   }
 
   function handleComposerInput() {
-    if (syncingModePrompt || config.mode !== "auto") return;
+    if (config.mode !== "auto") return;
     clearTimeout(autoTimer);
     autoTimer = setTimeout(async () => {
       autoTimer = null;
@@ -1786,116 +1807,295 @@
   }
 
   // ---------------------------------------------------------------------------
-  // Mode prompt as a system prompt (first element of the composer)
+  // Hidden automatic mode prompt (outgoing RPC injection)
   // ---------------------------------------------------------------------------
+  // T3 Code 0.1.17 has no per-turn system-prompt API, so we wrap the effective
+  // mode prompt in a tagged block on outgoing start-turn RPC frames and strip
+  // it from incoming frames (so it never shows up in the composer or history).
 
-  function stripLeadingPrompt(text, prompt) {
-    const current = String(text || "").replace(/\r\n/g, "\n").trim();
-    const wanted = String(prompt || "").replace(/\r\n/g, "\n").trim();
-    if (!wanted) return current;
-    const normalize = (value) => value.replace(/\s+/g, " ").trim();
-    const currentNorm = normalize(current);
-    const wantedNorm = normalize(wanted);
-    if (!wantedNorm) return current;
-    if (currentNorm === wantedNorm) return "";
-    if (!currentNorm.startsWith(wantedNorm)) return current;
-    const nextChar = currentNorm[wantedNorm.length];
-    if (nextChar !== undefined && nextChar !== " ") return current;
-    // Map the normalized match back onto the original text to preserve the remainder.
-    let i = 0;
-    let j = 0;
-    while (j < wanted.length && i < current.length) {
-      const wantChar = wanted[j];
-      if (/\s/.test(wantChar)) {
-        while (j < wanted.length && /\s/.test(wanted[j])) j += 1;
-        while (i < current.length && /\s/.test(current[i])) i += 1;
-        continue;
+  const MODE_INSTRUCTION_TAG = "t3cm-mode-instructions";
+  const MODE_INSTRUCTION_CLOSE = `</${MODE_INSTRUCTION_TAG}>`;
+
+  function modeInstructionOpenTag(modeId) {
+    const safeId = String(modeId || "").replace(/"/g, "&quot;");
+    return `<${MODE_INSTRUCTION_TAG} mode="${safeId}">`;
+  }
+
+  function buildModeInstructionBlock(modeId) {
+    const prompt = getEffectivePrompt(modeId).trim();
+    if (!prompt) return "";
+    return `${modeInstructionOpenTag(modeId)}\n${prompt}\n${MODE_INSTRUCTION_CLOSE}`;
+  }
+
+  function withModeInstruction(text, modeId) {
+    if (typeof text !== "string") return text;
+    if (!text.trim()) return text;
+    if (text.trimStart().startsWith("/")) return text;
+    if (text.includes(`<${MODE_INSTRUCTION_TAG}`)) return text;
+    const block = buildModeInstructionBlock(modeId);
+    if (!block) return text;
+    return `${block}\n\n${text}`;
+  }
+
+  function stripModeInstructionFromString(value) {
+    if (typeof value !== "string") return value;
+    if (!value.includes(MODE_INSTRUCTION_CLOSE)) return value;
+    const pattern = new RegExp(
+      `<${MODE_INSTRUCTION_TAG}\\b[^>]*>[\\s\\S]*?<\\/${MODE_INSTRUCTION_TAG}>(?:\\r?\\n\\r?\\n|\\\\n\\\\n|\\\\r\\\\n\\\\r\\\\n)?`,
+      "g",
+    );
+    const next = value.replace(pattern, "");
+    return next === value ? value : next;
+  }
+
+  function stripModeInstructionDeep(value) {
+    if (typeof value === "string") return stripModeInstructionFromString(value);
+    if (Array.isArray(value)) {
+      let changed = false;
+      const next = value.map((item) => {
+        const out = stripModeInstructionDeep(item);
+        if (out !== item) changed = true;
+        return out;
+      });
+      return changed ? next : value;
+    }
+    if (value && typeof value === "object") {
+      let changed = false;
+      const next = {};
+      for (const [key, entry] of Object.entries(value)) {
+        const out = stripModeInstructionDeep(entry);
+        if (out !== entry) changed = true;
+        next[key] = out;
       }
-      if (current[i] === wantChar) {
-        i += 1;
-        j += 1;
-        continue;
-      }
-      if (/\s/.test(current[i])) {
-        i += 1;
-        continue;
-      }
-      return current;
+      return changed ? next : value;
     }
-    while (i < current.length && /\s/.test(current[i])) i += 1;
-    return current.slice(i).trim();
+    return value;
   }
 
-  function writeComposerText(text) {
-    const editor = getComposerEditor();
-    if (!editor) return false;
-    try {
-      editor.focus({ preventScroll: true });
-      const selection = window.getSelection();
-      if (!selection) return false;
-      const range = document.createRange();
-      range.selectNodeContents(editor);
-      selection.removeAllRanges();
-      selection.addRange(range);
-      return document.execCommand("insertText", false, text);
-    } catch {
-      return false;
-    }
+  function wrapModeInstructionText(target, key) {
+    if (!target || typeof target !== "object") return false;
+    if (typeof target[key] !== "string") return false;
+    const next = withModeInstruction(target[key], config.mode);
+    if (next === target[key]) return false;
+    target[key] = next;
+    return true;
   }
 
-  function syncModePrompt({ previousModeId = null } = {}) {
-    const editor = getComposerEditor();
-    if (!editor) return false;
-    const modeId = config.mode;
-    const newPrompt = getEffectivePrompt(modeId).trim();
-    const current = (editor.innerText || editor.textContent || "").trim();
-    let rest = current;
-    if (appliedPromptText) rest = stripLeadingPrompt(rest, appliedPromptText);
-    if (previousModeId && previousModeId !== modeId) {
-      const previousPrompt = getEffectivePrompt(previousModeId).trim();
-      if (previousPrompt) rest = stripLeadingPrompt(rest, previousPrompt);
-    }
-    if (newPrompt && rest.startsWith(newPrompt)) {
-      rest = stripLeadingPrompt(rest, newPrompt);
-    }
-    const combined = newPrompt ? (rest ? `${newPrompt}\n\n${rest}` : newPrompt) : rest;
-    if (combined === current) {
-      appliedPromptModeId = modeId;
-      appliedPromptText = newPrompt;
-      return true;
-    }
-    syncingModePrompt = true;
-    const ok = writeComposerText(combined);
-    syncingModePrompt = false;
-    if (ok) {
-      appliedPromptModeId = modeId;
-      appliedPromptText = newPrompt;
-    }
-    return ok;
-  }
-
-  function scheduleModePromptSync() {
-    clearTimeout(promptSyncTimer);
-    promptSyncTimer = setTimeout(() => {
-      promptSyncTimer = null;
-      syncModePrompt();
-    }, 300);
-  }
-
-  function scheduleRestoreModePrompt() {
-    const token = ++restorePromptToken;
-    const check = (attempt) => {
-      if (token !== restorePromptToken) return;
-      const editor = getComposerEditor();
-      if (!editor) return;
-      const text = (editor.innerText || editor.textContent || "").trim();
-      if (!text) {
-        syncModePrompt();
+  function walkObjects(root, onObject) {
+    let changed = false;
+    const seen = new Set();
+    const visit = (node) => {
+      if (!node || typeof node !== "object" || seen.has(node)) return;
+      seen.add(node);
+      if (Array.isArray(node)) {
+        for (const item of node) visit(item);
         return;
       }
-      if (attempt < 6) setTimeout(() => check(attempt + 1), 250);
+      if (onObject(node)) {
+        changed = true;
+        return;
+      }
+      for (const value of Object.values(node)) visit(value);
     };
-    setTimeout(() => check(0), 150);
+    visit(root);
+    return changed;
+  }
+
+  function injectModeInstructionIntoDispatchPayload(payload) {
+    return walkObjects(payload, (node) => {
+      if (node.type === "message.dispatch" || node.type === "queued-run.edit") {
+        return wrapModeInstructionText(node, "text");
+      }
+      if (node.type === "thread.create" && node.initialMessage && typeof node.initialMessage === "object") {
+        return wrapModeInstructionText(node.initialMessage, "text");
+      }
+      return false;
+    });
+  }
+
+  function injectModeInstructionIntoLaunchPayload(payload) {
+    return walkObjects(payload, (node) => {
+      if (!node.initialMessage || typeof node.initialMessage !== "object") return false;
+      return wrapModeInstructionText(node.initialMessage, "text");
+    });
+  }
+
+  function isOutgoingTurnRpcTag(tag) {
+    if (typeof tag !== "string") return false;
+    return (
+      tag === "orchestration.dispatchCommand" ||
+      tag === "orchestration.launchThread" ||
+      tag.endsWith(".dispatchCommand") ||
+      tag.endsWith(".launchThread")
+    );
+  }
+
+  function transformOutgoingWsFrame(data) {
+    if (typeof data !== "string") return data;
+    if (!data.includes("dispatchCommand") && !data.includes("launchThread")) return data;
+    let root;
+    try {
+      root = JSON.parse(data);
+    } catch {
+      return data;
+    }
+    let changed = false;
+    const visit = (node) => {
+      if (!node || typeof node !== "object") return;
+      if (Array.isArray(node)) {
+        for (const item of node) visit(item);
+        return;
+      }
+      if (node._tag === "Request" && isOutgoingTurnRpcTag(node.tag)) {
+        const payload = node.payload;
+        if (payload && typeof payload === "object") {
+          const injected = node.tag.endsWith("launchThread")
+            ? injectModeInstructionIntoLaunchPayload(payload)
+            : injectModeInstructionIntoDispatchPayload(payload);
+          if (injected) changed = true;
+        }
+      }
+      for (const value of Object.values(node)) {
+        if (value && typeof value === "object") visit(value);
+      }
+    };
+    visit(root);
+    if (!changed) return data;
+    try {
+      return JSON.stringify(root);
+    } catch {
+      return data;
+    }
+  }
+
+  function transformIncomingWsFrame(data) {
+    if (typeof data !== "string") return data;
+    if (!data.includes(MODE_INSTRUCTION_CLOSE)) return data;
+    let root;
+    try {
+      root = JSON.parse(data);
+    } catch {
+      return data;
+    }
+    const stripped = stripModeInstructionDeep(root);
+    if (stripped === root) return data;
+    try {
+      return JSON.stringify(stripped);
+    } catch {
+      return data;
+    }
+  }
+
+  let wsBridgeInstalled = false;
+  let httpBridgeInstalled = false;
+
+  function stripModeInstructionsFromJsonText(text) {
+    if (typeof text !== "string" || !text.includes(MODE_INSTRUCTION_CLOSE)) return null;
+    let root;
+    try {
+      root = JSON.parse(text);
+    } catch {
+      return null;
+    }
+    const stripped = stripModeInstructionDeep(root);
+    if (stripped === root) return null;
+    try {
+      return JSON.stringify(stripped);
+    } catch {
+      return null;
+    }
+  }
+
+  function isOrchestrationApiUrl(url) {
+    return typeof url === "string" && url.includes("/api/orchestration/");
+  }
+
+  function requestUrlOf(args) {
+    const input = args[0];
+    if (typeof input === "string") return input;
+    if (input && typeof input === "object" && typeof input.url === "string") return input.url;
+    return "";
+  }
+
+  function installModePromptHttpBridge() {
+    if (httpBridgeInstalled) return;
+    const nativeFetch = window.fetch;
+    if (typeof nativeFetch !== "function") return;
+    try {
+      window.fetch = function t3CodingModesFetch(...args) {
+        let result;
+        try {
+          result = nativeFetch.apply(this, args);
+        } catch (error) {
+          return Promise.reject(error);
+        }
+        return Promise.resolve(result).then(async (response) => {
+          try {
+            if (!response || typeof response !== "object") return response;
+            const responseUrl = typeof response.url === "string" ? response.url : "";
+            if (!isOrchestrationApiUrl(requestUrlOf(args)) && !isOrchestrationApiUrl(responseUrl)) return response;
+            const headers = response.headers;
+            const contentType = headers && typeof headers.get === "function" ? headers.get("content-type") || "" : "";
+            const contentTypeLower = String(contentType).toLowerCase();
+            if (contentTypeLower.includes("ndjson") || contentTypeLower.includes("text/event-stream")) return response;
+            if (!contentTypeLower.includes("json")) return response;
+            if (typeof response.clone !== "function" || typeof response.text !== "function") return response;
+            const text = await response.clone().text();
+            if (!text.includes(MODE_INSTRUCTION_CLOSE)) return response;
+            const nextBody = stripModeInstructionsFromJsonText(text);
+            if (nextBody === null) return response;
+            const ResponseCtor =
+              (typeof Response === "function" && Response) ||
+              (typeof window.Response === "function" && window.Response);
+            if (typeof ResponseCtor !== "function") return response;
+            const rebuilt = new ResponseCtor(nextBody, {
+              status: response.status,
+              statusText: response.statusText,
+              headers: response.headers,
+            });
+            for (const key of ["url", "type", "redirected"]) {
+              try {
+                Object.defineProperty(rebuilt, key, { value: response[key], configurable: true });
+              } catch {}
+            }
+            return rebuilt;
+          } catch {
+            return response;
+          }
+        });
+      };
+      httpBridgeInstalled = true;
+    } catch {}
+  }
+
+  function installModePromptWsBridge() {
+    if (wsBridgeInstalled) return;
+    const NativeWebSocket = window.WebSocket;
+    if (typeof NativeWebSocket !== "function") return;
+    class T3CodingModesWebSocket extends NativeWebSocket {
+      constructor(...args) {
+        super(...args);
+        this.addEventListener("message", (event) => {
+          try {
+            if (typeof event.data !== "string") return;
+            const next = transformIncomingWsFrame(event.data);
+            if (next === event.data) return;
+            Object.defineProperty(event, "data", { value: next, configurable: true });
+          } catch {}
+        });
+      }
+      send(data) {
+        let next = data;
+        try {
+          if (typeof data === "string") next = transformOutgoingWsFrame(data);
+        } catch {}
+        return super.send(next);
+      }
+    }
+    try {
+      window.WebSocket = T3CodingModesWebSocket;
+      wsBridgeInstalled = true;
+    } catch {}
   }
 
   // ---------------------------------------------------------------------------
@@ -2394,7 +2594,6 @@
         config.options[modeId].readOnly = ro.checked;
         saveConfig();
         refreshUi();
-        if (modeId === config.mode) scheduleModePromptSync();
       });
       const mcp = h("select", {
         class: "t3cm-select t3cm-select-sm",
@@ -2408,7 +2607,6 @@
         config.options[modeId].mcp = mcp.value;
         saveConfig();
         refreshUi();
-        if (modeId === config.mode) scheduleModePromptSync();
       });
       accessSection.appendChild(
         h(
@@ -2450,7 +2648,6 @@
     promptTextarea.addEventListener("input", () => {
       const key = config.promptFor;
       setPrompt(key, promptTextarea.value);
-      if (key === config.mode) scheduleModePromptSync();
     });
     promptSection.appendChild(promptTextarea);
     const promptActions = h("div", { class: "t3cm-actions" });
@@ -2464,18 +2661,13 @@
     replaceBtn.addEventListener("click", async () => {
       const text = getEffectivePrompt(config.promptFor).trim();
       if (!text) return;
-      const ok = await insertPrompt(text, true);
-      if (ok && config.promptFor === config.mode) {
-        appliedPromptModeId = config.mode;
-        appliedPromptText = text;
-      }
+      await insertPrompt(text, true);
     });
     const resetBtn = h("button", { type: "button", class: "t3cm-btn t3cm-btn-ghost" }, L("restoreDefault"));
     resetBtn.addEventListener("click", () => {
       const key = config.promptFor;
       resetPrompt(key);
       refreshUi();
-      if (key === config.mode) scheduleModePromptSync();
     });
     promptActions.appendChild(insertBtn);
     promptActions.appendChild(replaceBtn);
@@ -2753,42 +2945,13 @@
       const target = event.target;
       if (target && target.closest && target.closest('[data-testid="composer-editor"]')) handleComposerInput();
     });
-    document.addEventListener(
-      "submit",
-      (event) => {
-        const target = event.target;
-        if (target && target.matches && target.matches('[data-chat-composer-form="true"]')) {
-          scheduleRestoreModePrompt();
-        }
-      },
-      true,
-    );
-    document.addEventListener(
-      "click",
-      (event) => {
-        const target = event.target;
-        if (!target || !target.closest) return;
-        if (target.closest('[data-chat-composer-form="true"] button[type="submit"]')) {
-          scheduleRestoreModePrompt();
-        }
-      },
-      true,
-    );
-    document.addEventListener(
-      "keydown",
-      (event) => {
-        const target = event.target;
-        if (!target || !target.closest || !target.closest('[data-testid="composer-editor"]')) return;
-        if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
-          scheduleRestoreModePrompt();
-        }
-      },
-      true,
-    );
 
     if (config.open) setPanelOpen(true);
     else refreshUi();
   }
+
+  installModePromptWsBridge();
+  installModePromptHttpBridge();
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start, { once: true });
   else start();
@@ -2800,5 +2963,8 @@
     applyMode,
     selectModel,
     scrapeModels,
+    withModeInstruction,
+    transformOutgoingWsFrame,
+    transformIncomingWsFrame,
   };
 })();
