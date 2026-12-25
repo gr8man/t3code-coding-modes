@@ -1116,6 +1116,11 @@
   let lastAppliedModelKey = null;
   let saveTimer = null;
   let ensureTimer = null;
+  let appliedPromptModeId = null;
+  let appliedPromptText = "";
+  let syncingModePrompt = false;
+  let promptSyncTimer = null;
+  let restorePromptToken = 0;
   detectedCategory = resolveCategory("code");
 
   // ---------------------------------------------------------------------------
@@ -1654,6 +1659,7 @@
 
   async function applyMode(modeId) {
     if (!activeModeIds().includes(modeId)) return;
+    const previousModeId = config.mode;
     clearTimeout(autoTimer);
     autoTimer = null;
     config.mode = modeId;
@@ -1665,6 +1671,7 @@
     saveConfig();
     updateChipLabel();
     refreshUi();
+    syncModePrompt({ previousModeId });
     await ensureModelsReady(1500);
     const category = categoryForMode(modeId);
     const target = config.models[category];
@@ -1673,7 +1680,7 @@
   }
 
   function handleComposerInput() {
-    if (config.mode !== "auto") return;
+    if (syncingModePrompt || config.mode !== "auto") return;
     clearTimeout(autoTimer);
     autoTimer = setTimeout(async () => {
       autoTimer = null;
@@ -1776,6 +1783,119 @@
         await selectModel({ label: picked.label, meta: picked.meta });
       }
     }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Mode prompt as a system prompt (first element of the composer)
+  // ---------------------------------------------------------------------------
+
+  function stripLeadingPrompt(text, prompt) {
+    const current = String(text || "").replace(/\r\n/g, "\n").trim();
+    const wanted = String(prompt || "").replace(/\r\n/g, "\n").trim();
+    if (!wanted) return current;
+    const normalize = (value) => value.replace(/\s+/g, " ").trim();
+    const currentNorm = normalize(current);
+    const wantedNorm = normalize(wanted);
+    if (!wantedNorm) return current;
+    if (currentNorm === wantedNorm) return "";
+    if (!currentNorm.startsWith(wantedNorm)) return current;
+    const nextChar = currentNorm[wantedNorm.length];
+    if (nextChar !== undefined && nextChar !== " ") return current;
+    // Map the normalized match back onto the original text to preserve the remainder.
+    let i = 0;
+    let j = 0;
+    while (j < wanted.length && i < current.length) {
+      const wantChar = wanted[j];
+      if (/\s/.test(wantChar)) {
+        while (j < wanted.length && /\s/.test(wanted[j])) j += 1;
+        while (i < current.length && /\s/.test(current[i])) i += 1;
+        continue;
+      }
+      if (current[i] === wantChar) {
+        i += 1;
+        j += 1;
+        continue;
+      }
+      if (/\s/.test(current[i])) {
+        i += 1;
+        continue;
+      }
+      return current;
+    }
+    while (i < current.length && /\s/.test(current[i])) i += 1;
+    return current.slice(i).trim();
+  }
+
+  function writeComposerText(text) {
+    const editor = getComposerEditor();
+    if (!editor) return false;
+    try {
+      editor.focus({ preventScroll: true });
+      const selection = window.getSelection();
+      if (!selection) return false;
+      const range = document.createRange();
+      range.selectNodeContents(editor);
+      selection.removeAllRanges();
+      selection.addRange(range);
+      return document.execCommand("insertText", false, text);
+    } catch {
+      return false;
+    }
+  }
+
+  function syncModePrompt({ previousModeId = null } = {}) {
+    const editor = getComposerEditor();
+    if (!editor) return false;
+    const modeId = config.mode;
+    const newPrompt = getEffectivePrompt(modeId).trim();
+    const current = (editor.innerText || editor.textContent || "").trim();
+    let rest = current;
+    if (appliedPromptText) rest = stripLeadingPrompt(rest, appliedPromptText);
+    if (previousModeId && previousModeId !== modeId) {
+      const previousPrompt = getEffectivePrompt(previousModeId).trim();
+      if (previousPrompt) rest = stripLeadingPrompt(rest, previousPrompt);
+    }
+    if (newPrompt && rest.startsWith(newPrompt)) {
+      rest = stripLeadingPrompt(rest, newPrompt);
+    }
+    const combined = newPrompt ? (rest ? `${newPrompt}\n\n${rest}` : newPrompt) : rest;
+    if (combined === current) {
+      appliedPromptModeId = modeId;
+      appliedPromptText = newPrompt;
+      return true;
+    }
+    syncingModePrompt = true;
+    const ok = writeComposerText(combined);
+    syncingModePrompt = false;
+    if (ok) {
+      appliedPromptModeId = modeId;
+      appliedPromptText = newPrompt;
+    }
+    return ok;
+  }
+
+  function scheduleModePromptSync() {
+    clearTimeout(promptSyncTimer);
+    promptSyncTimer = setTimeout(() => {
+      promptSyncTimer = null;
+      syncModePrompt();
+    }, 300);
+  }
+
+  function scheduleRestoreModePrompt() {
+    const token = ++restorePromptToken;
+    const check = (attempt) => {
+      if (token !== restorePromptToken) return;
+      const editor = getComposerEditor();
+      if (!editor) return;
+      const text = (editor.innerText || editor.textContent || "").trim();
+      if (!text) {
+        syncModePrompt();
+        return;
+      }
+      if (attempt < 6) setTimeout(() => check(attempt + 1), 250);
+    };
+    setTimeout(() => check(0), 150);
   }
 
   // ---------------------------------------------------------------------------
@@ -2274,6 +2394,7 @@
         config.options[modeId].readOnly = ro.checked;
         saveConfig();
         refreshUi();
+        if (modeId === config.mode) scheduleModePromptSync();
       });
       const mcp = h("select", {
         class: "t3cm-select t3cm-select-sm",
@@ -2287,6 +2408,7 @@
         config.options[modeId].mcp = mcp.value;
         saveConfig();
         refreshUi();
+        if (modeId === config.mode) scheduleModePromptSync();
       });
       accessSection.appendChild(
         h(
@@ -2328,6 +2450,7 @@
     promptTextarea.addEventListener("input", () => {
       const key = config.promptFor;
       setPrompt(key, promptTextarea.value);
+      if (key === config.mode) scheduleModePromptSync();
     });
     promptSection.appendChild(promptTextarea);
     const promptActions = h("div", { class: "t3cm-actions" });
@@ -2341,13 +2464,18 @@
     replaceBtn.addEventListener("click", async () => {
       const text = getEffectivePrompt(config.promptFor).trim();
       if (!text) return;
-      await insertPrompt(text, true);
+      const ok = await insertPrompt(text, true);
+      if (ok && config.promptFor === config.mode) {
+        appliedPromptModeId = config.mode;
+        appliedPromptText = text;
+      }
     });
     const resetBtn = h("button", { type: "button", class: "t3cm-btn t3cm-btn-ghost" }, L("restoreDefault"));
     resetBtn.addEventListener("click", () => {
       const key = config.promptFor;
       resetPrompt(key);
       refreshUi();
+      if (key === config.mode) scheduleModePromptSync();
     });
     promptActions.appendChild(insertBtn);
     promptActions.appendChild(replaceBtn);
@@ -2625,6 +2753,38 @@
       const target = event.target;
       if (target && target.closest && target.closest('[data-testid="composer-editor"]')) handleComposerInput();
     });
+    document.addEventListener(
+      "submit",
+      (event) => {
+        const target = event.target;
+        if (target && target.matches && target.matches('[data-chat-composer-form="true"]')) {
+          scheduleRestoreModePrompt();
+        }
+      },
+      true,
+    );
+    document.addEventListener(
+      "click",
+      (event) => {
+        const target = event.target;
+        if (!target || !target.closest) return;
+        if (target.closest('[data-chat-composer-form="true"] button[type="submit"]')) {
+          scheduleRestoreModePrompt();
+        }
+      },
+      true,
+    );
+    document.addEventListener(
+      "keydown",
+      (event) => {
+        const target = event.target;
+        if (!target || !target.closest || !target.closest('[data-testid="composer-editor"]')) return;
+        if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+          scheduleRestoreModePrompt();
+        }
+      },
+      true,
+    );
 
     if (config.open) setPanelOpen(true);
     else refreshUi();

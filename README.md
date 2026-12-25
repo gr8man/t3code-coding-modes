@@ -60,6 +60,17 @@ After updating T3 Code, run again:
   - RO/MCP constraints are automatically appended to the prompt on insert/replace. For `Orchestrator` with RO enabled, the prompt additionally instructs delegating every subagent in read-only mode (`T3 interactionMode: "plan"`).
 - **Prompt** — per-mode prompt selection, text editing, `Insert into message`, `Replace message`, `Restore default`. Default prompts are fallbacks only — your edits are stored as overrides.
 
+### Mode prompt as a system prompt
+
+The prompt configured for a mode (including automatic RO/MCP constraints) is treated as that mode's system prompt:
+
+- switching mode **prepends/replaces the mode prompt as the first element of the composer**, preserving the rest of your draft after a blank line,
+- switching again removes the previous mode prompt and puts the new one first,
+- editing the active mode's prompt or its RO/MCP options updates the first block in the composer (debounced),
+- after sending a message, the mode prompt is restored at the top of the empty composer for the next turn.
+
+Prompts are stored only in this client's `localStorage` (`t3code:coding-modes:v2`). Edited prompts are never written into the repository or committed to git; the repository only contains generic default prompt templates.
+
 ### Closing the panel
 
 You can close the panel in four ways: the `×` button in the panel header, clicking the sliders icon in T3's top bar again, pressing `Esc`, or clicking outside the panel. The panel starts below the top bar, so the header icon always stays accessible.
