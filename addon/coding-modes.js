@@ -69,8 +69,8 @@
       mcpOff: "Off",
       accessHint: "RO and MCP constraints are appended to the prompt when inserted.",
       constraintReadOnly: "Read-only mode: do not modify files or run state-changing commands; only read, analyze, and plan.",
-      constraintDelegateReadOnly: "Delegate every subagent in read-only mode (T3 interactionMode: \"plan\") unless the user explicitly asks for implementation.",
-      delegationModels: "Task-model delegation mapping (from the panel; use the matching target.providerInstanceId/model in delegate_task):",
+      constraintDelegateReadOnly: "Delegate every subagent in read-only mode unless the user explicitly asks for implementation.",
+      delegationModels: "Task-model delegation mapping (use the matching provider and model for each task):",
       constraintMcpAllow: "You may use MCP servers and tools.",
       constraintMcpOff: "Do not use MCP servers or tools.",
       bridgeStatusOk: "Prompt bridge active (WebSocket + HTTP)",
@@ -118,9 +118,25 @@
       fallbackEmpty: "No fallback models.",
       fallbackDuplicate: "Model is already in the fallback chain.",
       fallbackPrimaryConflict: "Fallback cannot be the same as the primary model.",
+      fallbackSecondConflict: "Fallback cannot be the same as the second primary model.",
       fallbackSwitched: "Switched to fallback model: {model}",
       fallbackChainLabel: "Fallback chain",
-      failoverLabel: "Failovers",
+      primaryLabel: "Primary",
+      secondPrimaryLabel: "Second primary",
+      secondPrimaryHint: "Runs a second subagent in parallel with the primary (e.g. dual review).",
+      chooseSecondPrimary: "Choose second primary",
+      clearSecondPrimary: "Clear",
+      removeSecondPrimary: "Remove second primary",
+      secondPrimarySet: "Second primary: {model}",
+      secondPrimaryBadge: "2x parallel",
+      secondPrimaryConflict: "Second primary cannot be the same as the primary model.",
+      failoverLabel: "Failover",
+      failoverHint: "Used automatically when the primary model fails.",
+      failoverAdd: "+ add failover",
+      failoverRemove: "Remove failover",
+      failoverPromote: "Make primary",
+      failoverEmpty: "No failover models.",
+      failoverMaxReached: "Failover limit reached (max 5).",
       failoverCount: "Failover count",
       failoverRecent: "Recent failovers",
       failoverNone: "No failovers recorded yet.",
@@ -134,18 +150,12 @@
       modelStatusLoading: "Model list loading",
       modelStatusError: "Model not found in current picker list",
       sectionDelegation: "Delegation & review",
-      delegationNote: "The Orchestrator prompt appends this task-model mapping automatically on every turn.",
+      delegationNote: "The Orchestrator prompt appends the task-model mapping (primary, second primary, failover) automatically on every turn.",
       delegationCrossOk: "Cross-model review active: Review and Code use different providers.",
       delegationCrossWarn: "Review and Code use the same provider — cross-model review recommended.",
       delegationCrossUnknown: "Assign both Review and Code models to check cross-model review.",
       delegationEmpty: "No mapped task models yet.",
-      dualModelLabel: "Run both models in parallel",
-      dualModelHint: "Runs both models in parallel for delegated tasks (e.g. Orchestrator dual review).",
-      dualModelNeedsFallback: "Add a fallback model to enable dual-model mode",
-      dualModelBadge: "2x",
-      dualModelFallbackBadge: "[2nd model]",
-      dualDelegationNote: "Parallel dual-model review: for delegation lines marked [parallel dual], start TWO delegate_task calls in parallel (same role and task, one per listed model target), then wait for both. Compare findings (agreements, disagreements, file:line) and present a synthesized verdict stating which model found what. If one call fails, use the other result and note the failure. Never run the two models sequentially.",
-      dualModelPanelNote: "Runs both models in parallel for delegated tasks (e.g. Orchestrator dual review, such as Review/debug on Gemini Hydrogen + DeepSeek); direct messages in non-orchestrator modes are unchanged.",
+      dualDelegationNote: "For delegation lines marked [parallel dual: run both], start TWO subagent delegations in parallel (same role/task, one per listed model) as visible child threads, wait for both, compare findings (agreements, disagreements, file:line) and present a synthesized verdict stating which model found what; if one fails use the other and note the failure; never run them sequentially. For failover entries, use the next failover model only if a delegation fails or its model is unavailable.",
       diffVsDefault: "Diff vs default",
       diffNoChanges: "Current prompt matches the default.",
       copyEffective: "Copy effective prompt",
@@ -172,7 +182,7 @@
         review: { label: "Review", desc: "Code review, debugging, tests, security." },
         fast: { label: "Fast", desc: "Quick simple changes and short answers." },
         orchestrator: { label: "Orchestrator", desc: "Single coordinator model that delegates subtasks to subagents." },
-        explorer: { label: "Explorer", desc: "Read-only code reconnaissance: map files, symbols, dependencies, tests, and risks. Uses MCP first." },
+        explorer: { label: "Explorer", desc: "Read-only code reconnaissance: map files, symbols, dependencies, tests, and risks." },
         tester: { label: "Tester", desc: "Writes and runs focused tests for the change: happy path, edge cases, regressions. Does not refactor production code." },
       },
       prompts: {
@@ -181,9 +191,9 @@
         code: "Implement the change directly in the code. Follow the project conventions, add or update tests, and verify the result.",
         review: "Review the code for bugs, regressions, security issues, and edge cases. Give concrete findings with location and a suggested fix.",
         fast: "Make a simple, quick change. Keep answers concise, without unnecessary analysis.",
-        orchestrator: "Act as orchestrator (read-only; MCP allowed). MUST delegate via T3 subagents: orchestrator_capabilities, then delegate_task with role and target.providerInstanceId/model from the mapping below, interactionMode: \"plan\" for read-only roles, isolation \"shared\" unless a worktree is needed, as visible child threads; never hidden CLI/MCP wrappers (e.g. ask-agy) or hidden subagents when delegate_task exists. Workflow: 1) Recon/plan with MCP code-review-graph. 2) Writer subagent: self-contained brief (goal, scope, diff, acceptance criteria, exclusions, output contract). 3) Tester writes/runs focused tests. 4) Only after tests, independent reviewer: verdict + blocking issues (file:line, fix). 5) Fix loop: max 3 iterations, then escalate. Rules: one responsibility per subagent; no context dumping or scope creep; report side issues; MCP code-review-graph first; parallel only disjoint files; tests/git/deps/migrations sequential. Report: changed files/symbols, review verdict, test results.",
-        explorer: "Explore the codebase read-only. Use MCP code-review-graph first to map relevant files, symbols, dependencies, existing tests, and risks; fall back to grep/read only when the graph lacks detail. Report concise findings with file:line. Do not edit files or run state-changing commands.",
-        tester: "Write and run focused tests for the changed behavior: happy path, edge cases, and regressions. Use MCP code-review-graph to find affected code and existing tests. Do not refactor production code unless a clear bug prevents testing—report it instead. Run the real test command and report the command and pass/fail counts.",
+        orchestrator: "Coordinate the task: plan first, delegate implementation to a worker subagent, delegate focused tests, request an independent review after tests, fix blocking issues (max 3 iterations), then report changed files, review verdict, and test results. Always use the host application's built-in subagent delegation tools so subagents run as visible child threads; never use hidden external wrappers or hidden subagents. Delegate read-only roles in read-only mode. Use the task-model mapping from the panel.",
+        explorer: "Explore the codebase read-only: map relevant files, symbols, dependencies, existing tests, and risks. Report concise findings with file:line. Do not edit files or run state-changing commands.",
+        tester: "Write and run focused tests for the changed behavior: happy path, edge cases, and regressions. Find affected code and existing tests; do not refactor production code unless a clear bug prevents testing—report it instead. Run the real test command and report the command and pass/fail counts.",
       },
     },
     pl: {
@@ -233,8 +243,8 @@
       mcpOff: "Wyłączone",
       accessHint: "Ograniczenia RO i MCP są dopisywane do prompta przy wstawianiu.",
       constraintReadOnly: "Tryb tylko do odczytu (RO): nie modyfikuj plików ani nie uruchamiaj komend zmieniających stan; tylko czytaj, analizuj i planuj.",
-      constraintDelegateReadOnly: "Każdego subagenta deleguj w trybie tylko do odczytu (T3 interactionMode: \"plan\"), chyba że użytkownik wyraźnie poprosi o implementację.",
-      delegationModels: "Mapowanie modeli zadań (z panelu; użyj zgodnego target.providerInstanceId/model w delegate_task):",
+      constraintDelegateReadOnly: "Każdego subagenta deleguj w trybie tylko do odczytu, chyba że użytkownik wyraźnie poprosi o implementację.",
+      delegationModels: "Mapowanie modeli zadań (użyj zgodnego dostawcy i modelu dla każdego zadania):",
       constraintMcpAllow: "Możesz korzystać z serwerów i narzędzi MCP.",
       constraintMcpOff: "Nie korzystaj z serwerów ani narzędzi MCP.",
       bridgeStatusOk: "Most promptów aktywny (WebSocket + HTTP)",
@@ -282,9 +292,25 @@
       fallbackEmpty: "Brak modeli zapasowych.",
       fallbackDuplicate: "Model jest już na liście modeli zapasowych.",
       fallbackPrimaryConflict: "Model zapasowy nie może być taki sam jak model główny.",
+      fallbackSecondConflict: "Model zapasowy nie może być taki sam jak drugi model główny.",
       fallbackSwitched: "Przełączono na model zapasowy: {model}",
       fallbackChainLabel: "Łańcuch zapasowy",
-      failoverLabel: "Przełączenia awaryjne",
+      primaryLabel: "Główny",
+      secondPrimaryLabel: "Drugi główny",
+      secondPrimaryHint: "Uruchamia drugiego subagenta równolegle z głównym (np. podwójny review).",
+      chooseSecondPrimary: "Wybierz drugi główny",
+      clearSecondPrimary: "Wyczyść",
+      removeSecondPrimary: "Usuń drugi główny",
+      secondPrimarySet: "Drugi główny: {model}",
+      secondPrimaryBadge: "2x równolegle",
+      secondPrimaryConflict: "Drugi model główny nie może być taki sam jak model główny.",
+      failoverLabel: "Failover",
+      failoverHint: "Używany automatycznie, gdy model główny zawiedzie.",
+      failoverAdd: "+ dodaj failover",
+      failoverRemove: "Usuń failover",
+      failoverPromote: "Ustaw jako główny",
+      failoverEmpty: "Brak modeli failover.",
+      failoverMaxReached: "Osiągnięto limit modeli failover (maks. 5).",
       failoverCount: "Liczba przełączeń awaryjnych",
       failoverRecent: "Ostatnie przełączenia awaryjne",
       failoverNone: "Brak zarejestrowanych przełączeń awaryjnych.",
@@ -298,18 +324,12 @@
       modelStatusLoading: "Wczytywanie listy modeli",
       modelStatusError: "Model niedostępny na bieżącej liście pickera",
       sectionDelegation: "Delegacja i review",
-      delegationNote: "Prompt Orkiestratora automatycznie dopisuje to mapowanie modeli zadań w każdej turze.",
+      delegationNote: "Prompt Orkiestratora automatycznie dopisuje mapowanie modeli zadań (główny, drugi główny, failover) w każdej turze.",
       delegationCrossOk: "Cross-model review aktywny: Review i Kod używają różnych dostawców.",
       delegationCrossWarn: "Review i Kod używają tego samego dostawcy — zalecany cross-model review.",
       delegationCrossUnknown: "Przypisz modele Review i Kod, aby sprawdzić cross-model review.",
       delegationEmpty: "Brak zmapowanych modeli zadań.",
-      dualModelLabel: "Uruchom oba modele równolegle",
-      dualModelHint: "Uruchamia oba modele równolegle dla zadań delegowanych (np. podwójny review Orkiestratora).",
-      dualModelNeedsFallback: "Dodaj model zapasowy, aby włączyć tryb dwóch modeli",
-      dualModelBadge: "2x",
-      dualModelFallbackBadge: "[2. model]",
-      dualDelegationNote: "Równoległy podwójny review modeli: dla linii delegacji oznaczonych [parallel dual] uruchom DWA wywołania delegate_task równolegle (ta sama rola i zadanie, po jednym na każdy wymieniony model docelowy), a potem poczekaj na oba. Porównaj ustalenia (zgodności, rozbieżności, file:line / plik:linia) i przedstaw zsyntetyzowany werdykt wskazujący, co znalazł każdy model. Jeśli jedno wywołanie się nie powiedzie, użyj wyniku drugiego i odnotuj błąd. Nigdy nie uruchamiaj obu modeli sekwencyjnie.",
-      dualModelPanelNote: "Uruchamia oba modele równolegle dla zadań delegowanych (np. podwójny review Orkiestratora, jak Review/debug na Gemini Hydrogen + DeepSeek); bezpośrednie wiadomości w trybach innych niż Orkiestrator pozostają bez zmian.",
+      dualDelegationNote: "Dla linii delegacji oznaczonych [parallel dual: run both] uruchom DWA delegacje subagentów równolegle (ta sama rola/zadanie, po jednym na każdy wymieniony model) jako widoczne wątki potomne, poczekaj na oba, porównaj ustalenia (zgodności, rozbieżności, plik:linia) i przedstaw zsyntetyzowany werdykt wskazujący, co znalazł każdy model; jeśli jeden zawiedzie, użyj drugiego i odnotuj awarię; nigdy nie uruchamiaj ich sekwencyjnie. Dla wpisów failover użyj kolejnego modelu zapasowego tylko wtedy, gdy delegacja zawiedzie lub jego model jest niedostępny.",
       diffVsDefault: "Diff względem domyślnego",
       diffNoChanges: "Obecny prompt jest zgodny z domyślnym.",
       copyEffective: "Kopiuj efektywny prompt",
@@ -336,7 +356,7 @@
         review: { label: "Review", desc: "Przegląd kodu, debug, testy, bezpieczeństwo." },
         fast: { label: "Fast", desc: "Szybkie, proste zmiany i krótkie odpowiedzi." },
         orchestrator: { label: "Orkiestrator", desc: "Jeden model koordynujący, który wywołuje subagentów do podzadań." },
-        explorer: { label: "Eksplorator", desc: "Rekonesans kodu tylko do odczytu: mapuje pliki, symbole, zależności, testy i ryzyka. Najpierw używa MCP." },
+        explorer: { label: "Eksplorator", desc: "Rekonesans kodu tylko do odczytu: mapuje pliki, symbole, zależności, testy i ryzyka." },
         tester: { label: "Tester", desc: "Pisze i uruchamia skupione testy dla zmiany: happy path, edge cases, regresje. Nie refaktoruje kodu produkcyjnego." },
       },
       prompts: {
@@ -345,9 +365,9 @@
         code: "Zaimplementuj zmianę bezpośrednio w kodzie. Trzymaj się konwencji projektu, dodaj lub zaktualizuj testy i sprawdź wynik.",
         review: "Przeanalizuj kod pod kątem błędów, regresji, bezpieczeństwa i przypadków brzegowych. Podaj konkretne uwagi z lokalizacją i propozycją poprawki.",
         fast: "Wykonaj prostą, szybką zmianę. Odpowiadaj zwięźle, bez zbędnych analiz.",
-        orchestrator: "Działaj jako orkiestrator (tylko odczyt; MCP dozwolone). MUSISZ delegować przez subagentów T3: orchestrator_capabilities, potem delegate_task z role i target.providerInstanceId/model z mapowania poniżej, interactionMode: \"plan\" dla ról tylko do odczytu, isolation \"shared\" chyba że potrzebny worktree, jako widoczne wątki potomne; nigdy ukryte nakładki CLI/MCP (np. ask-agy) ani ukryci subagenci, gdy delegate_task istnieje. Workflow: 1) Rekonesans/plan z MCP code-review-graph. 2) Subagent writer: samowystarczalny brief (cel, zakres, diff, kryteria akceptacji, wykluczenia, kontrakt wyjścia). 3) Tester pisze/uruchamia skupione testy. 4) Dopiero po testach niezależny reviewer: werdykt + blokujące uwagi (plik:linia, poprawka). 5) Pętla naprawcza: maks. 3 iteracje, potem eskalacja. Zasady: jedna odpowiedzialność na subagenta; bez wklejania kontekstu i scope creep; błędy poboczne raportuj; MCP code-review-graph pierwsze; równolegle tylko rozłączne pliki; testy/git/zależności/migracje sekwencyjnie. Raport: zmienione pliki/symbole, werdykt review, wynik testów.",
-        explorer: "Zbadaj kod tylko do odczytu. Najpierw użyj MCP code-review-graph, aby zmapować istotne pliki, symbole, zależności, istniejące testy i ryzyka; do grep/read sięgaj tylko, gdy graf nie ma szczegółów. Podaj zwięzłe ustalenia z plik:linia. Nie edytuj plików ani nie uruchamiaj komend zmieniających stan.",
-        tester: "Napisz i uruchom skupione testy dla zmienionego zachowania: happy path, edge cases i regresje. Użyj MCP code-review-graph, aby znaleźć objęty kod i istniejące testy. Nie refaktoruj kodu produkcyjnego, chyba że wyraźny błąd uniemożliwia testowanie — zgłoś to zamiast tego. Uruchom prawdziwą komendę testów i podaj komendę oraz liczbę pass/fail.",
+        orchestrator: "Koordynuj zadanie: najpierw zaplanuj, zleć implementację subagentowi-writerowi, zleć skupione testy, poproś o niezależny review po testach, napraw blokujące uwagi (maks. 3 iteracje), a potem zaraportuj zmienione pliki, werdykt review i wyniki testów. Zawsze korzystaj z wbudowanych narzędzi delegacji subagentów aplikacji hosta, aby subagenci działali jako widoczne wątki potomne; nigdy nie używaj ukrytych zewnętrznych nakładek ani ukrytych subagentów. Role tylko do odczytu deleguj w trybie tylko do odczytu. Użyj mapowania modeli zadań z panelu.",
+        explorer: "Zbadaj kod tylko do odczytu: zmapuj istotne pliki, symbole, zależności, istniejące testy i ryzyka. Podaj zwięzłe ustalenia z plik:linia. Nie edytuj plików ani nie uruchamiaj komend zmieniających stan.",
+        tester: "Napisz i uruchom skupione testy dla zmienionego zachowania: happy path, edge cases i regresje. Znajdź objęty kod i istniejące testy; nie refaktoruj kodu produkcyjnego, chyba że wyraźny błąd uniemożliwia testowanie — zgłoś to zamiast tego. Uruchom prawdziwą komendę testów i podaj komendę oraz liczbę pass/fail.",
       },
     },
     de: {
@@ -397,8 +417,8 @@
       mcpOff: "Aus",
       accessHint: "RO- und MCP-Regeln werden beim Einfügen an den Prompt angehängt.",
       constraintReadOnly: "Nur-Lese-Modus: Dateien nicht ändern und keine zustandsändernden Befehle ausführen; nur lesen, analysieren und planen.",
-      constraintDelegateReadOnly: "Delegiere jeden Subagenten im Nur-Lese-Modus (T3 interactionMode: \"plan\"), es sei denn, der Benutzer verlangt ausdrücklich eine Umsetzung.",
-      delegationModels: "Aufgabenmodell-Zuordnung (aus dem Panel; passendes target.providerInstanceId/model in delegate_task verwenden):",
+      constraintDelegateReadOnly: "Delegiere jeden Subagenten im Nur-Lese-Modus, es sei denn, der Benutzer verlangt ausdrücklich eine Umsetzung.",
+      delegationModels: "Aufgabenmodell-Zuordnung (verwende für jede Aufgabe den passenden Anbieter und das passende Modell):",
       constraintMcpAllow: "Du darfst MCP-Server und -Tools verwenden.",
       constraintMcpOff: "Verwende keine MCP-Server oder -Tools.",
       categories: { plan: "Plan / Analyse", code: "Code / Implementierung", review: "Review / Debug", fast: "Schnell / einfach", orchestrator: "Orchestrator / Subagenten", explorer: "Explorer / nur lesen", tester: "Tester / Tests" },
@@ -409,7 +429,7 @@
         review: { label: "Review", desc: "Code-Review, Debugging, Tests, Sicherheit." },
         fast: { label: "Schnell", desc: "Schnelle einfache Änderungen und kurze Antworten." },
         orchestrator: { label: "Orchestrator", desc: "Ein Koordinatormodell, das Teilaufgaben an Subagenten delegiert." },
-        explorer: { label: "Explorer", desc: "Nur-Lese-Code-Rekognoszierung: Dateien, Symbole, Abhängigkeiten, Tests und Risiken erfassen. Nutzt zuerst MCP." },
+        explorer: { label: "Explorer", desc: "Nur-Lese-Code-Rekognoszierung: Dateien, Symbole, Abhängigkeiten, Tests und Risiken erfassen." },
         tester: { label: "Tester", desc: "Schreibt und führt gezielte Tests für die Änderung aus: Happy Path, Edge Cases, Regressionen. Refaktoriert keinen Produktionscode." },
       },
       prompts: {
@@ -418,9 +438,9 @@
         code: "Setze die Änderung direkt im Code um. Halte dich an die Projektkonventionen, ergänze oder aktualisiere Tests und prüfe das Ergebnis.",
         review: "Prüfe den Code auf Fehler, Regressionen, Sicherheitsprobleme und Randfälle. Nenne konkrete Fundstellen mit Ort und Korrekturvorschlag.",
         fast: "Führe eine einfache, schnelle Änderung durch. Antworte knapp, ohne unnötige Analyse.",
-        orchestrator: "Handle als Orchestrator (nur lesen; MCP erlaubt). Delegiere IMMER über T3-Subagenten: orchestrator_capabilities, dann delegate_task mit Rolle und target.providerInstanceId/model aus der Zuordnung unten, interactionMode: \"plan\" für Nur-Lese-Rollen, isolation \"shared\" außer ein Worktree ist nötig, als sichtbare Kind-Threads; nie versteckte CLI/MCP-Wrapper (z. B. ask-agy) oder versteckte Subagenten, wenn delegate_task existiert. Workflow: 1) Erkundung/Plan mit MCP code-review-graph. 2) Writer-Subagent: eigenständiger Brief (Ziel, Umfang, Diff, Akzeptanzkriterien, Ausschlüsse, Ausgabevertrag). 3) Tester schreibt/führt gezielte Tests aus. 4) Erst nach Tests unabhängiger Reviewer: Urteil + blockierende Punkte (Datei:Zeile, Korrektur). 5) Fix-Schleife: max. 3 Iterationen, dann eskalieren. Regeln: eine Verantwortung pro Subagent; kein Kontext-Dumping oder Scope Creep; Nebenfehler nur melden; MCP code-review-graph zuerst; nur disjunkte Dateien parallel; Tests/Git/Abhängigkeiten/Migrationen sequenziell. Bericht: geänderte Dateien/Symbole, Review-Urteil, Testergebnis.",
-        explorer: "Erkunde den Code nur lesend. Nutze zuerst MCP code-review-graph, um relevante Dateien, Symbole, Abhängigkeiten, vorhandene Tests und Risiken zu erfassen; grep/read nur als Fallback, wenn dem Graphen Details fehlen. Berichte knapp mit Datei:Zeile. Keine Dateien ändern und keine zustandsändernden Befehle ausführen.",
-        tester: "Schreibe und führe gezielte Tests für das geänderte Verhalten aus: Happy Path, Edge Cases und Regressionen. Nutze MCP code-review-graph, um betroffenen Code und vorhandene Tests zu finden. Refaktoriere keinen Produktionscode, außer ein klarer Bug verhindert das Testen—melde ihn stattdessen. Führe den echten Testbefehl aus und berichte Befehl sowie Pass/Fail-Zahlen.",
+        orchestrator: "Koordiniere die Aufgabe: erst planen, die Umsetzung an einen Writer-Subagenten delegieren, gezielte Tests delegieren, nach den Tests ein unabhängiges Review anfordern, blockierende Punkte beheben (max. 3 Iterationen) und dann geänderte Dateien, Review-Urteil und Testergebnisse melden. Verwende immer die eingebauten Subagenten-Delegationswerkzeuge der Host-Anwendung, damit Subagenten als sichtbare Kind-Threads laufen; nie versteckte externe Wrapper oder versteckte Subagenten verwenden. Delegiere Nur-Lese-Rollen im Nur-Lese-Modus. Nutze die Aufgabenmodell-Zuordnung aus dem Panel.",
+        explorer: "Erkunde den Code nur lesend: erfasse relevante Dateien, Symbole, Abhängigkeiten, vorhandene Tests und Risiken. Berichte knapp mit Datei:Zeile. Keine Dateien ändern und keine zustandsändernden Befehle ausführen.",
+        tester: "Schreibe und führe gezielte Tests für das geänderte Verhalten aus: Happy Path, Edge Cases und Regressionen. Finde betroffenen Code und vorhandene Tests; refaktoriere keinen Produktionscode, außer ein klarer Bug verhindert das Testen—melde ihn stattdessen. Führe den echten Testbefehl aus und berichte Befehl sowie Pass/Fail-Zahlen.",
       },
     },
     es: {
@@ -470,8 +490,8 @@
       mcpOff: "Desactivado",
       accessHint: "Las restricciones de RO y MCP se añaden al prompt al insertarlo.",
       constraintReadOnly: "Modo de solo lectura: no modifiques archivos ni ejecutes comandos que cambien el estado; solo lee, analiza y planifica.",
-      constraintDelegateReadOnly: "Delega cada subagente en modo de solo lectura (T3 interactionMode: \"plan\") salvo que el usuario pida explícitamente la implementación.",
-      delegationModels: "Mapeo de modelos de tareas (del panel; usa el target.providerInstanceId/model correspondiente en delegate_task):",
+      constraintDelegateReadOnly: "Delega cada subagente en modo de solo lectura salvo que el usuario pida explícitamente la implementación.",
+      delegationModels: "Mapeo de modelos de tareas (usa el proveedor y el modelo correspondientes para cada tarea):",
       constraintMcpAllow: "Puedes usar servidores y herramientas MCP.",
       constraintMcpOff: "No uses servidores ni herramientas MCP.",
       categories: { plan: "Plan / análisis", code: "Código / implementación", review: "Revisión / depuración", fast: "Rápido / simple", orchestrator: "Orquestador / subagentes", explorer: "Explorador / solo lectura", tester: "Tester / pruebas" },
@@ -482,7 +502,7 @@
         review: { label: "Revisión", desc: "Revisión de código, depuración, pruebas, seguridad." },
         fast: { label: "Rápido", desc: "Cambios simples y rápidos y respuestas breves." },
         orchestrator: { label: "Orquestador", desc: "Un modelo coordinador que delega subtareas a subagentes." },
-        explorer: { label: "Explorador", desc: "Reconocimiento de código de solo lectura: mapea archivos, símbolos, dependencias, pruebas y riesgos. Usa MCP primero." },
+        explorer: { label: "Explorador", desc: "Reconocimiento de código de solo lectura: mapea archivos, símbolos, dependencias, pruebas y riesgos." },
         tester: { label: "Tester", desc: "Escribe y ejecuta pruebas enfocadas para el cambio: caso feliz, casos límite, regresiones. No refactoriza código de producción." },
       },
       prompts: {
@@ -491,9 +511,9 @@
         code: "Implementa el cambio directamente en el código. Sigue las convenciones del proyecto, añade o actualiza pruebas y verifica el resultado.",
         review: "Revisa el código en busca de errores, regresiones, problemas de seguridad y casos límite. Da hallazgos concretos con ubicación y corrección sugerida.",
         fast: "Haz un cambio simple y rápido. Responde de forma concisa, sin análisis innecesario.",
-        orchestrator: "Actúa como orquestador (solo lectura; MCP permitido). DEBES delegar por subagentes T3: orchestrator_capabilities, luego delegate_task con rol y target.providerInstanceId/model del mapeo de abajo, interactionMode: \"plan\" para roles de solo lectura, isolation \"shared\" salvo que haga falta un worktree, como hilos hijos visibles; nunca envoltorios CLI/MCP ocultos (p. ej. ask-agy) ni subagentes ocultos cuando delegate_task exista. Flujo: 1) Reconocimiento/plan con MCP code-review-graph. 2) Subagente writer: brief autocontenido (objetivo, alcance, diff, criterios de aceptación, exclusiones, contrato de salida). 3) Tester escribe/ejecuta pruebas enfocadas. 4) Solo tras pruebas, reviewer independiente: veredicto + problemas bloqueantes (archivo:línea, corrección). 5) Bucle de corrección: máx. 3 iteraciones, luego escala. Reglas: una responsabilidad por subagente; sin volcar contexto ni scope creep; problemas laterales solo se reportan; MCP code-review-graph primero; paraleliza solo archivos disjuntos; pruebas/git/dependencias/migraciones en secuencia. Cierre: archivos/símbolos cambiados, veredicto de revisión, resultado de pruebas.",
-        explorer: "Explora el código en modo solo lectura. Usa primero MCP code-review-graph para mapear archivos, símbolos, dependencias, pruebas existentes y riesgos; recurre a grep/read solo si al grafo le faltan detalles. Informa hallazgos concisos con archivo:línea. No edites archivos ni ejecutes comandos que cambien el estado.",
-        tester: "Escribe y ejecuta pruebas enfocadas para el comportamiento modificado: caso feliz, casos límite y regresiones. Usa MCP code-review-graph para encontrar el código afectado y las pruebas existentes. No refactorices código de producción salvo que un fallo claro impida probar; repórtalo en su lugar. Ejecuta el comando real de pruebas e informa el comando y los recuentos de aprobados/fallidos.",
+        orchestrator: "Coordina la tarea: planifica primero, delega la implementación en un subagente escritor, delega pruebas enfocadas, solicita una revisión independiente tras las pruebas, corrige los problemas bloqueantes (máx. 3 iteraciones) y luego informa archivos modificados, veredicto de revisión y resultados de pruebas. Usa siempre las herramientas integradas de delegación a subagentes de la aplicación anfitriona para que los subagentes se ejecuten como hilos hijos visibles; nunca uses envoltorios externos ocultos ni subagentes ocultos. Delega los roles de solo lectura en modo de solo lectura. Usa el mapeo de modelos de tareas del panel.",
+        explorer: "Explora el código en modo solo lectura: mapea archivos relevantes, símbolos, dependencias, pruebas existentes y riesgos. Informa hallazgos concisos con archivo:línea. No edites archivos ni ejecutes comandos que cambien el estado.",
+        tester: "Escribe y ejecuta pruebas enfocadas para el comportamiento modificado: caso feliz, casos límite y regresiones. Encuentra el código afectado y las pruebas existentes; no refactorices código de producción salvo que un fallo claro impida probar; repórtalo en su lugar. Ejecuta el comando real de pruebas e informa el comando y los recuentos de aprobados/fallidos.",
       },
     },
     fr: {
@@ -543,8 +563,8 @@
       mcpOff: "Désactivé",
       accessHint: "Les contraintes RO et MCP sont ajoutées au prompt lors de l’insertion.",
       constraintReadOnly: "Mode lecture seule : ne modifiez pas de fichiers et n’exécutez pas de commandes qui changent l’état ; lisez, analysez et planifiez uniquement.",
-      constraintDelegateReadOnly: "Délègue chaque sous-agent en lecture seule (T3 interactionMode : \"plan\"), sauf si l’utilisateur demande explicitement une implémentation.",
-      delegationModels: "Mappage des modèles de tâches (du panneau ; utilisez le target.providerInstanceId/model correspondant dans delegate_task) :",
+      constraintDelegateReadOnly: "Délègue chaque sous-agent en lecture seule, sauf si l’utilisateur demande explicitement une implémentation.",
+      delegationModels: "Mappage des modèles de tâches (utilisez le fournisseur et le modèle correspondants pour chaque tâche) :",
       constraintMcpAllow: "Tu peux utiliser les serveurs et outils MCP.",
       constraintMcpOff: "N’utilise pas les serveurs ni les outils MCP.",
       categories: { plan: "Plan / analyse", code: "Code / implémentation", review: "Revue / débogage", fast: "Rapide / simple", orchestrator: "Orchestrateur / sous-agents", explorer: "Explorateur / lecture seule", tester: "Testeur / tests" },
@@ -555,7 +575,7 @@
         review: { label: "Revue", desc: "Revue de code, débogage, tests, sécurité." },
         fast: { label: "Rapide", desc: "Modifications simples et rapides, réponses courtes." },
         orchestrator: { label: "Orchestrateur", desc: "Un modèle coordinateur qui délègue les sous-tâches aux sous-agents." },
-        explorer: { label: "Explorateur", desc: "Reconnaissance du code en lecture seule : cartographie les fichiers, symboles, dépendances, tests et risques. Utilise MCP en premier." },
+        explorer: { label: "Explorateur", desc: "Reconnaissance du code en lecture seule : cartographie les fichiers, symboles, dépendances, tests et risques." },
         tester: { label: "Testeur", desc: "Écrit et exécute des tests ciblés pour la modification : cas nominal, cas limites, régressions. Ne refactorise pas le code de production." },
       },
       prompts: {
@@ -564,9 +584,9 @@
         code: "Implémente la modification directement dans le code. Respecte les conventions du projet, ajoute ou mets à jour les tests et vérifie le résultat.",
         review: "Analyse le code pour trouver des bugs, régressions, problèmes de sécurité et cas limites. Donne des constats concrets avec l’emplacement et une correction suggérée.",
         fast: "Effectue une modification simple et rapide. Réponds de façon concise, sans analyse inutile.",
-        orchestrator: "Agis en tant qu’orchestrateur (lecture seule ; MCP autorisé). Délègue OBLIGATOIREMENT via les sous-agents T3 : orchestrator_capabilities, puis delegate_task avec rôle et target.providerInstanceId/model du mappage ci-dessous, interactionMode: \"plan\" pour les rôles en lecture seule, isolation \"shared\" sauf si un worktree est nécessaire, comme threads enfants visibles ; jamais de wrappers CLI/MCP cachés (p. ex. ask-agy) ni de sous-agents cachés lorsque delegate_task existe. Workflow : 1) Reconnaissance/plan avec MCP code-review-graph. 2) Sous-agent writer : brief autonome (objectif, périmètre, diff, critères d’acceptation, exclusions, contrat de sortie). 3) Tester écrit/exécute des tests ciblés. 4) Seulement après les tests, reviewer indépendant : verdict + points bloquants (fichier:ligne, correction). 5) Boucle de correction : max 3 itérations, puis escalade. Règles : une responsabilité par sous-agent ; pas de déversement de contexte ni de scope creep ; problèmes annexes seulement signalés ; MCP code-review-graph en premier ; parallélise uniquement des fichiers disjoints ; tests/git/dépendances/migrations en séquence. Rapport : fichiers/symboles modifiés, verdict de revue, résultat des tests.",
-        explorer: "Explore le code en lecture seule. Utilise d’abord MCP code-review-graph pour cartographier les fichiers, symboles, dépendances, tests existants et risques ; n’utilise grep/read qu’en repli si le graphe manque de détails. Rend des constats concis avec fichier:ligne. Ne modifie pas de fichiers et n’exécute pas de commandes qui changent l’état.",
-        tester: "Écris et exécute des tests ciblés pour le comportement modifié : cas nominal, cas limites et régressions. Utilise MCP code-review-graph pour trouver le code concerné et les tests existants. Ne refactorise pas le code de production sauf si un bug clair empêche de tester — signale-le plutôt. Exécute la vraie commande de test et indique la commande et les compteurs réussis/échoués.",
+        orchestrator: "Coordonne la tâche : planifie d’abord, délègue l’implémentation à un sous-agent rédacteur, délègue des tests ciblés, demande une revue indépendante après les tests, corrige les points bloquants (max 3 itérations), puis rends compte des fichiers modifiés, du verdict de revue et des résultats de tests. Utilise toujours les outils de délégation aux sous-agents intégrés à l’application hôte afin que les sous-agents s’exécutent comme threads enfants visibles ; n’utilise jamais de wrappers externes cachés ni de sous-agents cachés. Délègue les rôles en lecture seule en mode lecture seule. Utilise le mappage des modèles de tâches du panneau.",
+        explorer: "Explore le code en lecture seule : cartographie les fichiers, symboles, dépendances, tests existants et risques pertinents. Rend des constats concis avec fichier:ligne. Ne modifie pas de fichiers et n’exécute pas de commandes qui changent l’état.",
+        tester: "Écris et exécute des tests ciblés pour le comportement modifié : cas nominal, cas limites et régressions. Trouve le code concerné et les tests existants ; ne refactorise pas le code de production sauf si un bug clair empêche de tester — signale-le plutôt. Exécute la vraie commande de test et indique la commande et les compteurs réussis/échoués.",
       },
     },
     ja: {
@@ -616,8 +636,8 @@
       mcpOff: "オフ",
       accessHint: "RO と MCP の制約は、挿入時にプロンプトへ追加されます。",
       constraintReadOnly: "読み取り専用モード：ファイルを変更したり状態を変えるコマンドを実行したりせず、読む・分析する・計画することだけを行ってください。",
-      constraintDelegateReadOnly: "ユーザーが明示的に実装を求めない限り、すべてのサブエージェントを読み取り専用モード（T3 interactionMode: \"plan\"）で委任してください。",
-      delegationModels: "タスク別モデルマッピング（パネル設定。delegate_task では対応する target.providerInstanceId/model を使用）：",
+      constraintDelegateReadOnly: "ユーザーが明示的に実装を求めない限り、すべてのサブエージェントを読み取り専用モードで委任してください。",
+      delegationModels: "タスク別モデルマッピング（各タスクに適したプロバイダーとモデルを使用）：",
       constraintMcpAllow: "MCP サーバーとツールを使用できます。",
       constraintMcpOff: "MCP サーバーやツールを使用しないでください。",
       categories: { plan: "計画 / 分析", code: "コード / 実装", review: "レビュー / デバッグ", fast: "高速 / 簡単", orchestrator: "オーケストレーター / サブエージェント", explorer: "エクスプローラー / 読み取り専用", tester: "テスター / テスト" },
@@ -628,7 +648,7 @@
         review: { label: "レビュー", desc: "コードレビュー、デバッグ、テスト、セキュリティ。" },
         fast: { label: "高速", desc: "素早い簡単な変更と短い回答。" },
         orchestrator: { label: "オーケストレーター", desc: "サブエージェントにサブタスクを委任する単一の調整モデル。" },
-        explorer: { label: "エクスプローラー", desc: "読み取り専用のコード調査：ファイル、シンボル、依存関係、テスト、リスクを把握します。MCP を最初に使います。" },
+        explorer: { label: "エクスプローラー", desc: "読み取り専用のコード調査：ファイル、シンボル、依存関係、テスト、リスクを把握します。" },
         tester: { label: "テスター", desc: "変更に対する焦点を絞ったテストを作成・実行します（正常系、エッジケース、回帰）。本番コードはリファクタリングしません。" },
       },
       prompts: {
@@ -637,9 +657,9 @@
         code: "変更をコードに直接実装してください。プロジェクトの規約に従い、テストを追加または更新して結果を確認してください。",
         review: "バグ、リグレッション、セキュリティ、エッジケースを観点にコードをレビューし、場所と修正案を具体的に示してください。",
         fast: "シンプルですぐ終わる変更を行い、余計な分析なしで簡潔に回答してください。",
-        orchestrator: "オーケストレーターとして動作（読取専用。MCP 可）。必ず T3 サブエージェントで委任：orchestrator_capabilities、次に delegate_task を role と下の target.providerInstanceId/model、読取専用は interactionMode: \"plan\"、worktree 不要なら isolation \"shared\"、可視の子スレッドで実行。delegate_task がある場合、隠れた CLI/MCP ラッパーや隠れたサブエージェントは禁止。手順：1) MCP code-review-graph で調査・計画。2) writer サブエージェント：自己完結 brief（目的、範囲、diff、受入条件、除外、出力契約）。3) tester が焦点テストを作成・実行。4) テスト後のみ独立 reviewer：判定＋ブロッキング課題（file:line、修正案）。5) 修正ループ：最大 3 回、その後エスカレーション。ルール：1 エージェント 1 責務、コンテキスト丸投げ・スコープクリープ禁止、副次問題は報告のみ、MCP code-review-graph 最初、並列は素なファイルのみ、テスト/git/依存/移行は逐次。報告：変更ファイル/シンボル、レビュー判定、テスト結果。",
-        explorer: "コードベースを読み取り専用で調査してください。まず MCP code-review-graph を使い、関連ファイル、シンボル、依存関係、既存テスト、リスクを把握します。グラフに詳細が足りない場合のみ grep/read にフォールバックします。file:line 付きで簡潔に報告してください。ファイルを変更したり、状態を変えるコマンドを実行したりしないでください。",
-        tester: "変更された動作に対する焦点を絞ったテストを作成して実行してください：正常系、エッジケース、回帰。MCP code-review-graph を使って影響を受けるコードと既存テストを特定します。明確なバグがテストを妨げる場合を除き、本番コードをリファクタリングせず、その場合は報告してください。実際のテストコマンドを実行し、コマンドと成功/失敗件数を報告してください。",
+        orchestrator: "タスクを調整してください：まず計画し、実装を writer サブエージェントに委任し、焦点を絞ったテストを委任し、テスト後に独立したレビューを依頼し、ブロッキング課題を修正し（最大 3 回）、変更ファイル、レビュー判定、テスト結果を報告してください。サブエージェントが可視の子スレッドとして実行されるよう、常にホストアプリの組み込みサブエージェント委任ツールを使用してください。隠れた外部ラッパーや隠れたサブエージェントは決して使用しないでください。読み取り専用の役割は読み取り専用モードで委任してください。パネルのタスク別モデルマッピングを使用してください。",
+        explorer: "コードベースを読み取り専用で調査してください。関連するファイル、シンボル、依存関係、既存テスト、リスクを把握し、file:line 付きで簡潔に報告してください。ファイルを変更したり、状態を変えるコマンドを実行したりしないでください。",
+        tester: "変更された動作に対する焦点を絞ったテストを作成して実行してください：正常系、エッジケース、回帰。影響を受けるコードと既存テストを特定し、明確なバグがテストを妨げる場合を除き、本番コードをリファクタリングせず、その場合は報告してください。実際のテストコマンドを実行し、コマンドと成功/失敗件数を報告してください。",
       },
     },
     ko: {
@@ -689,8 +709,8 @@
       mcpOff: "끄기",
       accessHint: "RO 및 MCP 제약은 삽입 시 프롬프트에 추가됩니다.",
       constraintReadOnly: "읽기 전용 모드: 파일을 수정하거나 상태를 변경하는 명령을 실행하지 말고 읽기, 분석, 계획만 하세요.",
-      constraintDelegateReadOnly: "사용자가 명시적으로 구현을 요청하지 않는 한 모든 서브에이전트를 읽기 전용 모드(T3 interactionMode: \"plan\")로 위임하세요.",
-      delegationModels: "작업별 모델 매핑(패널 설정, delegate_task에서 일치하는 target.providerInstanceId/model 사용):",
+      constraintDelegateReadOnly: "사용자가 명시적으로 구현을 요청하지 않는 한 모든 서브에이전트를 읽기 전용 모드로 위임하세요.",
+      delegationModels: "작업별 모델 매핑(각 작업에 맞는 제공자와 모델을 사용):",
       constraintMcpAllow: "MCP 서버와 도구를 사용할 수 있습니다.",
       constraintMcpOff: "MCP 서버나 도구를 사용하지 마세요.",
       categories: { plan: "계획 / 분석", code: "코드 / 구현", review: "리뷰 / 디버그", fast: "빠름 / 간단", orchestrator: "오케스트레이터 / 서브에이전트", explorer: "탐색기 / 읽기 전용", tester: "테스터 / 테스트" },
@@ -701,7 +721,7 @@
         review: { label: "리뷰", desc: "코드 리뷰, 디버깅, 테스트, 보안." },
         fast: { label: "빠름", desc: "빠르고 간단한 변경과 짧은 답변." },
         orchestrator: { label: "오케스트레이터", desc: "서브에이전트에게 하위 작업을 위임하는 단일 조정 모델." },
-        explorer: { label: "탐색기", desc: "읽기 전용 코드 탐색: 파일, 심볼, 의존성, 테스트, 위험을 파악합니다. MCP를 먼저 사용합니다." },
+        explorer: { label: "탐색기", desc: "읽기 전용 코드 탐색: 파일, 심볼, 의존성, 테스트, 위험을 파악합니다." },
         tester: { label: "테스터", desc: "변경 사항에 대한 집중 테스트를 작성하고 실행합니다(정상 경로, 경계 사례, 회귀). 프로덕션 코드는 리팩터링하지 않습니다." },
       },
       prompts: {
@@ -710,9 +730,9 @@
         code: "변경 사항을 코드에 직접 구현하세요. 프로젝트 규칙을 따르고 테스트를 추가하거나 갱신한 뒤 결과를 확인하세요.",
         review: "버그, 회귀, 보안 문제, 경계 조건을 중심으로 코드를 검토하고 위치와 수정 제안을 구체적으로 제시하세요.",
         fast: "간단하고 빠른 변경을 수행하고 불필요한 분석 없이 간결하게 답하세요.",
-        orchestrator: "오케스트레이터로 동작(읽기 전용; MCP 허용). 반드시 T3 서브에이전트로 위임: orchestrator_capabilities, 다음 delegate_task에 role, 아래 매핑의 target.providerInstanceId/model, 읽기 전용 역할은 interactionMode: \"plan\", worktree가 필요 없으면 isolation \"shared\", 보이는 하위 스레드로 실행. delegate_task가 있으면 숨겨진 CLI/MCP 래퍼·숨겨진 서브에이전트 금지. 워크플로: 1) MCP code-review-graph로 탐색·계획. 2) writer 서브에이전트: 자기완결적 brief(목표, 범위, diff, 수용 기준, 제외, 출력 계약). 3) tester가 집중 테스트 작성·실행. 4) 테스트 후에만 독립 reviewer: 판정 + 블로킹 이슈(file:line, 수정안). 5) 수정 루프: 최대 3회, 이후 에스컬레이션. 규칙: 서브에이전트당 1 책임, 컨텍스트 덤핑·스코프 크리프 금지, 부수 문제는 보고만, 병렬은 겹치지 않는 파일만, 테스트/git/의존성/마이그레이션 순차. 보고: 변경 파일/심볼, 리뷰 판정, 테스트 결과.",
-        explorer: "코드베이스를 읽기 전용으로 탐색하세요. 먼저 MCP code-review-graph로 관련 파일, 심볼, 의존성, 기존 테스트, 위험을 파악하고, 그래프에 세부 정보가 없을 때만 grep/read를 사용하세요. file:line과 함께 간결하게 보고하세요. 파일을 수정하거나 상태를 변경하는 명령을 실행하지 마세요.",
-        tester: "변경된 동작에 대한 집중 테스트를 작성하고 실행하세요: 정상 경로, 경계 사례, 회귀. MCP code-review-graph로 영향을 받는 코드와 기존 테스트를 찾으세요. 명확한 버그가 테스트를 막지 않는 한 프로덕션 코드를 리팩터링하지 말고, 그 경우 보고하세요. 실제 테스트 명령을 실행하고 명령과 통과/실패 수를 보고하세요.",
+        orchestrator: "작업을 조정하세요: 먼저 계획하고, 구현을 writer 서브에이전트에게 위임하고, 집중 테스트를 위임하고, 테스트 후 독립 리뷰를 요청하고, 블로킹 문제를 수정한 뒤(최대 3회), 변경된 파일, 리뷰 판정, 테스트 결과를 보고하세요. 서브에이전트가 보이는 하위 스레드로 실행되도록 항상 호스트 앱의 내장 서브에이전트 위임 도구를 사용하세요. 숨겨진 외부 래퍼나 숨겨진 서브에이전트를 사용하지 마세요. 읽기 전용 역할은 읽기 전용 모드로 위임하세요. 패널의 작업별 모델 매핑을 사용하세요.",
+        explorer: "코드베이스를 읽기 전용으로 탐색하세요. 관련 파일, 심볼, 의존성, 기존 테스트, 위험을 파악하고 file:line과 함께 간결하게 보고하세요. 파일을 수정하거나 상태를 변경하는 명령을 실행하지 마세요.",
+        tester: "변경된 동작에 대한 집중 테스트를 작성하고 실행하세요: 정상 경로, 경계 사례, 회귀. 영향을 받는 코드와 기존 테스트를 찾고, 명확한 버그가 테스트를 막지 않는 한 프로덕션 코드를 리팩터링하지 말고 그 경우 보고하세요. 실제 테스트 명령을 실행하고 명령과 통과/실패 수를 보고하세요.",
       },
     },
     "pt-BR": {
@@ -762,8 +782,8 @@
       mcpOff: "Desativado",
       accessHint: "As restrições de RO e MCP são anexadas ao prompt ao inserir.",
       constraintReadOnly: "Modo somente leitura: não modifique arquivos nem execute comandos que alterem o estado; apenas leia, analise e planeje.",
-      constraintDelegateReadOnly: "Delegue cada subagente em modo somente leitura (T3 interactionMode: \"plan\") a menos que o usuário peça explicitamente a implementação.",
-      delegationModels: "Mapeamento de modelos de tarefas (do painel; use o target.providerInstanceId/model correspondente em delegate_task):",
+      constraintDelegateReadOnly: "Delegue cada subagente em modo somente leitura a menos que o usuário peça explicitamente a implementação.",
+      delegationModels: "Mapeamento de modelos de tarefas (use o provedor e o modelo correspondentes para cada tarefa):",
       constraintMcpAllow: "Você pode usar servidores e ferramentas MCP.",
       constraintMcpOff: "Não use servidores nem ferramentas MCP.",
       categories: { plan: "Plano / análise", code: "Código / implementação", review: "Revisão / depuração", fast: "Rápido / simples", orchestrator: "Orquestrador / subagentes", explorer: "Explorador / somente leitura", tester: "Testador / testes" },
@@ -774,7 +794,7 @@
         review: { label: "Revisão", desc: "Revisão de código, depuração, testes, segurança." },
         fast: { label: "Rápido", desc: "Alterações simples e rápidas e respostas curtas." },
         orchestrator: { label: "Orquestrador", desc: "Um modelo coordenador que delega subtarefas para subagentes." },
-        explorer: { label: "Explorador", desc: "Reconhecimento de código somente leitura: mapeia arquivos, símbolos, dependências, testes e riscos. Usa MCP primeiro." },
+        explorer: { label: "Explorador", desc: "Reconhecimento de código somente leitura: mapeia arquivos, símbolos, dependências, testes e riscos." },
         tester: { label: "Testador", desc: "Escreve e executa testes focados para a mudança: caminho feliz, casos de borda, regressões. Não refatora código de produção." },
       },
       prompts: {
@@ -783,9 +803,9 @@
         code: "Implemente a mudança diretamente no código. Siga as convenções do projeto, adicione ou atualize testes e verifique o resultado.",
         review: "Revise o código em busca de bugs, regressões, problemas de segurança e casos de borda. Dê achados concretos com localização e correção sugerida.",
         fast: "Faça uma alteração simples e rápida. Responda de forma concisa, sem análise desnecessária.",
-        orchestrator: "Atue como orquestrador (somente leitura; MCP permitido). DELEGUE SEMPRE por subagentes do T3: orchestrator_capabilities, depois delegate_task com role e target.providerInstanceId/model do mapeamento abaixo, interactionMode: \"plan\" para papéis somente leitura, isolation \"shared\" a menos que precise de um worktree, como threads filhos visíveis; nunca wrappers CLI/MCP ocultos (ex.: ask-agy) nem subagentes ocultos quando T3 delegate_task existir. Fluxo: 1) Reconhecimento/plano com MCP code-review-graph. 2) Subagente writer: brief autocontido (objetivo, escopo, diff, critérios de aceitação, exclusões, contrato de saída). 3) Tester escreve/executa testes focados. 4) Somente após testes, reviewer independente: veredito + problemas bloqueantes (arquivo:linha, correção). 5) Ciclo de correção: máx. 3 iterações, depois escale. Regras: uma responsabilidade por subagente; sem despejo de contexto ou scope creep; problemas colaterais só reportar; MCP code-review-graph primeiro; paralelize apenas arquivos disjuntos; testes/git/dependências/migrações em sequência. Relatório: arquivos/símbolos alterados, veredito da revisão, resultado dos testes.",
-        explorer: "Explore o código somente para leitura. Use primeiro o MCP code-review-graph para mapear arquivos, símbolos, dependências, testes existentes e riscos; use grep/read apenas como fallback quando faltar detalhe no grafo. Reporte achados concisos com arquivo:linha. Não modifique arquivos nem execute comandos que alterem o estado.",
-        tester: "Escreva e execute testes focados para o comportamento alterado: caminho feliz, casos de borda e regressões. Use o MCP code-review-graph para encontrar o código afetado e os testes existentes. Não refatore código de produção, a menos que um bug claro impeça o teste — reporte-o em vez disso. Execute o comando real de testes e informe o comando e as contagens de aprovados/falhos.",
+        orchestrator: "Coordene a tarefa: planeje primeiro, delegue a implementação a um subagente redator, delegue testes focados, solicite uma revisão independente após os testes, corrija os problemas bloqueantes (máx. 3 iterações) e, em seguida, informe arquivos alterados, veredito da revisão e resultados dos testes. Use sempre as ferramentas integradas de delegação a subagentes do aplicativo anfitrião para que os subagentes sejam executados como threads filhos visíveis; nunca use wrappers externos ocultos nem subagentes ocultos. Delegue papéis somente leitura em modo somente leitura. Use o mapeamento de modelos de tarefas do painel.",
+        explorer: "Explore o código somente para leitura: mapeie arquivos relevantes, símbolos, dependências, testes existentes e riscos. Reporte achados concisos com arquivo:linha. Não modifique arquivos nem execute comandos que alterem o estado.",
+        tester: "Escreva e execute testes focados para o comportamento alterado: caminho feliz, casos de borda e regressões. Encontre o código afetado e os testes existentes; não refatore código de produção, a menos que um bug claro impeça o teste — reporte-o em vez disso. Execute o comando real de testes e informe o comando e as contagens de aprovados/falhos.",
       },
     },
     ru: {
@@ -835,8 +855,8 @@
       mcpOff: "Выкл.",
       accessHint: "Ограничения RO и MCP добавляются к промпту при вставке.",
       constraintReadOnly: "Режим только чтения: не изменяйте файлы и не запускайте команды, меняющие состояние; только читайте, анализируйте и планируйте.",
-      constraintDelegateReadOnly: "Делегируй каждому субагенту режим только чтения (T3 interactionMode: \"plan\"), если пользователь явно не попросил реализацию.",
-      delegationModels: "Маппинг моделей задач (из панели; используй соответствующий target.providerInstanceId/model в delegate_task):",
+      constraintDelegateReadOnly: "Делегируй каждому субагенту режим только чтения, если пользователь явно не попросил реализацию.",
+      delegationModels: "Маппинг моделей задач (используй соответствующего провайдера и модель для каждой задачи):",
       constraintMcpAllow: "Ты можешь использовать серверы и инструменты MCP.",
       constraintMcpOff: "Не используй серверы и инструменты MCP.",
       categories: { plan: "План / анализ", code: "Код / реализация", review: "Ревью / отладка", fast: "Быстро / просто", orchestrator: "Оркестратор / субагенты", explorer: "Исследователь / только чтение", tester: "Тестировщик / тесты" },
@@ -847,7 +867,7 @@
         review: { label: "Ревью", desc: "Ревью кода, отладка, тесты, безопасность." },
         fast: { label: "Быстро", desc: "Простые быстрые изменения и короткие ответы." },
         orchestrator: { label: "Оркестратор", desc: "Единая модель-координатор, делегирующая подзадачи субагентам." },
-        explorer: { label: "Исследователь", desc: "Разведка кода только для чтения: файлы, символы, зависимости, тесты и риски. Сначала использует MCP." },
+        explorer: { label: "Исследователь", desc: "Разведка кода только для чтения: файлы, символы, зависимости, тесты и риски." },
         tester: { label: "Тестировщик", desc: "Пишет и запускает сфокусированные тесты на изменение: happy path, краевые случаи, регрессии. Не рефакторит продакшн-код." },
       },
       prompts: {
@@ -856,9 +876,9 @@
         code: "Реализуй изменение прямо в коде. Следуй соглашениям проекта, добавь или обнови тесты и проверь результат.",
         review: "Проверь код на ошибки, регрессии, проблемы безопасности и краевые случаи. Дай конкретные замечания с адресом и предложенным исправлением.",
         fast: "Внеси простое быстрое изменение. Отвечай кратко, без лишнего анализа.",
-        orchestrator: "Работай как оркестратор (только чтение; MCP разрешён). ОБЯЗАТЕЛЬНО делегируй через субагентов T3: orchestrator_capabilities, затем delegate_task с role и target.providerInstanceId/model из маппинга ниже, interactionMode: \"plan\" для ролей только чтения, isolation \"shared\", если не нужен worktree, как видимые дочерние потоки; никогда скрытые обёртки CLI/MCP или скрытые субагенты, когда доступен delegate_task. Workflow: 1) Разведка/план с MCP code-review-graph. 2) Субагент writer: самодостаточный brief (цель, объём, diff, критерии приёмки, исключения, контракт вывода). 3) Tester пишет/запускает сфокусированные тесты. 4) Только после тестов независимый reviewer: вердикт + блокирующие замечания (file:line, исправление). 5) Цикл исправлений: максимум 3 итерации, затем эскалация. Правила: одна ответственность на субагента; без вываливания контекста и scope creep; побочные проблемы только сообщать; параллель только для непересекающихся файлов; тесты/git/зависимости/миграции последовательно. Отчёт: изменённые файлы/символы, вердикт ревью, результат тестов.",
-        explorer: "Исследуй кодовую базу только для чтения. Сначала используй MCP code-review-graph, чтобы собрать релевантные файлы, символы, зависимости, существующие тесты и риски; к grep/read прибегай только если графу не хватает деталей. Сообщай краткие находки с file:line. Не изменяй файлы и не запускай команды, меняющие состояние.",
-        tester: "Напиши и запусти сфокусированные тесты на изменённое поведение: happy path, краевые случаи и регрессии. Используй MCP code-review-graph, чтобы найти затронутый код и существующие тесты. Не рефактори продакшн-код, если только явная ошибка не мешает тестированию — тогда сообщи о ней. Запусти реальную команду тестов и укажи команду и число успешных/неуспешных.",
+        orchestrator: "Координируй задачу: сначала составь план, поручи реализацию субагенту-писателю, поручи сфокусированные тесты, запроси независимое ревью после тестов, исправь блокирующие замечания (максимум 3 итерации), затем отчитайся об изменённых файлах, вердикте ревью и результатах тестов. Всегда используй встроенные инструменты делегирования субагентам хост-приложения, чтобы субагенты работали как видимые дочерние потоки; никогда не используй скрытые внешние обёртки или скрытых субагентов. Роли только для чтения делегируй в режиме только чтения. Используй маппинг моделей задач из панели.",
+        explorer: "Исследуй кодовую базу только для чтения: собери релевантные файлы, символы, зависимости, существующие тесты и риски. Сообщай краткие находки с file:line. Не изменяй файлы и не запускай команды, меняющие состояние.",
+        tester: "Напиши и запусти сфокусированные тесты на изменённое поведение: happy path, краевые случаи и регрессии. Найди затронутый код и существующие тесты; не рефактори продакшн-код, если только явная ошибка не мешает тестированию — тогда сообщи о ней. Запусти реальную команду тестов и укажи команду и число успешных/неуспешных.",
       },
     },
     sv: {
@@ -908,8 +928,8 @@
       mcpOff: "Av",
       accessHint: "RO- och MCP-regler läggs till i prompten när den infogas.",
       constraintReadOnly: "Endast läsning: ändra inte filer och kör inga tillståndsändrande kommandon; läs, analysera och planera bara.",
-      constraintDelegateReadOnly: "Delegera varje underagent i endast läsning (T3 interactionMode: \"plan\") om inte användaren uttryckligen ber om implementation.",
-      delegationModels: "Uppgiftsmodellmappning (från panelen; använd matchande target.providerInstanceId/model i delegate_task):",
+      constraintDelegateReadOnly: "Delegera varje underagent i endast läsning om inte användaren uttryckligen ber om implementation.",
+      delegationModels: "Uppgiftsmodellmappning (använd matchande leverantör och modell för varje uppgift):",
       constraintMcpAllow: "Du får använda MCP-servrar och verktyg.",
       constraintMcpOff: "Använd inte MCP-servrar eller verktyg.",
       categories: { plan: "Plan / analys", code: "Kod / implementering", review: "Granskning / felsökning", fast: "Snabb / enkel", orchestrator: "Orkestrerare / underagenter", explorer: "Utforskare / skrivskyddat", tester: "Testare / tester" },
@@ -920,7 +940,7 @@
         review: { label: "Granskning", desc: "Kodgranskning, felsökning, tester, säkerhet." },
         fast: { label: "Snabb", desc: "Snabba enkla ändringar och korta svar." },
         orchestrator: { label: "Orkestrerare", desc: "En samordnande modell som delegerar deluppgifter till underagenter." },
-        explorer: { label: "Utforskare", desc: "Skrivskyddad kodkartläggning: filer, symboler, beroenden, tester och risker. Använder MCP först." },
+        explorer: { label: "Utforskare", desc: "Skrivskyddad kodkartläggning: filer, symboler, beroenden, tester och risker." },
         tester: { label: "Testare", desc: "Skriver och kör fokuserade tester för ändringen: happy path, kantfall, regressioner. Refaktorerar inte produktionskod." },
       },
       prompts: {
@@ -929,9 +949,9 @@
         code: "Implementera ändringen direkt i koden. Följ projektets konventioner, lägg till eller uppdatera tester och verifiera resultatet.",
         review: "Granska koden efter buggar, regressioner, säkerhetsproblem och kantfall. Ge konkreta fynd med plats och föreslagen rättning.",
         fast: "Gör en enkel, snabb ändring. Svara kortfattat utan onödig analys.",
-        orchestrator: "Agera som orkestrerare (skrivskyddat; MCP tillåtet). MÅSTE delegera via T3-underagenter: orchestrator_capabilities, sedan delegate_task med roll och target.providerInstanceId/model enligt mappningen nedan, interactionMode: \"plan\" för skrivskyddade roller, isolation \"shared\" om inte en worktree behövs, som synliga barntrådar; aldrig dolda CLI/MCP-omslag (t.ex. ask-agy) eller dolda underagenter när delegate_task finns. Workflow: 1) Rekognosering/plan med MCP code-review-graph. 2) Writer-underagent: självständig brief (mål, omfattning, diff, acceptanskriterier, uteslutningar, utkontrakt). 3) Tester skriver/kör fokuserade tester. 4) Först efter tester, oberoende reviewer: omdöme + blockerande punkter (fil:rad, rättning). 5) Fixloop: max 3 iterationer, eskalera sedan. Regler: ett ansvar per underagent; ingen kontextdump eller scope creep; sidoproblem rapporteras bara; MCP code-review-graph först; parallellisera bara skilda filer; tester/git/beroenden/migrationer sekventiellt. Rapport: ändrade filer/symboler, granskningsomdöme, testresultat.",
-        explorer: "Utforska kodbasen skrivskyddat. Använd först MCP code-review-graph för att kartlägga relevanta filer, symboler, beroenden, befintliga tester och risker; fall tillbaka till grep/read endast när grafen saknar detaljer. Rapportera kortfattat med fil:rad. Ändra inte filer och kör inga tillståndsändrande kommandon.",
-        tester: "Skriv och kör fokuserade tester för det ändrade beteendet: happy path, kantfall och regressioner. Använd MCP code-review-graph för att hitta påverkad kod och befintliga tester. Refaktorera inte produktionskod om inte en tydlig bugg hindrar testning—rapportera den i stället. Kör det riktiga testkommandot och rapportera kommando samt godkända/underkända antal.",
+        orchestrator: "Samordna uppgiften: planera först, delegera implementation till en writer-underagent, delegera fokuserade tester, begär en oberoende granskning efter testerna, åtgärda blockerande punkter (max 3 iterationer) och rapportera sedan ändrade filer, granskningsomdöme och testresultat. Använd alltid värdapplikationens inbyggda verktyg för underagentsdelegering så att underagenter körs som synliga barntrådar; använd aldrig dolda externa omslag eller dolda underagenter. Delegera skrivskyddade roller i skrivskyddat läge. Använd uppgiftsmodellmappningen från panelen.",
+        explorer: "Utforska kodbasen skrivskyddat: kartlägg relevanta filer, symboler, beroenden, befintliga tester och risker. Rapportera kortfattat med fil:rad. Ändra inte filer och kör inga tillståndsändrande kommandon.",
+        tester: "Skriv och kör fokuserade tester för det ändrade beteendet: happy path, kantfall och regressioner. Hitta påverkad kod och befintliga tester; refaktorera inte produktionskod om inte en tydlig bugg hindrar testning—rapportera den i stället. Kör det riktiga testkommandot och rapportera kommando samt godkända/underkända antal.",
       },
     },
     zh: {
@@ -981,8 +1001,8 @@
       mcpOff: "关闭",
       accessHint: "插入时会将 RO 和 MCP 约束追加到提示词中。",
       constraintReadOnly: "只读模式：不要修改文件或运行会改变状态的命令，只进行阅读、分析和规划。",
-      constraintDelegateReadOnly: "除非用户明确要求实现，否则将所有子代理都按只读模式（T3 interactionMode: \"plan\"）委派。",
-      delegationModels: "任务模型映射（来自面板；在 delegate_task 中使用对应的 target.providerInstanceId/model）：",
+      constraintDelegateReadOnly: "除非用户明确要求实现，否则将所有子代理都按只读模式委派。",
+      delegationModels: "任务模型映射（为每项任务使用匹配的提供商和模型）：",
       constraintMcpAllow: "你可以使用 MCP 服务器和工具。",
       constraintMcpOff: "不要使用 MCP 服务器或工具。",
       categories: { plan: "计划 / 分析", code: "代码 / 实现", review: "审查 / 调试", fast: "快速 / 简单", orchestrator: "编排器 / 子代理", explorer: "探索器 / 只读", tester: "测试员 / 测试" },
@@ -993,7 +1013,7 @@
         review: { label: "审查", desc: "代码审查、调试、测试和安全。" },
         fast: { label: "快速", desc: "快速简单修改和简短回答。" },
         orchestrator: { label: "编排器", desc: "单个协调模型，将子任务委派给子代理。" },
-        explorer: { label: "探索器", desc: "只读代码勘察：梳理文件、符号、依赖、测试和风险。优先使用 MCP." },
+        explorer: { label: "探索器", desc: "只读代码勘察：梳理文件、符号、依赖、测试和风险。" },
         tester: { label: "测试员", desc: "为改动编写并运行聚焦测试：正常路径、边界情况、回归。不重构生产代码。" },
       },
       prompts: {
@@ -1002,9 +1022,9 @@
         code: "直接在代码中实现更改。遵循项目约定，添加或更新测试并验证结果。",
         review: "检查代码中的错误、回归、安全问题和边界情况。给出包含位置和修复建议的具体发现。",
         fast: "进行简单快速的更改。回答简洁，不做多余分析。",
-        orchestrator: "作为编排器（只读；允许 MCP）。必须用 T3 子代理委派：orchestrator_capabilities，再 delegate_task，含 role、下方映射的 target.providerInstanceId/model、只读角色用 interactionMode: \"plan\"、无 worktree 时用 isolation \"shared\"，以可见子线程运行；delegate_task 可用时禁止隐藏 CLI/MCP 包装器/子代理。1）用 MCP code-review-graph 勘察计划。2）writer 子代理：brief（目标、范围、diff、验收标准、排除项、输出契约）。3）tester 写并跑聚焦测试。4）仅在测试后，独立 reviewer：结论+阻塞问题（file:line）。5）修复循环：最多 3 轮，然后升级。规则：每子代理单一职责；禁止上下文倾倒/范围蔓延；附带问题只报告；仅不相交文件并行；测试/git/依赖/迁移串行。报告：变更文件/符号、审查结论、测试结果。",
-        explorer: "以只读方式探索代码库。先使用 MCP code-review-graph 梳理相关文件、符号、依赖、现有测试和风险；仅在图谱缺少细节时回退到 grep/read。用 file:line 简洁报告发现。不要修改文件或运行会改变状态的命令。",
-        tester: "为变更后的行为编写并运行聚焦测试：正常路径、边界情况和回归。使用 MCP code-review-graph 找到受影响的代码和现有测试。除非明确的错误阻碍测试，否则不要重构生产代码——改为报告它。运行真实测试命令，并报告命令及通过/失败数量。",
+        orchestrator: "协调任务：先规划，将实现委派给 writer 子代理，委派聚焦测试，在测试后请求独立审查，修复阻塞问题（最多 3 轮），然后报告变更文件、审查结论和测试结果。始终使用宿主应用内置的子代理委派工具，使子代理作为可见子线程运行；绝不使用隐藏的外部包装器或隐藏子代理。只读角色以只读模式委派。使用面板中的任务模型映射。",
+        explorer: "以只读方式探索代码库：梳理相关文件、符号、依赖、现有测试和风险。用 file:line 简洁报告发现。不要修改文件或运行会改变状态的命令。",
+        tester: "为变更后的行为编写并运行聚焦测试：正常路径、边界情况和回归。找到受影响的代码和现有测试；除非明确的错误阻碍测试，否则不要重构生产代码——改为报告它。运行真实测试命令，并报告命令及通过/失败数量。",
       },
     },
   };
@@ -1179,7 +1199,7 @@
       options: cloneDefaultOptions(),
       stepLimits: {},
       fallbacks: {},
-      dualModels: {},
+      secondModels: {},
       customModes: [],
       removedModes: [],
       open: false,
@@ -1223,7 +1243,6 @@
 
   function sanitizeConfig(raw) {
     const base = defaultConfig();
-    base.dualModels = {};
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) return base;
 
     if (Array.isArray(raw.removedModes)) {
@@ -1291,6 +1310,59 @@
       }
     }
 
+    base.secondModels = {};
+    const rawSecondMap =
+      raw.secondModels && typeof raw.secondModels === "object" && !Array.isArray(raw.secondModels)
+        ? raw.secondModels
+        : null;
+    const legacyDualMap =
+      raw.dualModels && typeof raw.dualModels === "object" && !Array.isArray(raw.dualModels)
+        ? raw.dualModels
+        : null;
+    const secondKeys = {};
+    for (const id of activeCategories) {
+      const primary = base.models[id];
+      const primaryKey =
+        primary && typeof primary.label === "string" ? normalizedModelEntryKey(primary) : "";
+      let candidate = null;
+      const hasRawSecond =
+        rawSecondMap && Object.prototype.hasOwnProperty.call(rawSecondMap, id) && rawSecondMap[id] != null;
+      if (hasRawSecond) {
+        const rawSecond = rawSecondMap[id];
+        if (rawSecond && typeof rawSecond === "object" && !Array.isArray(rawSecond) && typeof rawSecond.label === "string") {
+          const label = rawSecond.label.trim().slice(0, 120);
+          if (label) {
+            const meta = typeof rawSecond.meta === "string" ? rawSecond.meta.trim().slice(0, 120) : "";
+            candidate = { label, meta };
+          }
+        }
+      } else if (legacyDualMap && legacyDualMap[id] === true) {
+        const rawList =
+          raw.fallbacks && typeof raw.fallbacks === "object" && !Array.isArray(raw.fallbacks)
+            ? raw.fallbacks[id]
+            : null;
+        if (Array.isArray(rawList)) {
+          for (const entry of rawList) {
+            if (!entry || typeof entry !== "object" || Array.isArray(entry)) continue;
+            if (typeof entry.label !== "string") continue;
+            const label = entry.label.trim().slice(0, 120);
+            if (!label) continue;
+            const meta = typeof entry.meta === "string" ? entry.meta.trim().slice(0, 120) : "";
+            const clean = { label, meta };
+            const key = normalizedModelEntryKey(clean);
+            if (primaryKey && key === primaryKey) continue;
+            candidate = clean;
+            break;
+          }
+        }
+      }
+      if (!candidate) continue;
+      const key = normalizedModelEntryKey(candidate);
+      if (primaryKey && key === primaryKey) continue;
+      base.secondModels[id] = candidate;
+      secondKeys[id] = key;
+    }
+
     base.fallbacks = {};
     if (raw.fallbacks && typeof raw.fallbacks === "object" && !Array.isArray(raw.fallbacks)) {
       for (const id of activeCategories) {
@@ -1299,6 +1371,7 @@
         const primary = base.models[id];
         const primaryKey =
           primary && typeof primary.label === "string" ? normalizedModelEntryKey(primary) : "";
+        const secondKey = secondKeys[id] || "";
         const out = [];
         const seen = new Set();
         for (const entry of rawList) {
@@ -1311,21 +1384,12 @@
           const clean = { label, meta };
           const key = normalizedModelEntryKey(clean);
           if (primaryKey && key === primaryKey) continue;
+          if (secondKey && key === secondKey) continue;
           if (seen.has(key)) continue;
           seen.add(key);
           out.push(clean);
         }
         if (out.length) base.fallbacks[id] = out;
-      }
-    }
-
-    if (
-      raw.dualModels &&
-      typeof raw.dualModels === "object" &&
-      !Array.isArray(raw.dualModels)
-    ) {
-      for (const id of activeCategories) {
-        if (raw.dualModels[id] === true) base.dualModels[id] = true;
       }
     }
 
@@ -1465,6 +1529,7 @@
   let autoTimer = null;
   let activeModelsStatus = null;
   let pickingCategory = null;
+  let pickingSlot = "primary";
   let scrapePromise = null;
   let startupApplied = false;
   let lastAppliedModelKey = null;
@@ -1640,6 +1705,15 @@
     return { providerInstanceId, model: slug, resolved: false };
   }
 
+  function delegateTargetText(entry, meta) {
+    const target = inferDelegateTarget(entry);
+    const metaText = cleanModelMeta(meta || "");
+    if (target.resolved && target.providerInstanceId && target.model) {
+      return `${target.providerInstanceId}/${target.model}`;
+    }
+    return `unmapped: ${metaText || "unknown"}`;
+  }
+
   function delegationModelLines() {
     const models = config && config.models && typeof config.models === "object" ? config.models : {};
     const lines = [];
@@ -1649,36 +1723,32 @@
       const label = cleanModelLabel(entry.label);
       if (!label) continue;
       const meta = cleanModelMeta(entry.meta);
-      const target = inferDelegateTarget({ ...entry, label, meta });
-      if (dualModelEnabled(categoryId)) {
-        const fallback = fallbackListFor(categoryId)[0];
-        if (fallback) {
-          const fallbackLabel =
-            cleanModelLabel(fallback.label) ||
-            (typeof fallback.label === "string" ? fallback.label.trim() : "");
-          if (fallbackLabel) {
-            const fallbackMeta = cleanModelMeta(fallback.meta);
-            const fallbackTarget = inferDelegateTarget({ ...fallback, label: fallbackLabel, meta: fallbackMeta });
-            const primaryTargetText =
-              target.resolved && target.providerInstanceId && target.model
-                ? `${target.providerInstanceId}/${target.model}`
-                : `unmapped: ${meta || "unknown"}`;
-            const fallbackTargetText =
-              fallbackTarget.resolved && fallbackTarget.providerInstanceId && fallbackTarget.model
-                ? `${fallbackTarget.providerInstanceId}/${fallbackTarget.model}`
-                : `unmapped: ${fallbackMeta || "unknown"}`;
-            lines.push(
-              `${categoryLabel(categoryId)} -> ${label} (${primaryTargetText}) + ${fallbackLabel} (${fallbackTargetText}) ${DUAL_DELEGATION_MARKER}`,
-            );
-            continue;
-          }
+      let line = `${categoryLabel(categoryId)} -> ${label} (${delegateTargetText({ ...entry, label, meta }, meta)})`;
+      const second = secondModelFor(categoryId);
+      if (second) {
+        const secondLabel = cleanModelLabel(second.label) || second.label;
+        if (secondLabel) {
+          const secondMeta = cleanModelMeta(second.meta);
+          const secondTargetText = delegateTargetText(
+            { ...second, label: secondLabel, meta: secondMeta },
+            secondMeta,
+          );
+          line += ` + ${secondLabel} (${secondTargetText}) ${DUAL_DELEGATION_MARKER}`;
         }
       }
-      if (target.resolved && target.providerInstanceId && target.model) {
-        lines.push(`${categoryLabel(categoryId)} -> ${label} (${target.providerInstanceId}/${target.model})`);
-      } else {
-        lines.push(`${categoryLabel(categoryId)} -> ${label} (unmapped: ${meta || "unknown"})`);
+      const failovers = fallbackListFor(categoryId);
+      if (failovers.length) {
+        const parts = [];
+        for (const fb of failovers) {
+          const fbLabel =
+            cleanModelLabel(fb.label) || (typeof fb.label === "string" ? fb.label.trim() : "");
+          if (!fbLabel) continue;
+          const fbMeta = cleanModelMeta(fb.meta);
+          parts.push(`${fbLabel} (${delegateTargetText({ ...fb, label: fbLabel, meta: fbMeta }, fbMeta)})`);
+        }
+        if (parts.length) line += `; failover: ${parts.join(", ")}`;
       }
+      lines.push(line);
     }
     return lines;
   }
@@ -1835,14 +1905,22 @@
     return list.filter((entry) => entry && typeof entry.label === "string" && entry.label.trim());
   }
 
-  function dualModelEnabled(categoryId) {
-    if (!config || !config.dualModels || typeof config.dualModels !== "object" || Array.isArray(config.dualModels)) {
-      return false;
+  function secondModelFor(categoryId) {
+    if (!config || !config.secondModels || typeof config.secondModels !== "object" || Array.isArray(config.secondModels)) {
+      return null;
     }
-    if (config.dualModels[categoryId] !== true) return false;
-    const primary = config.models && typeof config.models === "object" ? config.models[categoryId] : null;
+    const entry = config.secondModels[categoryId];
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) return null;
+    const label = typeof entry.label === "string" ? entry.label.trim() : "";
+    if (!label) return null;
+    const meta = typeof entry.meta === "string" ? entry.meta.trim() : "";
+    return { label, meta };
+  }
+
+  function dualModelEnabled(categoryId) {
+    const primary = config && config.models && typeof config.models === "object" ? config.models[categoryId] : null;
     if (!primary || typeof primary.label !== "string" || !primary.label.trim()) return false;
-    return fallbackListFor(categoryId).length >= 1;
+    return secondModelFor(categoryId) != null;
   }
 
   function modelAvailable(entry) {
@@ -1857,18 +1935,6 @@
       if (!wantedMeta) return true;
       return normalizeMeta(typeof m.meta === "string" ? m.meta.trim() : "") === wantedMeta;
     });
-  }
-
-  function fallbackChainLabels(categoryId) {
-    const labels = [];
-    const primary = config && config.models ? config.models[categoryId] : null;
-    if (primary && typeof primary.label === "string" && primary.label.trim()) {
-      labels.push(primary.label.trim());
-    }
-    for (const fb of fallbackListFor(categoryId)) {
-      if (fb && typeof fb.label === "string" && fb.label.trim()) labels.push(fb.label.trim());
-    }
-    return labels;
   }
 
   function parseOptionText(text) {
@@ -2450,7 +2516,7 @@
   // Pick a model for a task category using T3's own model picker
   // ---------------------------------------------------------------------------
 
-  async function openPickerForCategory(categoryId) {
+  async function openPickerForCategory(categoryId, slot = "primary") {
     if (pickingCategory) return null;
     while (selectingModel || scrapingModels) await sleep(60);
     if (pickingCategory) return null;
@@ -2458,6 +2524,7 @@
     if (!trigger) return null;
     if (isPickerOpen()) await closePicker();
     pickingCategory = categoryId;
+    pickingSlot = slot === "second" || slot === "fallback" ? slot : "primary";
     refreshUi();
     let picked = null;
 
@@ -2521,17 +2588,18 @@
       cleanupCapture();
       if (isPickerOpen()) await closePicker();
       pickingCategory = null;
+      pickingSlot = "primary";
       refreshUi();
     }
 
     return picked;
   }
 
-  function clearDualFlagIfNoFallbacks(categoryId, nextList) {
-    if (nextList.length) return;
-    if (!config.dualModels || typeof config.dualModels !== "object" || Array.isArray(config.dualModels)) return;
-    if (Object.prototype.hasOwnProperty.call(config.dualModels, categoryId)) {
-      delete config.dualModels[categoryId];
+  function removeSecondEqual(categoryId, entry) {
+    const second = secondModelFor(categoryId);
+    if (!second || !sameModelEntry(second, entry)) return;
+    if (config.secondModels && typeof config.secondModels === "object") {
+      delete config.secondModels[categoryId];
     }
   }
 
@@ -2541,15 +2609,15 @@
     if (!config.fallbacks || typeof config.fallbacks !== "object") config.fallbacks = {};
     if (next.length) config.fallbacks[categoryId] = next;
     else delete config.fallbacks[categoryId];
-    clearDualFlagIfNoFallbacks(categoryId, next);
   }
 
   async function pickModelForCategory(categoryId) {
-    const picked = await openPickerForCategory(categoryId);
+    const picked = await openPickerForCategory(categoryId, "primary");
     if (!picked) return;
     const entry = { label: picked.label, meta: picked.meta };
     config.models[categoryId] = entry;
     removeFallbackEqual(categoryId, entry);
+    removeSecondEqual(categoryId, entry);
     fallbackNotice = null;
     saveConfig();
     refreshUi();
@@ -2558,8 +2626,48 @@
     }
   }
 
+  async function pickSecondForCategory(categoryId) {
+    const picked = await openPickerForCategory(categoryId, "second");
+    if (!picked) return;
+    const label = String(picked.label || "").trim().slice(0, 120);
+    if (!label) return;
+    const entry = { label, meta: typeof picked.meta === "string" ? picked.meta.trim().slice(0, 120) : "" };
+    const primary = config.models && config.models[categoryId];
+    if (sameModelEntry(entry, primary)) {
+      fallbackNotice = { categoryId, text: L("secondPrimaryConflict") };
+      refreshUi();
+      return;
+    }
+    if (!config.secondModels || typeof config.secondModels !== "object" || Array.isArray(config.secondModels)) {
+      config.secondModels = {};
+    }
+    config.secondModels[categoryId] = entry;
+    removeFallbackEqual(categoryId, entry);
+    fallbackNotice = null;
+    saveConfig();
+    refreshUi();
+  }
+
+  function onPickSecondPrimary(categoryId) {
+    if (pickingCategory) return;
+    fallbackNotice = null;
+    try {
+      const pending = pickSecondForCategory(categoryId);
+      if (pending && typeof pending.catch === "function") pending.catch(() => {});
+    } catch {}
+  }
+
+  function clearSecondPrimary(categoryId) {
+    if (config.secondModels && typeof config.secondModels === "object") {
+      delete config.secondModels[categoryId];
+    }
+    fallbackNotice = null;
+    saveConfig();
+    refreshUi();
+  }
+
   async function pickFallbackForCategory(categoryId) {
-    const picked = await openPickerForCategory(categoryId);
+    const picked = await openPickerForCategory(categoryId, "fallback");
     if (!picked) return;
     const label = String(picked.label || "").trim().slice(0, 120);
     if (!label) return;
@@ -2570,9 +2678,15 @@
       refreshUi();
       return;
     }
+    const second = secondModelFor(categoryId);
+    if (second && sameModelEntry(entry, second)) {
+      fallbackNotice = { categoryId, text: L("fallbackSecondConflict") };
+      refreshUi();
+      return;
+    }
     const list = fallbackListFor(categoryId);
     if (list.length >= FALLBACK_LIMIT) {
-      fallbackNotice = { categoryId, text: L("fallbackMaxReached") };
+      fallbackNotice = { categoryId, text: L("failoverMaxReached") };
       refreshUi();
       return;
     }
@@ -2591,7 +2705,7 @@
   function onAddFallback(categoryId) {
     if (pickingCategory) return;
     if (fallbackListFor(categoryId).length >= FALLBACK_LIMIT) {
-      fallbackNotice = { categoryId, text: L("fallbackMaxReached") };
+      fallbackNotice = { categoryId, text: L("failoverMaxReached") };
       refreshUi();
       return;
     }
@@ -2609,7 +2723,6 @@
     if (!config.fallbacks || typeof config.fallbacks !== "object") config.fallbacks = {};
     if (next.length) config.fallbacks[categoryId] = next;
     else delete config.fallbacks[categoryId];
-    clearDualFlagIfNoFallbacks(categoryId, next);
     fallbackNotice = null;
     saveConfig();
     refreshUi();
@@ -2623,8 +2736,8 @@
     if (!config.fallbacks || typeof config.fallbacks !== "object") config.fallbacks = {};
     if (next.length) config.fallbacks[categoryId] = next;
     else delete config.fallbacks[categoryId];
-    clearDualFlagIfNoFallbacks(categoryId, next);
     config.models[categoryId] = { label: entry.label, meta: entry.meta || "" };
+    removeSecondEqual(categoryId, entry);
     fallbackNotice = null;
     saveConfig();
     refreshUi();
@@ -4418,6 +4531,8 @@
       });
     });
     modelsSection.body.appendChild(addForm);
+    const chevronSvg =
+      '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
     for (const categoryId of activeCategoryIds()) {
       const label = categoryLabel(categoryId);
       const button = h("button", {
@@ -4434,8 +4549,7 @@
           } catch {}
         },
       });
-      button.innerHTML =
-        '<span class="t3cm-model-btn-label"></span><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
+      button.innerHTML = `<span class="t3cm-model-btn-label"></span>${chevronSvg}`;
       const deleteBtn = h("button", {
         type: "button",
         class: "t3cm-icon-btn t3cm-delete-btn",
@@ -4457,6 +4571,44 @@
       const targetEl = h("div", {
         class: "t3cm-model-target",
         "data-t3cm-model-target": categoryId,
+      });
+      const secondBadge = h(
+        "span",
+        {
+          class: "t3cm-badge t3cm-second-badge",
+          "data-t3cm-second-badge": categoryId,
+          hidden: true,
+        },
+        L("secondPrimaryBadge"),
+      );
+      const secondPick = h("button", {
+        type: "button",
+        class: "t3cm-model-btn t3cm-second-btn",
+        "data-t3cm-second-pick": categoryId,
+        "aria-label": `${L("secondPrimaryLabel")}: ${label}`,
+        "aria-haspopup": "dialog",
+        title: L("chooseSecondPrimary"),
+        onclick: () => onPickSecondPrimary(categoryId),
+      });
+      secondPick.innerHTML = `<span class="t3cm-model-btn-label"></span>${chevronSvg}`;
+      const secondClear = h("button", {
+        type: "button",
+        class: "t3cm-icon-btn t3cm-second-clear",
+        "data-t3cm-second-clear": categoryId,
+        "aria-label": L("removeSecondPrimary"),
+        title: L("clearSecondPrimary"),
+        html: ICONS.close,
+        hidden: true,
+        onclick: () => clearSecondPrimary(categoryId),
+      });
+      const secondProviderBadge = h("span", {
+        class: "t3cm-badge t3cm-provider-badge",
+        "data-t3cm-second-provider-badge": categoryId,
+        hidden: true,
+      });
+      const secondTarget = h("div", {
+        class: "t3cm-model-target",
+        "data-t3cm-second-target": categoryId,
       });
       const fallbacksEl = h("div", {
         class: "t3cm-fallbacks",
@@ -4481,11 +4633,33 @@
               }),
               h("span", { class: "t3cm-row-label", title: label }, label),
             ),
-            providerBadge,
+            h("div", { class: "t3cm-model-row-badges" }, secondBadge, providerBadge),
           ),
-          h("div", { class: "t3cm-model-cell" }, button, deleteBtn),
-          targetEl,
-          fallbacksEl,
+          h(
+            "div",
+            { class: "t3cm-model-slot t3cm-slot-primary", "data-t3cm-primary-slot": categoryId },
+            h("div", { class: "t3cm-slot-label" }, L("primaryLabel")),
+            h("div", { class: "t3cm-model-cell" }, button, deleteBtn),
+            targetEl,
+          ),
+          h(
+            "div",
+            {
+              class: "t3cm-model-slot t3cm-slot-second",
+              "data-t3cm-second-primary": categoryId,
+            },
+            h("div", { class: "t3cm-slot-label" }, L("secondPrimaryLabel")),
+            h("div", { class: "t3cm-model-cell" }, secondPick, secondClear),
+            h("div", { class: "t3cm-slot-meta" }, secondProviderBadge, secondTarget),
+            h("div", { class: "t3cm-slot-hint" }, L("secondPrimaryHint")),
+          ),
+          h(
+            "div",
+            { class: "t3cm-model-slot t3cm-slot-failover" },
+            h("div", { class: "t3cm-slot-label" }, L("failoverLabel")),
+            fallbacksEl,
+            h("div", { class: "t3cm-slot-hint" }, L("failoverHint")),
+          ),
         ),
       );
     }
@@ -4520,16 +4694,6 @@
     });
     delegationSection.body.appendChild(delegationBadge);
     delegationSection.body.appendChild(delegationList);
-    delegationSection.body.appendChild(
-      h(
-        "div",
-        {
-          class: "t3cm-hint t3cm-note t3cm-dual-panel-note",
-          "data-t3cm-dual-panel-note": "true",
-        },
-        L("dualModelPanelNote"),
-      ),
-    );
     delegationSection.body.appendChild(
       h("div", { class: "t3cm-hint t3cm-note" }, L("delegationNote")),
     );
@@ -5117,9 +5281,6 @@
     const active = document.activeElement;
     if (typeof container.contains !== "function" || !container.contains(active)) return null;
     if (typeof active.getAttribute !== "function") return null;
-    if (active.getAttribute("data-t3cm-dual-toggle") === categoryId) {
-      return { attr: "data-t3cm-dual-toggle", index: 0 };
-    }
     if (active.getAttribute("data-t3cm-fallback-add") === categoryId) {
       return { attr: "data-t3cm-fallback-add", index: 0 };
     }
@@ -5143,9 +5304,7 @@
       target = container.querySelector(`[${focusInfo.attr}="${categoryId}"]`);
     }
     if (!target || target.disabled) {
-      target =
-        container.querySelector(`[data-t3cm-fallback-add="${categoryId}"]`) ||
-        container.querySelector(`[data-t3cm-dual-toggle="${categoryId}"]`);
+      target = container.querySelector(`[data-t3cm-fallback-add="${categoryId}"]`);
     }
     if (target && !target.disabled && typeof target.focus === "function") {
       try {
@@ -5160,14 +5319,14 @@
     const list = fallbackListFor(categoryId);
     const primary = config.models && config.models[categoryId];
     const notice = fallbackNotice && fallbackNotice.categoryId === categoryId ? fallbackNotice.text : "";
-    const picking = pickingCategory === categoryId;
-    const dualEnabled = dualModelEnabled(categoryId);
+    const picking = pickingCategory === categoryId && pickingSlot === "fallback";
+    const second = secondModelFor(categoryId);
     const signature = JSON.stringify({
       primary: primary ? [primary.label || "", primary.meta || ""] : null,
+      second: second ? [second.label || "", second.meta || ""] : null,
       list: list.map((entry) => [entry.label, entry.meta || ""]),
       notice,
       picking,
-      dual: dualEnabled,
     });
     if (container.dataset.signature === signature) return;
     const focusInfo = rememberFallbackFocus(container, categoryId);
@@ -5175,25 +5334,21 @@
     while (container.firstChild) container.removeChild(container.firstChild);
     for (let i = 0; i < list.length; i += 1) {
       const entry = list[i];
-      const dualSecond = dualEnabled && i === 0;
       const chipTitle = entry.meta ? `${entry.label} (${entry.meta})` : entry.label;
       const chip = h("span", {
-        class: "t3cm-fallback-chip" + (dualSecond ? " is-dual-second" : ""),
+        class: "t3cm-fallback-chip",
         "data-t3cm-fallback-chip": categoryId,
-        title: dualSecond ? `${chipTitle} · ${L("dualModelFallbackBadge")}` : chipTitle,
+        title: chipTitle,
       });
       chip.appendChild(h("span", { class: "t3cm-fallback-label" }, entry.label));
-      if (dualSecond) {
-        chip.appendChild(h("span", { class: "t3cm-dual-chip-badge" }, L("dualModelFallbackBadge")));
-      }
       const promote = h(
         "button",
         {
           type: "button",
           class: "t3cm-fallback-btn",
           "data-t3cm-fallback-promote": categoryId,
-          "aria-label": `${L("fallbackPromote")}: ${entry.label}`,
-          title: L("fallbackPromote"),
+          "aria-label": `${L("failoverPromote")}: ${entry.label}`,
+          title: L("failoverPromote"),
         },
         "↑",
       );
@@ -5211,8 +5366,8 @@
           type: "button",
           class: "t3cm-fallback-btn",
           "data-t3cm-fallback-remove": categoryId,
-          "aria-label": `${L("fallbackRemove")}: ${entry.label}`,
-          title: L("fallbackRemove"),
+          "aria-label": `${L("failoverRemove")}: ${entry.label}`,
+          title: L("failoverRemove"),
         },
         "×",
       );
@@ -5226,7 +5381,7 @@
       container.appendChild(chip);
     }
     if (!list.length) {
-      container.appendChild(h("span", { class: "t3cm-hint t3cm-fallback-empty" }, L("fallbackEmpty")));
+      container.appendChild(h("span", { class: "t3cm-hint t3cm-fallback-empty" }, L("failoverEmpty")));
     }
     if (notice) {
       container.appendChild(
@@ -5239,10 +5394,10 @@
         type: "button",
         class: "t3cm-small-btn t3cm-fallback-add" + (picking ? " is-picking" : ""),
         "data-t3cm-fallback-add": categoryId,
-        "aria-label": `${L("fallbackAdd")}: ${categoryLabel(categoryId)}`,
-        title: L("fallbackAdd"),
+        "aria-label": `${L("failoverAdd")}: ${categoryLabel(categoryId)}`,
+        title: L("failoverAdd"),
       },
-      L("fallbackAdd"),
+      L("failoverAdd"),
     );
     addBtn.addEventListener("click", (event) => {
       event.preventDefault();
@@ -5250,57 +5405,6 @@
       onAddFallback(categoryId);
     });
     container.appendChild(addBtn);
-    const primaryLabel = primary && typeof primary.label === "string" ? primary.label.trim() : "";
-    const canEnable = Boolean(primaryLabel) && list.length > 0;
-    const dualTitle = canEnable ? L("dualModelHint") : L("dualModelNeedsFallback");
-    const dualControl = h("div", {
-      class:
-        "t3cm-dual-control" +
-        (dualEnabled ? " is-enabled" : "") +
-        (!canEnable ? " is-disabled" : ""),
-      "data-t3cm-dual-control": categoryId,
-      title: dualTitle,
-    });
-    const dualToggle = h(
-      "button",
-      {
-        type: "button",
-        class: "t3cm-dual-toggle",
-        role: "switch",
-        "aria-checked": dualEnabled ? "true" : "false",
-        "aria-disabled": canEnable ? "false" : "true",
-        "data-t3cm-dual-toggle": categoryId,
-        "data-t3cm-dual-enabled": dualEnabled ? "true" : "false",
-        "data-t3cm-dual-disabled": canEnable ? "false" : "true",
-        "aria-label": `${L("dualModelLabel")}: ${categoryLabel(categoryId)}`,
-        title: dualTitle,
-      },
-      h("span", { class: "t3cm-dual-badge" }, L("dualModelBadge")),
-      h("span", { class: "t3cm-dual-label" }, L("dualModelLabel")),
-      h(
-        "span",
-        { class: "t3cm-switch", "aria-hidden": "true" },
-        h("span", { class: "t3cm-switch-knob" }),
-      ),
-    );
-    dualToggle.disabled = !canEnable;
-    dualToggle.addEventListener("click", (event) => {
-      event.preventDefault();
-      event.stopPropagation();
-      if (!canEnable) return;
-      if (!config.dualModels || typeof config.dualModels !== "object" || Array.isArray(config.dualModels)) {
-        config.dualModels = {};
-      }
-      if (config.dualModels[categoryId] === true) delete config.dualModels[categoryId];
-      else config.dualModels[categoryId] = true;
-      saveConfig();
-      refreshUi();
-    });
-    dualControl.appendChild(dualToggle);
-    if (!canEnable) {
-      dualControl.appendChild(h("span", { class: "t3cm-dual-hint" }, L("dualModelNeedsFallback")));
-    }
-    container.appendChild(dualControl);
     restoreFallbackFocus(container, categoryId, focusInfo);
   }
 
@@ -5309,12 +5413,14 @@
     const list = panelEl.querySelector("[data-t3cm-delegation-list]");
     if (list) {
       const lines = delegationModelLines();
-      const rowFallbacks = new Map();
+      const rowFailovers = new Map();
       for (const categoryId of activeCategoryIds()) {
-        if (!fallbackListFor(categoryId).length) continue;
-        const labels = fallbackChainLabels(categoryId);
-        if (!labels.length) continue;
-        rowFallbacks.set(categoryLabel(categoryId), labels);
+        const failovers = fallbackListFor(categoryId);
+        if (!failovers.length) continue;
+        const labels = failovers
+          .map((entry) => (typeof entry.label === "string" ? entry.label.trim() : ""))
+          .filter(Boolean);
+        if (labels.length) rowFailovers.set(categoryLabel(categoryId), labels);
       }
       const fallbackSignature = activeCategoryIds()
         .map((categoryId) => {
@@ -5324,21 +5430,31 @@
         })
         .filter(Boolean)
         .join("|");
-      const signature = `${lines.join("\n")}#${fallbackSignature}`;
+      const secondSignature = activeCategoryIds()
+        .map((categoryId) => {
+          const second = secondModelFor(categoryId);
+          if (!second) return "";
+          return `${categoryId}:${second.label}(${second.meta || ""})`;
+        })
+        .filter(Boolean)
+        .join("|");
+      const signature = `${lines.join("\n")}#${fallbackSignature}#${secondSignature}`;
       if (list.dataset.signature !== signature) {
         list.dataset.signature = signature;
         while (list.firstChild) list.removeChild(list.firstChild);
-        if (!lines.length && !rowFallbacks.size) {
+        if (!lines.length && !rowFailovers.size) {
           list.appendChild(h("div", { class: "t3cm-hint" }, L("delegationEmpty")));
         } else {
           const seenRoles = new Set();
           for (const line of lines) {
             const idx = line.indexOf(" -> ");
             const role = idx >= 0 ? line.slice(0, idx) : line;
-            const model = idx >= 0 ? line.slice(idx + 4) : "";
-            const isDual = line.endsWith(DUAL_DELEGATION_MARKER);
+            const rest = idx >= 0 ? line.slice(idx + 4) : "";
+            const failoverPos = rest.indexOf("; failover: ");
+            const model = failoverPos >= 0 ? rest.slice(0, failoverPos) : rest;
+            const isDual = line.includes(DUAL_DELEGATION_MARKER);
             seenRoles.add(role);
-            const chain = rowFallbacks.get(role);
+            const chain = rowFailovers.get(role);
             list.appendChild(
               h(
                 "div",
@@ -5356,25 +5472,25 @@
                       "span",
                       {
                         class: "t3cm-delegation-fallbacks",
-                        title: `${L("fallbackChainLabel")}: ${chain.join(" -> ")}`,
+                        title: `${L("failoverLabel")}: ${chain.join(" -> ")}`,
                       },
-                      `${L("fallbackChainLabel")}: ${chain.join(" → ")}`,
+                      `${L("failoverLabel")}: ${chain.join(" → ")}`,
                     )
                   : null,
                 isDual
-                  ? h("span", { class: "t3cm-delegation-dual-badge" }, L("dualModelBadge"))
+                  ? h("span", { class: "t3cm-delegation-dual-badge" }, L("secondPrimaryBadge"))
                   : null,
               ),
             );
           }
-          for (const [role, labels] of rowFallbacks.entries()) {
+          for (const [role, labels] of rowFailovers.entries()) {
             if (seenRoles.has(role)) continue;
             list.appendChild(
               h(
                 "div",
                 { class: "t3cm-delegation-row", title: `${role} -> ${labels.join(" -> ")}` },
                 h("span", { class: "t3cm-delegation-role" }, role),
-                h("span", { class: "t3cm-delegation-model" }, L("fallbackChainLabel")),
+                h("span", { class: "t3cm-delegation-model" }, L("failoverLabel")),
                 h("span", { class: "t3cm-delegation-fallbacks" }, labels.join(" → ")),
               ),
             );
@@ -5423,6 +5539,7 @@
       }
       for (const categoryId of activeCategoryIds()) {
         const current = config.models[categoryId];
+        const second = secondModelFor(categoryId);
         const row = panelEl.querySelector(`[data-t3cm-model-row="${categoryId}"]`);
         if (row) {
           row.classList.toggle("is-dual-enabled", dualModelEnabled(categoryId));
@@ -5454,15 +5571,87 @@
               targetEl.classList.toggle("is-warning", !target.resolved);
             }
           }
+          const secondPick = row.querySelector(`[data-t3cm-second-pick="${categoryId}"]`);
+          const secondClear = row.querySelector(`[data-t3cm-second-clear="${categoryId}"]`);
+          const secondBadge = row.querySelector(`[data-t3cm-second-badge="${categoryId}"]`);
+          const secondProv = row.querySelector(`[data-t3cm-second-provider-badge="${categoryId}"]`);
+          const secondTargetEl = row.querySelector(`[data-t3cm-second-target="${categoryId}"]`);
+          if (secondPick) {
+            const secondLabelEl = secondPick.querySelector(".t3cm-model-btn-label");
+            const secondText = second ? modelLabel(second) : L("chooseSecondPrimary");
+            if (secondLabelEl) secondLabelEl.textContent = secondText;
+            secondPick.title = second ? modelLabel(second) : L("chooseSecondPrimary");
+            secondPick.classList.toggle("is-empty", !second);
+            secondPick.classList.toggle(
+              "is-picking",
+              pickingCategory === categoryId && pickingSlot === "second",
+            );
+            secondPick.setAttribute(
+              "aria-label",
+              second
+                ? L("secondPrimarySet", { model: modelLabel(second) })
+                : `${L("secondPrimaryLabel")}: ${categoryLabel(categoryId)}`,
+            );
+          }
+          if (secondClear) {
+            secondClear.hidden = !second;
+            secondClear.disabled = !second;
+            secondClear.setAttribute(
+              "aria-label",
+              second ? `${L("removeSecondPrimary")}: ${modelLabel(second)}` : L("removeSecondPrimary"),
+            );
+            secondClear.title = L("clearSecondPrimary");
+          }
+          if (secondBadge) {
+            secondBadge.hidden = !dualModelEnabled(categoryId);
+            if (second) {
+              const pair = `${current && current.label ? current.label : ""} + ${second.label}`;
+              const badgeTitle = L("secondPrimarySet", { model: pair });
+              secondBadge.title = badgeTitle;
+              secondBadge.setAttribute("aria-label", badgeTitle);
+            } else {
+              secondBadge.removeAttribute("title");
+              secondBadge.removeAttribute("aria-label");
+            }
+          }
+          if (secondProv) {
+            if (!second) {
+              secondProv.hidden = true;
+              secondProv.textContent = "—";
+              secondProv.classList.remove("is-warning");
+              secondProv.title = "";
+            } else {
+              const secondTarget = inferDelegateTarget(second);
+              secondProv.hidden = false;
+              secondProv.textContent = secondTarget.providerInstanceId || L("modelsTargetUnmapped");
+              secondProv.classList.toggle("is-warning", !secondTarget.resolved);
+              secondProv.title = secondTarget.resolved
+                ? `${secondTarget.providerInstanceId}/${secondTarget.model}`
+                : L("modelsTargetUnmapped");
+            }
+          }
+          if (secondTargetEl) {
+            if (!second) {
+              secondTargetEl.textContent = "";
+              secondTargetEl.classList.remove("is-warning");
+            } else {
+              const secondTarget = inferDelegateTarget(second);
+              secondTargetEl.textContent = secondTarget.resolved
+                ? `${secondTarget.providerInstanceId}/${secondTarget.model}`
+                : `${L("modelsTargetUnmapped")}${secondTarget.model ? `: ${secondTarget.model}` : ""}`;
+              secondTargetEl.classList.toggle("is-warning", !secondTarget.resolved);
+            }
+          }
         }
         const button = panelEl.querySelector(`button[data-t3cm-model-pick="${categoryId}"]`);
-        if (!button) continue;
-        const labelEl = button.querySelector(".t3cm-model-btn-label");
-        const text = current ? modelLabel(current) : L("chooseModel");
-        if (labelEl) labelEl.textContent = text;
-        button.title = current ? modelLabel(current) : L("pickModelTitle");
-        button.classList.toggle("is-empty", !current);
-        button.classList.toggle("is-picking", pickingCategory === categoryId);
+        if (button) {
+          const labelEl = button.querySelector(".t3cm-model-btn-label");
+          const text = current ? modelLabel(current) : L("chooseModel");
+          if (labelEl) labelEl.textContent = text;
+          button.title = current ? modelLabel(current) : L("pickModelTitle");
+          button.classList.toggle("is-empty", !current);
+          button.classList.toggle("is-picking", pickingCategory === categoryId && pickingSlot === "primary");
+        }
         renderFallbacksForCategory(categoryId, row);
       }
       const crossWarning = panelEl.querySelector("[data-t3cm-cross-warning]");
@@ -5578,7 +5767,7 @@
     delete config.prompts[modeId];
     if (config.stepLimits && typeof config.stepLimits === "object") delete config.stepLimits[modeId];
     if (config.fallbacks && typeof config.fallbacks === "object") delete config.fallbacks[modeId];
-    if (config.dualModels && typeof config.dualModels === "object") delete config.dualModels[modeId];
+    if (config.secondModels && typeof config.secondModels === "object") delete config.secondModels[modeId];
     if (config.promptFor === modeId || wasActive) config.promptFor = "auto";
     if (wasActive) {
       config.mode = "auto";
@@ -5760,6 +5949,7 @@
     transformIncomingWsFrame,
     modeForText,
     delegationModelLines,
+    secondModelFor,
     dualModelEnabled,
     inferDelegateTarget,
     crossModelReviewOk,

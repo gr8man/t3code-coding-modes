@@ -10,7 +10,7 @@ Status: **tracked for the roadmap** (as of T3 Code 0.1.17 + Coding Modes 0.3.0).
 - Upstream extension work is split between:
   - **PR #40222** — ongoing plugin kernel / host plugin API work (not yet in 0.1.17),
   - **#34534** — the earlier host extensions proposal, now **closed** (superseded by the plugin kernel direction).
-- The officially supported extension point available today is the **Workflows** mechanism (workflow presets under `~/.t3/workflows`, including the OpenCode `vibe-orchestrator` alignment referenced in `README.md`). Workflows can shape prompts/agent instructions and orchestration behaviour, but do not yet expose a general UI/plugin API or a per-turn system-prompt hook.
+- The officially supported extension point available today is the **Workflows** mechanism (workflow presets under `~/.t3/workflows`). Workflows can shape prompts/agent instructions and orchestration behaviour, but do not yet expose a general UI/plugin API or a per-turn system-prompt hook.
 
 ## Overlay surface to deprecate
 
@@ -46,7 +46,7 @@ Everything below is temporary and should disappear (or become an adapter only) a
 ### F2 — Orchestrator workflow
 - Formalize the Orchestrator workflow/preset as a portable spec (task-model mapping, read-only roles, delegation rules, review loop max 3 iterations).
 - Provide a Workflows-compatible preset/export so users can run the same workflow through the official Workflows extension point where available.
-- Keep default prompts ≤ current bounds across locales; preserve tests asserting delegation target mapping and `interactionMode: "plan"` rules.
+- Keep default prompts short and generic across locales; preserve tests asserting delegation target mapping and read-only delegation rules.
 
 ### F3 — T3 plugin package
 - Wrap the F0 core in the official plugin kernel/host extension API (PR #40222) as a real plugin package:
