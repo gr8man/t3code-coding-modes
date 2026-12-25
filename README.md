@@ -15,7 +15,7 @@ A local add-on for T3 Code 0.1.17 (Custom Frontend) that adds:
 
 ![Coding Modes in T3 Code](docs/coding-modes.png)
 
-The mode chip sits next to the model picker in the composer, while the right-side panel exposes Modes, Models for tasks (e.g. Review / debug mapped to Gemini Hydrogen), Access & MCP, and the auto-detected category (`Auto detected: Code → DeepSeek V4.1 Flash 1214`). Chat content, the workspace list, and sidebar threads are blurred in the screenshot.
+The mode chip sits next to the model picker in the composer, while the right-side panel exposes Modes with keyboard shortcuts (Alt+1…), Models for tasks with separate Primary, Second primary, and Failover slots, Access & MCP, the bridge status dot in the header, and the active mode description. Chat content, the workspace list, and sidebar threads are blurred in the screenshot.
 
 ## Installation
 
