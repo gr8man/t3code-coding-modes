@@ -22,6 +22,8 @@ const assert = {
 const here = path.dirname(fileURLToPath(import.meta.url));
 const addonPath = path.join(here, "..", "addon", "coding-modes.js");
 const addonCode = fs.readFileSync(addonPath, "utf8");
+const cssPath = path.join(here, "..", "addon", "coding-modes.css");
+const addonCss = fs.readFileSync(cssPath, "utf8");
 
 class FakeNativeWebSocket {
   constructor(url) {
@@ -244,7 +246,8 @@ assert.ok(
   orchBlock.includes("Code / implementation -> DeepSeek V4.1 Flash 1214 (opencode/opencode-go/deepseek-v4.1-flash)"),
 );
 assert.ok(!orchBlock.includes("Plan / analysis ->"));
-assert.ok(!orchBlock.includes("[parallel dual: run both]"));
+assert.ok(!orchBlock.includes("[main: run all]"));
+assert.ok(!orchBlock.includes(localeMessage("en", "mainParallelNote")));
 const codeWrapped = api.withModeInstruction("fix bug", "code");
 const codeBlock = codeWrapped.slice(0, codeWrapped.indexOf(closeTag));
 assert.ok(!codeBlock.includes("Review / debug -> Gemini Hydrogen"));
@@ -474,6 +477,8 @@ assert.ok(
     .delegationModelLines()
     .includes("Code / implementation -> DeepSeek V4.1 Flash 1214 (opencode/opencode-go/deepseek-v4.1-flash)"),
 );
+assert.ok(!api.delegationModelLines().some((line) => line.includes("[main: run all]")));
+assert.ok(!api.delegationModelLines().some((line) => line.includes("; failover:")));
 const noisyCfg = JSON.parse(initialConfigJson);
 noisyCfg.models = {
   plan: { label: "Gemini Neon", meta: "Antigravity · Ctrl+1" },
@@ -1164,41 +1169,56 @@ stepArrayCfg.stepLimits = ["code", 5];
 assert.equal(api.importConfig(JSON.stringify(stepArrayCfg)).ok, true);
 assert.deepEqual(plain(api.getConfig().stepLimits), {});
 
-// removed mode cleanup drops stepLimits/fallbacks for inactive ids
+// removed mode cleanup drops stepLimits/subagents for inactive ids
 const removedStepCfg = JSON.parse(api.exportConfig());
 removedStepCfg.removedModes = ["plan"];
 removedStepCfg.stepLimits = { code: 5, plan: 9, bogus: 2 };
-removedStepCfg.fallbacks = {
-  code: [{ label: "CodeFallback", meta: "M" }],
-  plan: [{ label: "PlanFallback", meta: "M" }],
-  bogus: [{ label: "BogusFallback", meta: "M" }],
+removedStepCfg.subagents = {
+  code: [{ label: "CodeSub", meta: "M", role: "main" }],
+  plan: [{ label: "PlanSub", meta: "M", role: "main" }],
+  bogus: [{ label: "BogusSub", meta: "M", role: "main" }],
 };
 assert.equal(api.importConfig(JSON.stringify(removedStepCfg)).ok, true);
 assert.deepEqual(plain(api.getConfig().stepLimits), { code: 5 });
-assert.deepEqual(plain(api.getConfig().fallbacks), { code: [{ label: "CodeFallback", meta: "M" }] });
+assert.deepEqual(plain(api.getConfig().subagents), {
+  code: [{ label: "CodeSub", meta: "M", role: "main" }],
+});
 
-// load from localStorage sanitizes stepLimits and fallbacks
+// load from localStorage sanitizes stepLimits and subagents
 const freshLimitStore = {
   "t3code:coding-modes:v2": JSON.stringify({
     stepLimits: { code: 12, review: 0, bogus: 4 },
-    fallbacks: {
-      code: [{ label: "FB", meta: "M" }, { label: "FB", meta: "M" }, { label: "Bad", meta: 7 }],
-      auto: [{ label: "AutoFB", meta: "" }],
-      bogus: [{ label: "BogusFB", meta: "" }],
+    subagents: {
+      code: [
+        { label: "FB", meta: "M", role: "failover" },
+        { label: "FB", meta: "M", role: "main" },
+        { label: "Bad", meta: 7 },
+      ],
+      auto: [{ label: "AutoFB", meta: "", role: "main" }],
+      bogus: [{ label: "BogusFB", meta: "", role: "main" }],
     },
   }),
 };
 const freshLimits = loadFreshAddon(freshLimitStore);
 assert.deepEqual(plain(freshLimits.api.getConfig().stepLimits), { code: 12 });
-assert.deepEqual(plain(freshLimits.api.getConfig().fallbacks), {
-  code: [{ label: "FB", meta: "M" }, { label: "Bad", meta: "" }],
+assert.deepEqual(plain(freshLimits.api.getConfig().subagents), {
+  code: [
+    { label: "FB", meta: "M", role: "failover" },
+    { label: "Bad", meta: "", role: "main" },
+  ],
 });
 assert.equal(freshLimits.api.importConfig(freshLimits.api.exportConfig()).ok, true);
 const freshLimitsPersisted = JSON.parse(freshLimits.store.get("t3code:coding-modes:v2"));
 assert.deepEqual(freshLimitsPersisted.stepLimits, { code: 12 });
-assert.deepEqual(freshLimitsPersisted.fallbacks, {
-  code: [{ label: "FB", meta: "M" }, { label: "Bad", meta: "" }],
+assert.deepEqual(freshLimitsPersisted.subagents, {
+  code: [
+    { label: "FB", meta: "M", role: "failover" },
+    { label: "Bad", meta: "", role: "main" },
+  ],
 });
+assert.equal(Object.prototype.hasOwnProperty.call(freshLimitsPersisted, "fallbacks"), false);
+assert.equal(Object.prototype.hasOwnProperty.call(freshLimitsPersisted, "secondModels"), false);
+assert.equal(Object.prototype.hasOwnProperty.call(freshLimitsPersisted, "dualModels"), false);
 
 // buildStepLimitLine + effective prompt (EN) and no line when unset
 assert.equal(api.importConfig(initialConfigJson).ok, true);
@@ -1256,9 +1276,10 @@ const deLimitLine = deLimit.api.buildStepLimitLine("code");
 assert.ok(deLimitLine.startsWith("Step limit:"));
 assert.ok(deLimitLine.includes("5 steps"));
 
-// fallbacks sanitize/export/import round-trip
+// legacy fallbacks migrate into failover-role subagents: sanitize/export/import round-trip
 const fallbackCfg = JSON.parse(initialConfigJson);
 fallbackCfg.models = { code: { label: "Primary", meta: "Prov A" }, review: null };
+delete fallbackCfg.subagents;
 fallbackCfg.fallbacks = {
   code: [
     { label: "Primary", meta: "Prov A" },
@@ -1288,34 +1309,46 @@ fallbackCfg.fallbacks = {
   orchestrator: { label: "NotAList", meta: "" },
 };
 assert.equal(api.importConfig(JSON.stringify(fallbackCfg)).ok, true);
-const sanitizedFallbacks = plain(api.getConfig().fallbacks);
-assert.deepEqual(sanitizedFallbacks.code, [
-  { label: "F1", meta: "M1" },
-  { label: "F2", meta: "M2" },
-  { label: "F3", meta: "M3" },
-  { label: "F4", meta: "M4" },
-  { label: "F5", meta: "M5" },
+const sanitizedFallbackSubagents = plain(api.getConfig().subagents);
+assert.deepEqual(sanitizedFallbackSubagents.code, [
+  { label: "F1", meta: "M1", role: "failover" },
+  { label: "F2", meta: "M2", role: "failover" },
+  { label: "F3", meta: "M3", role: "failover" },
+  { label: "F4", meta: "M4", role: "failover" },
+  { label: "F5", meta: "M5", role: "failover" },
+  { label: "F6", meta: "M6", role: "failover" },
+  { label: "F7", meta: "M7", role: "failover" },
 ]);
-assert.deepEqual(sanitizedFallbacks.review, [
-  { label: "R1", meta: "" },
-  { label: "R2", meta: "X" },
-  { label: "R3", meta: "Y" },
+assert.deepEqual(sanitizedFallbackSubagents.review, [
+  { label: "R1", meta: "", role: "failover" },
+  { label: "R2", meta: "X", role: "failover" },
+  { label: "R3", meta: "Y", role: "failover" },
 ]);
-assert.equal(sanitizedFallbacks.tester.length, 1);
-assert.equal(sanitizedFallbacks.tester[0].label.length, 120);
-assert.equal(sanitizedFallbacks.tester[0].meta.length, 120);
-assert.equal(Object.prototype.hasOwnProperty.call(sanitizedFallbacks, "auto"), false);
-assert.equal(Object.prototype.hasOwnProperty.call(sanitizedFallbacks, "bogus"), false);
-assert.equal(Object.prototype.hasOwnProperty.call(sanitizedFallbacks, "fast"), false);
-assert.equal(Object.prototype.hasOwnProperty.call(sanitizedFallbacks, "orchestrator"), false);
-assert.deepEqual(JSON.parse(api.exportConfig()).fallbacks, sanitizedFallbacks);
-const exportedFallbacks = api.exportConfig();
-assert.equal(api.importConfig(exportedFallbacks).ok, true);
-assert.deepEqual(plain(api.getConfig().fallbacks), sanitizedFallbacks);
+assert.equal(sanitizedFallbackSubagents.tester.length, 1);
+assert.equal(sanitizedFallbackSubagents.tester[0].label.length, 120);
+assert.equal(sanitizedFallbackSubagents.tester[0].meta.length, 120);
+assert.equal(sanitizedFallbackSubagents.tester[0].role, "failover");
+assert.equal(Object.prototype.hasOwnProperty.call(sanitizedFallbackSubagents, "auto"), false);
+assert.equal(Object.prototype.hasOwnProperty.call(sanitizedFallbackSubagents, "bogus"), false);
+assert.equal(Object.prototype.hasOwnProperty.call(sanitizedFallbackSubagents, "fast"), false);
+assert.equal(Object.prototype.hasOwnProperty.call(sanitizedFallbackSubagents, "orchestrator"), false);
+const exportedFallbackSubagentsRaw = api.exportConfig();
+const exportedFallbackSubagents = JSON.parse(exportedFallbackSubagentsRaw);
+assert.deepEqual(exportedFallbackSubagents.subagents, sanitizedFallbackSubagents);
+assert.equal(Object.prototype.hasOwnProperty.call(exportedFallbackSubagents, "fallbacks"), false);
+assert.equal(Object.prototype.hasOwnProperty.call(exportedFallbackSubagents, "secondModels"), false);
+assert.equal(Object.prototype.hasOwnProperty.call(exportedFallbackSubagents, "dualModels"), false);
+assert.equal(api.importConfig(exportedFallbackSubagentsRaw).ok, true);
+assert.deepEqual(plain(api.getConfig().subagents), sanitizedFallbackSubagents);
 const fallbacksArrayCfg = JSON.parse(initialConfigJson);
+delete fallbacksArrayCfg.subagents;
 fallbacksArrayCfg.fallbacks = [{ label: "X", meta: "" }];
 assert.equal(api.importConfig(JSON.stringify(fallbacksArrayCfg)).ok, true);
-assert.deepEqual(plain(api.getConfig().fallbacks), {});
+assert.deepEqual(plain(api.getConfig().subagents), {});
+assert.equal(Object.prototype.hasOwnProperty.call(api.getConfig(), "fallbacks"), false);
+assert.equal(Object.prototype.hasOwnProperty.call(JSON.parse(api.exportConfig()), "fallbacks"), false);
+// duplicate failover fallback entries keep the first occurrence (case-insensitive label+meta)
+assert.deepEqual(sanitizedFallbackSubagents.review.map((entry) => entry.label), ["R1", "R2", "R3"]);
 
 // modelAvailable: empty cache is optimistic, then exact/normalized label+meta matching
 assert.equal(api.getModels().length, 0);
@@ -1367,7 +1400,12 @@ const selectionFallbackCtx = loadFreshAddon({
   "t3code:coding-modes:v2": JSON.stringify({
     mode: "code",
     models: { code: { label: "Primary", meta: "A" } },
-    fallbacks: { code: [{ label: "F1", meta: "B" }, { label: "F2", meta: "C" }] },
+    subagents: {
+      code: [
+        { label: "F1", meta: "B", role: "failover" },
+        { label: "F2", meta: "C", role: "failover" },
+      ],
+    },
   }),
   "t3code:coding-modes:models:v1": JSON.stringify([
     { label: "F1", meta: "B" },
@@ -1376,9 +1414,9 @@ const selectionFallbackCtx = loadFreshAddon({
 });
 assert.equal(await selectionFallbackCtx.api.selectModelWithFallback("code", { quiet: true }), true);
 assert.deepEqual(plain(selectionFallbackCtx.api.getConfig().models.code), { label: "F1", meta: "B" });
-assert.deepEqual(plain(selectionFallbackCtx.api.getConfig().fallbacks.code), [
-  { label: "Primary", meta: "A" },
-  { label: "F2", meta: "C" },
+assert.deepEqual(plain(selectionFallbackCtx.api.getConfig().subagents.code), [
+  { label: "Primary", meta: "A", role: "failover" },
+  { label: "F2", meta: "C", role: "failover" },
 ]);
 const selectionFallbackStats = selectionFallbackCtx.api.getBridgeStats();
 assert.equal(selectionFallbackStats.failovers, 1);
@@ -1393,7 +1431,7 @@ const noAvailableCtx = loadFreshAddon({
   "t3code:coding-modes:v2": JSON.stringify({
     mode: "code",
     models: { code: { label: "Primary", meta: "A" } },
-    fallbacks: { code: [{ label: "F1", meta: "B" }] },
+    subagents: { code: [{ label: "F1", meta: "B", role: "failover" }] },
   }),
   "t3code:coding-modes:models:v1": JSON.stringify([{ label: "Other", meta: "Z" }]),
 });
@@ -1587,7 +1625,12 @@ api.resetBridgeStats();
 const failoverCfg = JSON.parse(initialConfigJson);
 failoverCfg.mode = "code";
 failoverCfg.models = { code: { label: "Primary", meta: "A" } };
-failoverCfg.fallbacks = { code: [{ label: "F1", meta: "B" }, { label: "F2", meta: "C" }] };
+failoverCfg.subagents = {
+  code: [
+    { label: "F1", meta: "B", role: "failover" },
+    { label: "F2", meta: "C", role: "failover" },
+  ],
+};
 assert.equal(api.importConfig(JSON.stringify(failoverCfg)).ok, true);
 const failFrame = JSON.stringify({
   type: "run.updated",
@@ -1599,9 +1642,9 @@ const fetchCallsBeforeFailover = mock.calls.length;
 assert.equal(api.handleIncomingFrameForFailover(failFrame), true);
 assert.equal(mock.calls.length, fetchCallsBeforeFailover);
 assert.deepEqual(plain(api.getConfig().models.code), { label: "F1", meta: "B" });
-assert.deepEqual(plain(api.getConfig().fallbacks.code), [
-  { label: "F2", meta: "C" },
-  { label: "Primary", meta: "A" },
+assert.deepEqual(plain(api.getConfig().subagents.code), [
+  { label: "F2", meta: "C", role: "failover" },
+  { label: "Primary", meta: "A", role: "failover" },
 ]);
 const afterFailoverStats = api.getBridgeStats();
 assert.equal(afterFailoverStats.failovers, 1);
@@ -1625,9 +1668,9 @@ assert.deepEqual(plain(api.getConfig().models.code), { label: "F1", meta: "B" })
 api.resetBridgeStats();
 assert.equal(api.handleIncomingFrameForFailover(failFrame), true);
 assert.deepEqual(plain(api.getConfig().models.code), { label: "F2", meta: "C" });
-assert.deepEqual(plain(api.getConfig().fallbacks.code), [
-  { label: "Primary", meta: "A" },
-  { label: "F1", meta: "B" },
+assert.deepEqual(plain(api.getConfig().subagents.code), [
+  { label: "Primary", meta: "A", role: "failover" },
+  { label: "F1", meta: "B", role: "failover" },
 ]);
 assert.equal(api.getBridgeStats().failovers, 1);
 
@@ -1648,7 +1691,7 @@ assert.deepEqual(plain(api.getConfig().models.code), { label: "Solo", meta: "" }
 const noPrimaryCfg = JSON.parse(initialConfigJson);
 noPrimaryCfg.mode = "code";
 noPrimaryCfg.models = {};
-noPrimaryCfg.fallbacks = { code: [{ label: "F1", meta: "" }] };
+noPrimaryCfg.subagents = { code: [{ label: "F1", meta: "", role: "failover" }] };
 assert.equal(api.importConfig(JSON.stringify(noPrimaryCfg)).ok, true);
 assert.equal(
   api.handleIncomingFrameForFailover(
@@ -1663,7 +1706,12 @@ api.resetBridgeStats();
 const directCfg = JSON.parse(initialConfigJson);
 directCfg.mode = "code";
 directCfg.models = { code: { label: "Primary", meta: "A" } };
-directCfg.fallbacks = { code: [{ label: "F1", meta: "B" }, { label: "F2", meta: "C" }] };
+directCfg.subagents = {
+  code: [
+    { label: "F1", meta: "B", role: "failover" },
+    { label: "F2", meta: "C", role: "failover" },
+  ],
+};
 assert.equal(api.importConfig(JSON.stringify(directCfg)).ok, true);
 assert.deepEqual(plain(api.failoverNextModel({ reason: "manual reason token=secret123" })), {
   from: "Primary",
@@ -1684,7 +1732,7 @@ api.resetBridgeStats();
 const capCfg = JSON.parse(initialConfigJson);
 capCfg.mode = "code";
 capCfg.models = { code: { label: "P", meta: "" } };
-capCfg.fallbacks = { code: [{ label: "F1", meta: "" }] };
+capCfg.subagents = { code: [{ label: "F1", meta: "", role: "failover" }] };
 assert.equal(api.importConfig(JSON.stringify(capCfg)).ok, true);
 for (let i = 0; i < 12; i += 1) {
   assert.ok(api.failoverNextModel("code", `cap-${i}`));
@@ -1902,7 +1950,12 @@ api.resetBridgeStats();
 const nestedFailoverCfg = JSON.parse(initialConfigJson);
 nestedFailoverCfg.mode = "code";
 nestedFailoverCfg.models = { code: { label: "Primary", meta: "A" } };
-nestedFailoverCfg.fallbacks = { code: [{ label: "F1", meta: "B" }, { label: "F2", meta: "C" }] };
+nestedFailoverCfg.subagents = {
+  code: [
+    { label: "F1", meta: "B", role: "failover" },
+    { label: "F2", meta: "C", role: "failover" },
+  ],
+};
 assert.equal(api.importConfig(JSON.stringify(nestedFailoverCfg)).ok, true);
 const nestedFailFrame = JSON.stringify({
   type: "turn-item.updated",
@@ -1924,9 +1977,12 @@ autoCategoryCfg.models = {
   review: { label: "RPrimary", meta: "A" },
   code: { label: "CPrimary", meta: "B" },
 };
-autoCategoryCfg.fallbacks = {
-  review: [{ label: "RF1", meta: "C" }, { label: "RF2", meta: "D" }],
-  code: [{ label: "CF1", meta: "E" }],
+autoCategoryCfg.subagents = {
+  review: [
+    { label: "RF1", meta: "C", role: "failover" },
+    { label: "RF2", meta: "D", role: "failover" },
+  ],
+  code: [{ label: "CF1", meta: "E", role: "failover" }],
 };
 assert.equal(api.importConfig(JSON.stringify(autoCategoryCfg)).ok, true);
 const reviewDispatch = JSON.parse(
@@ -1946,9 +2002,9 @@ assert.equal(
   true,
 );
 assert.deepEqual(plain(api.getConfig().models.review), { label: "RF1", meta: "C" });
-assert.deepEqual(plain(api.getConfig().fallbacks.review), [
-  { label: "RF2", meta: "D" },
-  { label: "RPrimary", meta: "A" },
+assert.deepEqual(plain(api.getConfig().subagents.review), [
+  { label: "RF2", meta: "D", role: "failover" },
+  { label: "RPrimary", meta: "A", role: "failover" },
 ]);
 assert.deepEqual(plain(api.getConfig().models.code), { label: "CPrimary", meta: "B" });
 const autoReviewFailover = api.getBridgeStats().recentFailovers;
@@ -1977,8 +2033,8 @@ assert.equal(
   true,
 );
 assert.deepEqual(plain(api.getConfig().models.code), { label: "CF1", meta: "E" });
-assert.deepEqual(plain(api.getConfig().fallbacks.code), [
-  { label: "CPrimary", meta: "B" },
+assert.deepEqual(plain(api.getConfig().subagents.code), [
+  { label: "CPrimary", meta: "B", role: "failover" },
 ]);
 assert.deepEqual(plain(api.getConfig().models.review), { label: "RF1", meta: "C" });
 const autoCodeFailover = api.getBridgeStats().recentFailovers;
@@ -2049,7 +2105,7 @@ const autoEmpty = loadFreshAddonWithComposer(
     "t3code:coding-modes:v2": JSON.stringify({
       mode: "auto",
       models: { review: { label: "R1", meta: "A" }, code: { label: "C1", meta: "B" } },
-      fallbacks: {},
+      subagents: {},
     }),
     "t3code:coding-modes:models:v1": JSON.stringify([
       { label: "R1", meta: "A" },
@@ -2066,7 +2122,7 @@ assert.deepEqual(plain(autoEmptyApi.getConfig().models.review), { label: "R1", m
 autoEmpty.editor.textContent = "";
 const autoEmptyCfg = JSON.parse(autoEmptyApi.exportConfig());
 autoEmptyCfg.models.review = { label: "Ghost", meta: "G" };
-autoEmptyCfg.fallbacks = { review: [{ label: "R2", meta: "B" }] };
+autoEmptyCfg.subagents = { review: [{ label: "R2", meta: "B", role: "failover" }] };
 assert.equal(autoEmptyApi.importConfig(JSON.stringify(autoEmptyCfg)).ok, true);
 autoEmptyApi.resetBridgeStats();
 await autoEmptyApi.applyMode("auto");
@@ -2125,16 +2181,155 @@ assert.ok(!plPlural.api.buildStepLimitLine("fast").includes("22 kroków"));
 assert.ok(plPlural.api.buildStepLimitLine("orchestrator").includes("co najwyżej 14 kroków ("));
 
 // ---------------------------------------------------------------------------
-// Phase 6: generic prompts/notes, docs hygiene, secondModels, failover/dual
+// Phase 7: unified subagents (main/failover), legacy migration, prompt notes
 // ---------------------------------------------------------------------------
 
-// localized generic note strings: present (EN fallback for locales without translation), non-empty, no host tool names
+// localized generic strings: present (EN fallback for untranslated locales), non-empty, no host tool names
 assert.equal(localeBlocks.size, 11, "all 11 locale message blocks should be extractable");
+const phase7MessageKeys = [
+  "mainModelLabel",
+  "subagentsLabel",
+  "subagentAdd",
+  "subagentRemove",
+  "subagentRoleMain",
+  "subagentRoleFailover",
+  "subagentRoleAria",
+  "subagentMainHint",
+  "subagentFailoverHint",
+  "subagentsEmpty",
+  "subagentsMaxReached",
+  "subagentDuplicate",
+  "subagentRequiresMain",
+  "subagentMoveUp",
+  "subagentMoveDown",
+  "subagentMainBadge",
+  "subagentFailoverBadge",
+  "delegationSubagentsLabel",
+  "mainParallelNote",
+];
 for (const localeId of localeIds) {
-  for (const key of ["constraintDelegateReadOnly", "delegationModels", "delegationNote", "dualDelegationNote"]) {
+  for (const key of phase7MessageKeys) {
     const message = localeMessage(localeId, key);
     assert.ok(typeof message === "string" && message.length > 0, `${key} missing for ${localeId}`);
     assertNoForbiddenPromptTerms(message, `${key} (${localeId})`);
+  }
+}
+for (const localeId of localeIds) {
+  for (const key of ["constraintDelegateReadOnly", "delegationModels", "delegationNote"]) {
+    const message = localeMessage(localeId, key);
+    assert.ok(typeof message === "string" && message.length > 0, `${key} missing for ${localeId}`);
+    assertNoForbiddenPromptTerms(message, `${key} (${localeId})`);
+  }
+}
+
+// mainParallelNote wording: generic, mentions [main: run all], no tool/MCP/field names, localized EN/PL
+const enMainParallelNote = localeMessage("en", "mainParallelNote");
+const plMainParallelNote = localeMessage("pl", "mainParallelNote");
+const expectedEnMainParallelNote =
+  "For delegation lines marked [main: run all], start ONE subagent delegation per listed model on that line in parallel (same role/task) as visible child threads, wait for all, compare findings (agreements, disagreements, file:line) and present a synthesized verdict stating which model found what; if a delegation fails, retry with the next listed failover model if any and note the failure; never run main subagents sequentially.";
+const expectedPlMainParallelNote =
+  "Dla linii delegacji oznaczonych [main: run all] uruchom JEDNĄ delegację subagenta dla każdego wymienionego modelu w linii równolegle (ta sama rola/zadanie) jako widoczne wątki potomne, poczekaj na wszystkie, porównaj ustalenia (zgodności, rozbieżności, plik:linia) i przedstaw zsyntetyzowany werdykt wskazujący, co znalazł każdy model; jeśli delegacja zawiedzie, ponów próbę z kolejnym wymienionym modelem failover, jeśli istnieje, i odnotuj awarię; nigdy nie uruchamiaj głównych subagentów sekwencyjnie.";
+assert.equal(enMainParallelNote, expectedEnMainParallelNote);
+assert.equal(plMainParallelNote, expectedPlMainParallelNote);
+assert.ok(enMainParallelNote.includes("[main: run all]"));
+assert.ok(enMainParallelNote.includes("ONE subagent delegation per listed model on that line in parallel"));
+assert.ok(enMainParallelNote.includes("(same role/task) as visible child threads"));
+assert.ok(enMainParallelNote.includes("wait for all"));
+assert.ok(enMainParallelNote.includes("compare findings (agreements, disagreements, file:line)"));
+assert.ok(enMainParallelNote.includes("synthesized verdict"));
+assert.ok(enMainParallelNote.includes("next listed failover model"));
+assert.ok(enMainParallelNote.includes("never run main subagents sequentially"));
+assert.ok(!enMainParallelNote.includes("listed main model"));
+assert.ok(!/\bmcp\b/i.test(enMainParallelNote));
+assert.ok(!/\btool\b/i.test(enMainParallelNote));
+assert.ok(!/\bfield\b/i.test(enMainParallelNote));
+assert.ok(!enMainParallelNote.includes("[parallel dual: run both]"));
+assert.ok(plMainParallelNote.includes("[main: run all]"));
+assert.ok(plMainParallelNote.includes("JEDNĄ delegację subagenta"));
+assert.ok(plMainParallelNote.includes("dla każdego wymienionego modelu w linii równolegle"));
+assert.ok(plMainParallelNote.includes("(ta sama rola/zadanie) jako widoczne wątki potomne"));
+assert.ok(plMainParallelNote.includes("plik:linia"));
+assert.ok(plMainParallelNote.includes("kolejnym wymienionym modelem failover"));
+assert.ok(plMainParallelNote.includes("równolegle"));
+assert.ok(plMainParallelNote.includes("sekwencyjnie"));
+assert.ok(!plMainParallelNote.includes("wymienionego głównego modelu"));
+assert.ok(!/\bmcp\b/i.test(plMainParallelNote));
+assert.ok(!/\btool\b/i.test(plMainParallelNote));
+assert.ok(plMainParallelNote !== enMainParallelNote);
+assert.ok(addonCode.includes('const PARALLEL_MAIN_MARKER = "[main: run all]";'));
+for (const localeId of localeIds) {
+  const note = localeMessage(localeId, "mainParallelNote");
+  assert.ok(note.includes("[main: run all]"), `main marker missing in mainParallelNote (${localeId})`);
+  assert.ok(!note.includes("[parallel dual: run both]"), `legacy dual marker in mainParallelNote (${localeId})`);
+}
+
+// subagentRequiresMain: dedicated EN/PL copy, other locales fall back to EN, no forbidden prompt terms
+assert.ok(/\n      subagentRequiresMain:/.test(localeBlocks.get("en") || ""), "subagentRequiresMain missing in en block");
+assert.ok(/\n      subagentRequiresMain:/.test(localeBlocks.get("pl") || ""), "subagentRequiresMain missing in pl block");
+const enSubagentRequiresMain = localeMessage("en", "subagentRequiresMain");
+const plSubagentRequiresMain = localeMessage("pl", "subagentRequiresMain");
+assert.equal(enSubagentRequiresMain, "Requires a Main model — failover subagents are inactive without it.");
+assert.equal(plSubagentRequiresMain, "Wymaga modelu głównego — subagenci failover są nieaktywni bez niego.");
+assert.ok(enSubagentRequiresMain !== plSubagentRequiresMain);
+for (const localeId of localeIds) {
+  const message = localeMessage(localeId, "subagentRequiresMain");
+  assert.ok(typeof message === "string" && message.length > 0, `subagentRequiresMain missing for ${localeId}`);
+  assertNoForbiddenPromptTerms(message, `subagentRequiresMain (${localeId})`);
+  if (localeId !== "en" && localeId !== "pl") {
+    assert.equal(message, enSubagentRequiresMain, `subagentRequiresMain should fall back to EN (${localeId})`);
+  }
+}
+
+// obsolete second-primary / dual / old fallback message keys removed in every locale
+const obsoleteMessageKeys = [
+  "secondPrimaryLabel",
+  "secondPrimaryHint",
+  "chooseSecondPrimary",
+  "clearSecondPrimary",
+  "removeSecondPrimary",
+  "secondPrimarySet",
+  "secondPrimaryBadge",
+  "secondPrimaryConflict",
+  "dualDelegationNote",
+  "fallbackSecondConflict",
+  "fallbackLabel",
+  "fallbackAdd",
+  "fallbackRemove",
+  "fallbackPromote",
+  "fallbackMaxReached",
+  "fallbackEmpty",
+  "fallbackDuplicate",
+  "fallbackPrimaryConflict",
+  "fallbackChainLabel",
+  "primaryLabel",
+  "failoverLabel",
+  "failoverHint",
+  "failoverAdd",
+  "failoverRemove",
+  "failoverPromote",
+  "failoverEmpty",
+  "failoverMaxReached",
+];
+for (const localeId of localeIds) {
+  const block = localeBlocks.get(localeId) || "";
+  assert.ok(block.length > 0, `locale block missing (${localeId})`);
+  for (const key of obsoleteMessageKeys) {
+    assert.ok(
+      !new RegExp(`\\n      ${key}:`).test(block),
+      `${key} must be removed from ${localeId} messages`,
+    );
+  }
+  for (const legacyWording of [
+    "[parallel dual",
+    "Parallel dual-model",
+    "parallel dual",
+    "TWO subagent delegations",
+    "dualDelegationNote",
+  ]) {
+    assert.ok(
+      !block.toLowerCase().includes(legacyWording.toLowerCase()),
+      `${localeId} messages must not contain legacy wording ${legacyWording}`,
+    );
   }
 }
 
@@ -2144,14 +2339,23 @@ assert.ok(explorerDescMatch, "English explorer mode description should exist");
 assert.ok(/read-only/i.test(explorerDescMatch[1]), "explorer description should mention read-only");
 assertNoForbiddenPromptTerms(explorerDescMatch[1], "explorer mode description");
 
-// README.md and docs/PLUGIN_MIGRATION.md: no forbidden tool names, no exact prompt sentence quotations
+// README.md and docs/PLUGIN_MIGRATION.md: privacy scrub, updated phase-7 docs, no legacy "parallel dual" wording
 const repoRoot = path.join(here, "..");
+const readmeContent = fs.readFileSync(path.join(repoRoot, "README.md"), "utf8");
+const migrationDocContent = fs.readFileSync(path.join(repoRoot, "docs", "PLUGIN_MIGRATION.md"), "utf8");
 const promptCorpus = [];
 for (const localeId of localeIds) {
   for (const modeId of ["auto", "plan", "explorer", "code", "tester", "review", "fast", "orchestrator"]) {
     promptCorpus.push(api.defaultPromptForLocale(modeId, localeId));
   }
-  for (const key of ["constraintDelegateReadOnly", "delegationModels", "delegationNote", "dualDelegationNote"]) {
+  for (const key of new Set([
+    "constraintDelegateReadOnly",
+    "delegationModels",
+    "delegationNote",
+    "delegationSubagentsLabel",
+    "mainParallelNote",
+    ...phase7MessageKeys,
+  ])) {
     promptCorpus.push(localeMessage(localeId, key));
   }
 }
@@ -2165,8 +2369,10 @@ for (const text of promptCorpus) {
   }
 }
 assert.ok(promptSentences.size > 0, "prompt sentence corpus should not be empty");
-for (const rel of ["README.md", path.join("docs", "PLUGIN_MIGRATION.md")]) {
-  const docContent = fs.readFileSync(path.join(repoRoot, rel), "utf8");
+for (const [rel, docContent] of [
+  ["README.md", readmeContent],
+  [path.join("docs", "PLUGIN_MIGRATION.md"), migrationDocContent],
+]) {
   assertNoForbiddenPromptTerms(docContent, rel);
   for (const sentence of promptSentences) {
     assert.ok(
@@ -2174,457 +2380,1386 @@ for (const rel of ["README.md", path.join("docs", "PLUGIN_MIGRATION.md")]) {
       `${rel} must not quote prompt sentence: ${sentence.slice(0, 60)}`,
     );
   }
+  assert.ok(!/parallel[- ]dual/i.test(docContent), `${rel} must not contain legacy parallel dual wording`);
+  assert.ok(!docContent.includes("[parallel dual: run both]"), `${rel} must not contain legacy dual marker`);
+  assert.ok(!docContent.includes("Parallel dual-model review"), `${rel} must not contain legacy dual review wording`);
+}
+assert.ok(readmeContent.includes("Main model"));
+assert.ok(readmeContent.includes("Subagents"));
+assert.ok(readmeContent.includes("[main: run all]"));
+assert.ok(readmeContent.includes("secondModels"));
+assert.ok(readmeContent.includes("fallbacks"));
+assert.ok(readmeContent.includes("dualModels"));
+assert.ok(readmeContent.includes('role: "failover"'));
+assert.ok(readmeContent.includes("main"));
+assert.ok(migrationDocContent.length > 0);
+
+// default subagents config: {}, legacy keys absent, removed debug helpers
+assert.equal(api.importConfig(initialConfigJson).ok, true);
+const defaultSubagentExport = JSON.parse(api.exportConfig());
+assert.deepEqual(plain(defaultSubagentExport.subagents), {});
+assert.deepEqual(plain(api.getConfig().subagents), {});
+for (const legacyKey of ["secondModels", "fallbacks", "dualModels"]) {
+  assert.equal(Object.prototype.hasOwnProperty.call(defaultSubagentExport, legacyKey), false);
+  assert.equal(Object.prototype.hasOwnProperty.call(api.getConfig(), legacyKey), false);
+}
+assert.equal(api.secondModelFor, undefined);
+assert.equal(api.dualModelEnabled, undefined);
+assert.ok(!addonCode.includes("function secondModelFor"));
+assert.ok(!addonCode.includes("function dualModelEnabled"));
+for (const categoryId of ["review", "code", "auto", "unknown"]) {
+  assert.deepEqual(plain(api.subagentEntriesFor(categoryId)), []);
+  assert.deepEqual(plain(api.mainSubagents(categoryId)), []);
+  assert.deepEqual(plain(api.failoverSubagents(categoryId)), []);
+  assert.equal(api.subagentsEnabled(categoryId), false);
+  assert.equal(api.runAllMainEnabled(categoryId), false);
+  assert.deepEqual(plain(api.fallbackListFor(categoryId)), []);
 }
 
-// secondModels: default empty, no stale dualModels key, deleteMode cleanup in source
-assert.equal(api.importConfig(initialConfigJson).ok, true);
-const defaultSecondExport = JSON.parse(api.exportConfig());
-assert.deepEqual(plain(defaultSecondExport.secondModels), {});
-assert.deepEqual(plain(api.getConfig().secondModels), {});
-assert.equal(Object.prototype.hasOwnProperty.call(defaultSecondExport, "dualModels"), false);
-assert.equal(Object.prototype.hasOwnProperty.call(api.getConfig(), "dualModels"), false);
-assert.equal(api.secondModelFor("review"), null);
-assert.equal(api.dualModelEnabled("review"), false);
-const deleteModeBodyMatch = /async function deleteMode\(modeId\) \{([\s\S]*?)\n  \}/.exec(addonCode);
-assert.ok(deleteModeBodyMatch, "deleteMode implementation should exist");
+// deleteMode and DOM-bound subagent UI/picker operations (source-level invariants)
+function topLevelFunctionSource(name) {
+  const re = new RegExp(`(?:async )?function ${name}\\([\\s\\S]*?\\n  \\}`);
+  const match = re.exec(addonCode);
+  assert.ok(match, `${name} implementation should exist`);
+  return match[0];
+}
+const deleteModeBody = topLevelFunctionSource("deleteMode");
+assert.ok(deleteModeBody.includes("delete config.subagents[modeId]"));
+assert.ok(!deleteModeBody.includes("secondModels"));
+assert.ok(!deleteModeBody.includes("fallbacks"));
+const setSubagentsBody = topLevelFunctionSource("setSubagentsFor");
+assert.ok(setSubagentsBody.includes("normalizeSubagentList(list)"));
+assert.ok(setSubagentsBody.includes("if (clean.length) config.subagents[categoryId] = clean;"));
+assert.ok(setSubagentsBody.includes("else delete config.subagents[categoryId];"));
+assert.ok(setSubagentsBody.includes("return clean;"));
+const modelEntryKeyBody = topLevelFunctionSource("modelEntryKey");
+assert.ok(modelEntryKeyBody.includes("entry.label.trim().toLowerCase()"));
 assert.ok(
-  deleteModeBodyMatch[1].includes("delete config.secondModels[modeId]"),
-  "deleteMode should clear the secondModels entry",
+  modelEntryKeyBody.includes('normalizeMeta(typeof entry.meta === "string" ? entry.meta.trim() : "").toLowerCase()'),
 );
+assert.ok(modelEntryKeyBody.includes("`${label}|${meta}`"));
+const sameModelEntryBody = topLevelFunctionSource("sameModelEntry");
+assert.ok(sameModelEntryBody.includes("return modelEntryKey(a) === modelEntryKey(b)"));
+const sanitizeConfigBody = topLevelFunctionSource("sanitizeConfig");
+assert.ok(sanitizeConfigBody.includes("const primaryKey = modelEntryKey(primary);"));
+assert.ok(sanitizeConfigBody.includes("list = list.filter((entry) => modelEntryKey(entry) !== primaryKey);"));
+assert.ok(sanitizeConfigBody.includes("if (!primaryKey || modelEntryKey(clean) !== primaryKey) mainEntry = clean;"));
+assert.ok(sanitizeConfigBody.includes("if (primaryKey && modelEntryKey(clean) === primaryKey) continue;"));
+const replaceFailoverBody = topLevelFunctionSource("replaceFailoverEntriesInPlace");
+assert.ok(replaceFailoverBody.includes('if (entry.role === "failover")'));
+assert.ok(replaceFailoverBody.includes("out.push(incoming[next]);"));
+assert.ok(replaceFailoverBody.includes("out.push(entry);"));
+assert.ok(replaceFailoverBody.includes("while (next < incoming.length)"));
+const selectFallbackBody = topLevelFunctionSource("selectModelWithFallback");
+assert.ok(
+  selectFallbackBody.includes("replaceFailoverEntriesInPlace(subagentEntriesFor(categoryId), nextFailovers)"),
+);
+const performFailoverBody = topLevelFunctionSource("performFailoverRotation");
+assert.ok(performFailoverBody.includes("replaceFailoverEntriesInPlace(subagentEntriesFor(categoryId), rotated)"));
+const pickPrimaryBody = topLevelFunctionSource("pickModelForCategory");
+assert.ok(pickPrimaryBody.includes('openPickerForCategory(categoryId, "primary")'));
+assert.ok(pickPrimaryBody.includes("config.models[categoryId] = entry"));
+assert.ok(pickPrimaryBody.includes("removeSubagentEqual(categoryId, entry)"));
+const removeEqualBody = topLevelFunctionSource("removeSubagentEqual");
+assert.ok(removeEqualBody.includes("!sameModelEntry(item, entry)"));
+assert.ok(removeEqualBody.includes("setSubagentsFor(categoryId, next)"));
+const conflictBody = topLevelFunctionSource("categoryHasModelConflict");
+assert.ok(conflictBody.includes("sameModelEntry(primary, entry)"));
+assert.ok(conflictBody.includes("index !== ignoreIndex && sameModelEntry(existing, entry)"));
+const pickSubagentBody = topLevelFunctionSource("pickSubagentForCategory");
+assert.ok(pickSubagentBody.includes('openPickerForCategory(categoryId, "subagent")'));
+assert.ok(pickSubagentBody.includes("categoryHasModelConflict(categoryId, entry)"));
+assert.ok(pickSubagentBody.includes('setSubagentNotice(categoryId, "subagentDuplicate")'));
+assert.ok(pickSubagentBody.includes("list.length >= SUBAGENT_LIMIT"));
+assert.ok(pickSubagentBody.includes('setSubagentNotice(categoryId, "subagentsMaxReached")'));
+assert.ok(pickSubagentBody.includes('{ ...entry, role: "main" }'));
+assert.ok(pickSubagentBody.includes('const clean = setSubagentsFor(categoryId, [...list, { ...entry, role: "main" }]);'));
+assert.ok(pickSubagentBody.includes("if (!clean.some((item) => sameModelEntry(item, entry)))"));
+assert.ok(pickSubagentBody.includes('setSubagentNotice(categoryId, "subagentDuplicate")'));
+const addSubagentBody = topLevelFunctionSource("onAddSubagent");
+assert.ok(addSubagentBody.includes("subagentEntriesFor(categoryId).length >= SUBAGENT_LIMIT"));
+assert.ok(addSubagentBody.includes('setSubagentNotice(categoryId, "subagentsMaxReached")'));
+assert.ok(addSubagentBody.includes("pickSubagentForCategory(categoryId)"));
+const pickSubagentModelBody = topLevelFunctionSource("pickSubagentModel");
+assert.ok(pickSubagentModelBody.includes('openPickerForCategory(categoryId, "subagent", index)'));
+assert.ok(pickSubagentModelBody.includes("categoryHasModelConflict(categoryId, entry, index)"));
+assert.ok(pickSubagentModelBody.includes('latest[index].role === "failover" ? "failover" : "main"'));
+assert.ok(pickSubagentModelBody.includes("setSubagentsFor(categoryId, latest)"));
+assert.ok(pickSubagentModelBody.includes("if (!clean[index] || !sameModelEntry(clean[index], entry))"));
+assert.ok(pickSubagentModelBody.includes('setSubagentNotice(categoryId, "subagentDuplicate")'));
+const removeSubagentBody = topLevelFunctionSource("removeSubagent");
+assert.ok(removeSubagentBody.includes("index < 0 || index >= list.length"));
+assert.ok(removeSubagentBody.includes("list.filter((_, i) => i !== index)"));
+assert.ok(removeSubagentBody.includes("setSubagentsFor(categoryId"));
+const setRoleBody = topLevelFunctionSource("setSubagentRole");
+assert.ok(setRoleBody.includes('role === "failover" ? "failover" : "main"'));
+assert.ok(setRoleBody.includes("list[index] = { ...list[index], role: nextRole }"));
+assert.ok(setRoleBody.includes("setSubagentsFor(categoryId, list)"));
+assert.ok(setRoleBody.includes("const token = { label: list[index].label, meta: list[index].meta };"));
+assert.ok(setRoleBody.includes("if (!clean.some((item) => sameModelEntry(item, token)))"));
+assert.ok(setRoleBody.includes('setSubagentNotice(categoryId, "subagentDuplicate")'));
+const moveBody = topLevelFunctionSource("moveSubagent");
+assert.ok(moveBody.includes("const target = index + delta"));
+assert.ok(moveBody.includes("target < 0 || target >= list.length"));
+assert.ok(moveBody.includes("next.splice(target, 0, item)"));
+const pickerBody = topLevelFunctionSource("openPickerForCategory");
+assert.ok(pickerBody.includes('pickingSlot = slot === "subagent" ? "subagent" : "primary"'));
+assert.ok(pickerBody.includes('pickingSlot = "primary"'));
+assert.ok(pickerBody.includes("pickingSubagentIndex ="));
+assert.ok(pickerBody.includes("subagentIndex = -1"));
+assert.ok(
+  pickerBody.includes(
+    'pickingSlot === "subagent" && Number.isInteger(subagentIndex) && subagentIndex >= 0 ? subagentIndex : -1',
+  ),
+);
+assert.ok(pickerBody.includes("pickingSubagentIndex = -1"));
+const renderSubagentsBody = topLevelFunctionSource("renderSubagentsForCategory");
+for (const marker of [
+  '"data-t3cm-subagent-action": "pick"',
+  '"data-t3cm-subagent-action": "remove"',
+  '"data-t3cm-subagent-action": "role-main"',
+  '"data-t3cm-subagent-action": "role-failover"',
+  '"data-t3cm-subagent-action": "move-up"',
+  '"data-t3cm-subagent-action": "move-down"',
+  '"data-t3cm-subagent-role": role',
+  '"data-t3cm-subagent-index": i',
+  "t3cm-subagent-row",
+  'role: "radiogroup"',
+  "L(\"subagentRoleAria\")",
+  "L(\"subagentRoleMain\")",
+  "L(\"subagentRoleFailover\")",
+  "L(\"subagentMainHint\")",
+  "L(\"subagentFailoverHint\")",
+  "L(\"subagentRemove\")",
+  "L(\"subagentMoveUp\")",
+  "L(\"subagentMoveDown\")",
+  "L(\"subagentsEmpty\")",
+  "L(\"subagentsMaxReached\")",
+  "setSubagentRole(categoryId, i, \"main\")",
+  "setSubagentRole(categoryId, i, \"failover\")",
+  "pickSubagentModel(categoryId, i)",
+  "removeSubagent(categoryId, i)",
+  "moveSubagent(categoryId, i, -1)",
+  "moveSubagent(categoryId, i, 1)",
+  "disabled: i === 0",
+  "disabled: i === list.length - 1",
+  'const pickingSubagent = pickingCategory === categoryId && pickingSlot === "subagent" ? pickingSubagentIndex : -2',
+  'addBtn.classList.toggle("is-picking", pickingSubagent === -1)',
+  '"t3cm-model-btn t3cm-subagent-model-btn" + (pickingSubagent === i ? " is-picking" : "")',
+  'const maxLimitText = L("subagentsMaxReached")',
+  "if (atLimit && notice !== maxLimitText)",
+  'tabindex: role === "main" ? "0" : "-1"',
+  'tabindex: role === "failover" ? "0" : "-1"',
+  '"aria-checked": role === "main" ? "true" : "false"',
+  '"aria-checked": role === "failover" ? "true" : "false"',
+  "onkeydown: (event) => handleSubagentRoleKeydown(event, categoryId, i, role)",
+]) {
+  assert.ok(renderSubagentsBody.includes(marker), `renderSubagentsForCategory missing DOM marker ${marker}`);
+}
+const roleKeydownBody = topLevelFunctionSource("handleSubagentRoleKeydown");
+for (const marker of [
+  'key === "ArrowLeft"',
+  'key === "ArrowUp"',
+  'key === "Home"',
+  'key === "ArrowRight"',
+  'key === "ArrowDown"',
+  'key === "End"',
+  'nextRole = "main"',
+  'nextRole = "failover"',
+  "event.preventDefault()",
+  "focusSubagentRoleButton(categoryId, index, nextRole)",
+]) {
+  assert.ok(roleKeydownBody.includes(marker), `handleSubagentRoleKeydown missing marker ${marker}`);
+}
+const delegationLineForBody = topLevelFunctionSource("delegationModelLineFor");
+assert.ok(delegationLineForBody.includes("function delegationModelLineFor(categoryId)"));
+assert.ok(delegationLineForBody.includes("const primary = models[categoryId];"));
+assert.ok(delegationLineForBody.includes("const mains = mainSubagents(categoryId);"));
+assert.ok(delegationLineForBody.includes("const fails = failoverSubagents(categoryId);"));
+assert.ok(delegationLineForBody.includes("if (!hasPrimary && !mains.length) return null;"));
+const delegationLinesBody = topLevelFunctionSource("delegationModelLines");
+assert.ok(delegationLinesBody.includes("const line = delegationModelLineFor(categoryId);"));
+const updateDelegationBody = topLevelFunctionSource("updateDelegationUi");
+assert.ok(updateDelegationBody.includes('const line = delegationModelLineFor(categoryId) || "";'));
+assert.ok(updateDelegationBody.includes("const requiresMain = !hasPrimary && !mains.length && fails.length > 0;"));
+assert.ok(updateDelegationBody.includes("const warning = unmapped || requiresMain;"));
+assert.ok(updateDelegationBody.includes('"t3cm-hint t3cm-delegation-warning"'));
+assert.ok(updateDelegationBody.includes('L("subagentRequiresMain")'));
+assert.ok(!updateDelegationBody.includes("startsWith"));
 
-// secondModels sanitize: valid entries kept/trimmed, inactive/auto/unknown/primary-equal dropped, 120-char cap
-const secondSanitizeCfg = JSON.parse(initialConfigJson);
-secondSanitizeCfg.removedModes = ["tester"];
-secondSanitizeCfg.models = {
+// CSS invariants: picking highlight, desktop >=24px, mobile >=44px, dead slot meta class removed
+assert.ok(!addonCode.includes("t3cm-slot-meta"));
+assert.ok(!addonCss.includes("t3cm-slot-meta"));
+assert.ok(/\.t3cm-model-btn\.is-picking\s*\{[^}]*border-color:\s*var\(--primary\);/.test(addonCss));
+assert.ok(/\.t3cm-subagent-model-btn\.is-picking\s*\{[^}]*border-color:\s*var\(--primary\);/.test(addonCss));
+assert.ok(/\.t3cm-subagent-add\.is-picking\s*\{[^}]*border-color:\s*var\(--primary\);/.test(addonCss));
+assert.ok(/\.t3cm-role-btn\s*\{[^}]*height:\s*24px;[^}]*min-height:\s*24px;[^}]*min-width:\s*24px;/.test(addonCss));
+assert.ok(
+  /\.t3cm-subagent-icon\s*\{[^}]*width:\s*24px;[^}]*height:\s*24px;[^}]*min-width:\s*24px;[^}]*min-height:\s*24px;/.test(
+    addonCss,
+  ),
+);
+assert.ok(/\.t3cm-subagent-add\s*\{[^}]*height:\s*24px;[^}]*min-height:\s*24px;/.test(addonCss));
+assert.ok(/\.t3cm-subagent-model-btn\s*\{[^}]*min-height:\s*28px;/.test(addonCss));
+assert.ok(/\.t3cm-subagent-remove\s*\{[^}]*width:\s*28px;[^}]*min-height:\s*28px;/.test(addonCss));
+const mobileSubagentCss = addonCss.slice(addonCss.lastIndexOf("@media (max-width: 820px)"));
+assert.ok(mobileSubagentCss.length > 0, "phase-7 mobile media block should exist");
+assert.ok(/\.t3cm-role-btn\s*\{[^}]*min-height:\s*44px;[^}]*min-width:\s*44px;/.test(mobileSubagentCss));
+assert.ok(
+  /\.t3cm-subagent-icon\s*\{[^}]*width:\s*44px;[^}]*height:\s*44px;[^}]*min-width:\s*44px;[^}]*min-height:\s*44px;/.test(
+    mobileSubagentCss,
+  ),
+);
+assert.ok(/\.t3cm-subagent-model-btn\s*\{[^}]*min-height:\s*44px;/.test(mobileSubagentCss));
+assert.ok(/\.t3cm-subagent-remove\s*\{[^}]*width:\s*44px;[^}]*min-height:\s*44px;/.test(mobileSubagentCss));
+assert.ok(/\.t3cm-subagent-add\s*\{[^}]*min-height:\s*44px;/.test(mobileSubagentCss));
+assert.ok(addonCode.includes('L("mainModelLabel")'));
+assert.ok(addonCode.includes('L("subagentsLabel")'));
+assert.ok(addonCode.includes('L("subagentAdd")'));
+assert.ok(addonCode.includes('L("subagentMainBadge"'));
+assert.ok(addonCode.includes('L("subagentFailoverBadge"'));
+assert.ok(addonCode.includes('L("delegationSubagentsLabel")'));
+assert.ok(addonCode.includes('L(entry.role === "failover" ? "subagentRoleFailover" : "subagentRoleMain")'));
+
+// subagents config sanitize: valid entries, roles, trimming, 120-char cap, dedupe, active non-auto only
+const subSanitizeCfg = JSON.parse(initialConfigJson);
+subSanitizeCfg.removedModes = ["tester"];
+subSanitizeCfg.customModes = [{ id: "custom-audit", label: "Audit", desc: "", prompt: "" }];
+subSanitizeCfg.models = {
   review: { label: "Rev", meta: "Prov A" },
   code: { label: "Code", meta: "Prov B" },
-  plan: { label: "Plan", meta: "Prov C" },
-  explorer: { label: "Exp", meta: "Prov D" },
+  orchestrator: { label: "Orch", meta: "Prov O" },
   tester: { label: "Tst", meta: "Prov E" },
 };
-secondSanitizeCfg.secondModels = {
-  review: { label: " Rev2 ", meta: " Prov C " },
-  code: { label: "Code2" },
-  plan: { label: " Plan ", meta: "Prov C" },
-  explorer: { label: "E".repeat(150), meta: "M".repeat(150) },
-  tester: { label: "Inactive", meta: "" },
-  auto: { label: "Auto2", meta: "" },
-  fast: { meta: "no label" },
-  bogus: { label: "Bogus2", meta: "" },
+subSanitizeCfg.subagents = {
+  review: [
+    { label: " Rev2 ", meta: " Prov C ", role: "failover" },
+    { label: "rev2", meta: "prov c", role: "main" },
+    { label: "Rev2", meta: "Other", role: "main" },
+    { label: "NoRole", meta: 42 },
+    { label: "InvalidRole", meta: "M", role: "weird" },
+    { label: "UpperRole", meta: "M", role: "FAILOVER" },
+    { label: "ValidMain", meta: "M", role: "main" },
+    null,
+    "string",
+    { label: 123, meta: "x" },
+    { label: "   ", meta: "x" },
+    { meta: "nometa" },
+  ],
+  code: [
+    { label: "C".repeat(150), meta: "M".repeat(150), role: "failover" },
+    { label: "  Trimmed  ", meta: "  Meta  ", role: "main" },
+  ],
+  orchestrator: [{ label: "OrchSub", meta: "", role: "failover" }],
+  "custom-audit": [{ label: "CustomSub", meta: "CM", role: "main" }],
+  tester: [{ label: "InactiveSub", meta: "", role: "main" }],
+  auto: [{ label: "AutoSub", meta: "", role: "main" }],
+  bogus: [{ label: "BogusSub", meta: "", role: "main" }],
+  fast: "not-an-array",
+  explorer: { label: "NotAList", meta: "", role: "main" },
+  plan: null,
 };
-secondSanitizeCfg.fallbacks = {
-  code: [{ label: "Code2", meta: "" }, { label: "F1", meta: "M1" }, { label: "F2", meta: "M2" }],
-};
-assert.equal(api.importConfig(JSON.stringify(secondSanitizeCfg)).ok, true);
-const sanitizedSecondModels = plain(api.getConfig().secondModels);
-assert.deepEqual(sanitizedSecondModels.review, { label: "Rev2", meta: "Prov C" });
-assert.deepEqual(sanitizedSecondModels.code, { label: "Code2", meta: "" });
-assert.equal(Object.prototype.hasOwnProperty.call(sanitizedSecondModels, "plan"), false);
-assert.equal(sanitizedSecondModels.explorer.label.length, 120);
-assert.equal(sanitizedSecondModels.explorer.meta.length, 120);
-assert.equal(Object.prototype.hasOwnProperty.call(sanitizedSecondModels, "tester"), false);
-assert.equal(Object.prototype.hasOwnProperty.call(sanitizedSecondModels, "auto"), false);
-assert.equal(Object.prototype.hasOwnProperty.call(sanitizedSecondModels, "fast"), false);
-assert.equal(Object.prototype.hasOwnProperty.call(sanitizedSecondModels, "bogus"), false);
-assert.deepEqual(plain(api.getConfig().fallbacks.code), [
-  { label: "F1", meta: "M1" },
-  { label: "F2", meta: "M2" },
+assert.equal(api.importConfig(JSON.stringify(subSanitizeCfg)).ok, true);
+const sanitizedSubagents = plain(api.getConfig().subagents);
+assert.deepEqual(sanitizedSubagents.review, [
+  { label: "Rev2", meta: "Prov C", role: "failover" },
+  { label: "Rev2", meta: "Other", role: "main" },
+  { label: "NoRole", meta: "", role: "main" },
+  { label: "InvalidRole", meta: "M", role: "main" },
+  { label: "UpperRole", meta: "M", role: "main" },
+  { label: "ValidMain", meta: "M", role: "main" },
 ]);
+assert.equal(sanitizedSubagents.review.length, 6);
+assert.deepEqual(sanitizedSubagents.code, [
+  { label: "C".repeat(120), meta: "M".repeat(120), role: "failover" },
+  { label: "Trimmed", meta: "Meta", role: "main" },
+]);
+assert.equal(sanitizedSubagents.code[0].label.length, 120);
+assert.equal(sanitizedSubagents.code[0].meta.length, 120);
+assert.deepEqual(sanitizedSubagents.orchestrator, [{ label: "OrchSub", meta: "", role: "failover" }]);
+assert.deepEqual(sanitizedSubagents["custom-audit"], [{ label: "CustomSub", meta: "CM", role: "main" }]);
+for (const droppedId of ["tester", "auto", "bogus", "fast", "explorer", "plan"]) {
+  assert.equal(
+    Object.prototype.hasOwnProperty.call(sanitizedSubagents, droppedId),
+    false,
+    `${droppedId} subagents should be dropped`,
+  );
+}
+assert.deepEqual(Object.keys(sanitizedSubagents).sort(), ["code", "custom-audit", "orchestrator", "review"]);
+assert.deepEqual(JSON.parse(api.exportConfig()).subagents, sanitizedSubagents);
 
-// secondModels sanitize: invalid shapes dropped; non-string meta normalized to empty string
-const secondInvalidCfg = JSON.parse(initialConfigJson);
-secondInvalidCfg.models = {
-  plan: { label: "P", meta: "M" },
-  code: { label: "C", meta: "M" },
-  review: { label: "R", meta: "M" },
-  tester: { label: "T", meta: "M" },
-  fast: { label: "F", meta: "M" },
-  explorer: { label: "E", meta: "M" },
-  orchestrator: { label: "O", meta: "M" },
+// subagents config: max 8 entries per category, order preserved
+const maxSubCfg = JSON.parse(initialConfigJson);
+maxSubCfg.models = { code: { label: "Code", meta: "P" } };
+maxSubCfg.subagents = {
+  code: Array.from({ length: 12 }, (_, i) => ({
+    label: `S${i + 1}`,
+    meta: `M${i + 1}`,
+    role: i % 2 === 0 ? "main" : "failover",
+  })),
 };
-secondInvalidCfg.secondModels = {
-  plan: { meta: "nometa" },
-  code: { label: "   " },
-  review: { label: 123, meta: "x" },
-  tester: [{ label: "Arr" }],
-  fast: "string",
-  explorer: null,
-  orchestrator: { label: "MetaNum", meta: 42 },
-  auto: { label: "Auto2", meta: "" },
-  bogus: { label: "Bogus2", meta: "" },
+assert.equal(api.importConfig(JSON.stringify(maxSubCfg)).ok, true);
+const maxSanitized = plain(api.getConfig().subagents.code);
+assert.equal(maxSanitized.length, 8);
+assert.deepEqual(maxSanitized.map((entry) => entry.label), ["S1", "S2", "S3", "S4", "S5", "S6", "S7", "S8"]);
+assert.deepEqual(maxSanitized.map((entry) => entry.meta), ["M1", "M2", "M3", "M4", "M5", "M6", "M7", "M8"]);
+assert.deepEqual(maxSanitized.map((entry) => entry.role), [
+  "main",
+  "failover",
+  "main",
+  "failover",
+  "main",
+  "failover",
+  "main",
+  "failover",
+]);
+assert.deepEqual(maxSanitized[0], { label: "S1", meta: "M1", role: "main" });
+assert.deepEqual(maxSanitized[7], { label: "S8", meta: "M8", role: "failover" });
+
+// subagents config: non-object/array containers reset to {}, non-array category lists dropped, empty lists omitted
+const subContainerArrayCfg = JSON.parse(initialConfigJson);
+subContainerArrayCfg.subagents = [{ label: "X", meta: "", role: "main" }];
+assert.equal(api.importConfig(JSON.stringify(subContainerArrayCfg)).ok, true);
+assert.deepEqual(plain(api.getConfig().subagents), {});
+const subContainerJunkCfg = JSON.parse(initialConfigJson);
+subContainerJunkCfg.subagents = "junk";
+assert.equal(api.importConfig(JSON.stringify(subContainerJunkCfg)).ok, true);
+assert.deepEqual(plain(api.getConfig().subagents), {});
+const subNonArrayListCfg = JSON.parse(initialConfigJson);
+subNonArrayListCfg.models = { code: { label: "C", meta: "M" } };
+subNonArrayListCfg.subagents = {
+  code: { label: "X", meta: "", role: "main" },
+  review: "nope",
+  plan: 42,
+  explorer: [],
 };
-assert.equal(api.importConfig(JSON.stringify(secondInvalidCfg)).ok, true);
-const invalidSecondModels = plain(api.getConfig().secondModels);
-assert.equal(Object.prototype.hasOwnProperty.call(invalidSecondModels, "plan"), false);
-assert.equal(Object.prototype.hasOwnProperty.call(invalidSecondModels, "code"), false);
-assert.equal(Object.prototype.hasOwnProperty.call(invalidSecondModels, "review"), false);
-assert.equal(Object.prototype.hasOwnProperty.call(invalidSecondModels, "tester"), false);
-assert.equal(Object.prototype.hasOwnProperty.call(invalidSecondModels, "fast"), false);
-assert.equal(Object.prototype.hasOwnProperty.call(invalidSecondModels, "explorer"), false);
-assert.equal(Object.prototype.hasOwnProperty.call(invalidSecondModels, "auto"), false);
-assert.equal(Object.prototype.hasOwnProperty.call(invalidSecondModels, "bogus"), false);
-assert.deepEqual(invalidSecondModels.orchestrator, { label: "MetaNum", meta: "" });
-assert.deepEqual(Object.keys(invalidSecondModels), ["orchestrator"]);
+assert.equal(api.importConfig(JSON.stringify(subNonArrayListCfg)).ok, true);
+assert.deepEqual(plain(api.getConfig().subagents), {});
+assert.equal(Object.prototype.hasOwnProperty.call(api.getConfig().subagents, "explorer"), false);
 
-// secondModels sanitize: non-object containers reset to {}
-const secondArrayCfg = JSON.parse(initialConfigJson);
-secondArrayCfg.models = { code: { label: "C", meta: "M" } };
-secondArrayCfg.secondModels = ["code"];
-assert.equal(api.importConfig(JSON.stringify(secondArrayCfg)).ok, true);
-assert.deepEqual(plain(api.getConfig().secondModels), {});
-const secondJunkCfg = JSON.parse(initialConfigJson);
-secondJunkCfg.secondModels = "junk";
-assert.equal(api.importConfig(JSON.stringify(secondJunkCfg)).ok, true);
-assert.deepEqual(plain(api.getConfig().secondModels), {});
+// subagents export/import round-trip; explicit subagents take precedence over legacy keys
+const subRoundTripCfg = JSON.parse(initialConfigJson);
+subRoundTripCfg.models = {
+  review: { label: "Rev", meta: "Prov A" },
+  code: { label: "Code", meta: "Prov B" },
+};
+subRoundTripCfg.subagents = {
+  review: [
+    { label: "Rev2", meta: "Prov C", role: "main" },
+    { label: "F1", meta: "M1", role: "failover" },
+  ],
+  code: [{ label: "C1", meta: "M2", role: "failover" }],
+};
+subRoundTripCfg.secondModels = { review: { label: "LegacyIgnored", meta: "X" } };
+subRoundTripCfg.fallbacks = { code: [{ label: "LegacyFallback", meta: "Y" }] };
+subRoundTripCfg.dualModels = { review: true, code: true };
+assert.equal(api.importConfig(JSON.stringify(subRoundTripCfg)).ok, true);
+const subRoundTripExported = api.exportConfig();
+const subRoundTripParsed = JSON.parse(subRoundTripExported);
+assert.deepEqual(subRoundTripParsed.subagents, {
+  review: [
+    { label: "Rev2", meta: "Prov C", role: "main" },
+    { label: "F1", meta: "M1", role: "failover" },
+  ],
+  code: [{ label: "C1", meta: "M2", role: "failover" }],
+});
+for (const legacyKey of ["secondModels", "fallbacks", "dualModels"]) {
+  assert.equal(Object.prototype.hasOwnProperty.call(subRoundTripParsed, legacyKey), false);
+  assert.equal(Object.prototype.hasOwnProperty.call(api.getConfig(), legacyKey), false);
+}
+assert.equal(api.importConfig(subRoundTripExported).ok, true);
+assert.deepEqual(plain(api.getConfig().subagents), subRoundTripParsed.subagents);
 
-// legacy dualModels migration: dual true + fallback -> first fallback becomes second primary and leaves the chain
+// explicit empty subagents {} also wins over legacy keys (all categories)
+const subEmptyPrecedenceCfg = JSON.parse(initialConfigJson);
+subEmptyPrecedenceCfg.models = { review: { label: "Rev", meta: "Prov A" } };
+subEmptyPrecedenceCfg.subagents = {};
+subEmptyPrecedenceCfg.secondModels = { review: { label: "S1", meta: "MS" } };
+subEmptyPrecedenceCfg.fallbacks = { review: [{ label: "F1", meta: "M1" }] };
+subEmptyPrecedenceCfg.dualModels = { review: true };
+assert.equal(api.importConfig(JSON.stringify(subEmptyPrecedenceCfg)).ok, true);
+assert.deepEqual(plain(api.getConfig().subagents), {});
+const subEmptyPrecedenceExport = JSON.parse(api.exportConfig());
+assert.deepEqual(subEmptyPrecedenceExport.subagents, {});
+for (const legacyKey of ["secondModels", "fallbacks", "dualModels"]) {
+  assert.equal(Object.prototype.hasOwnProperty.call(subEmptyPrecedenceExport, legacyKey), false);
+}
+
+// localStorage load sanitization of subagents (dedupe, meta normalization, inactive/auto dropped, legacy precedence)
+const freshSubLoaded = loadFreshAddon({
+  "t3code:coding-modes:v2": JSON.stringify({
+    models: { review: { label: "Rev", meta: "Prov A" } },
+    subagents: {
+      review: [
+        { label: " Rev2 ", meta: "Prov C", role: "failover" },
+        { label: "rev2", meta: "prov c", role: "main" },
+        { label: "MetaNum", meta: 42 },
+      ],
+      bogus: [{ label: "BogusSecond", meta: "", role: "main" }],
+      auto: [{ label: "AutoSub", meta: "", role: "main" }],
+      plan: "junk",
+    },
+    secondModels: { review: { label: "LegacySecond", meta: "L" } },
+    fallbacks: { review: [{ label: "LegacyFallback", meta: "L" }] },
+    dualModels: { review: true },
+  }),
+});
+assert.deepEqual(plain(freshSubLoaded.api.getConfig().subagents), {
+  review: [
+    { label: "Rev2", meta: "Prov C", role: "failover" },
+    { label: "MetaNum", meta: "", role: "main" },
+  ],
+});
+const freshSubExport = JSON.parse(freshSubLoaded.api.exportConfig());
+for (const legacyKey of ["secondModels", "fallbacks", "dualModels"]) {
+  assert.equal(Object.prototype.hasOwnProperty.call(freshSubExport, legacyKey), false);
+}
+assert.deepEqual(freshSubExport.subagents, {
+  review: [
+    { label: "Rev2", meta: "Prov C", role: "failover" },
+    { label: "MetaNum", meta: "", role: "main" },
+  ],
+});
+
+// legacy migration: secondModels -> main, fallbacks -> failover, primary-equal/invalid entries skipped
+const legacyComboCfg = JSON.parse(initialConfigJson);
+legacyComboCfg.models = {
+  review: { label: "Rev", meta: "Prov A" },
+  code: { label: "Code", meta: "Prov B" },
+  plan: { label: "Plan", meta: "Prov P" },
+};
+delete legacyComboCfg.subagents;
+legacyComboCfg.secondModels = {
+  review: { label: " Rev2 ", meta: " Prov C " },
+  code: { label: "Code", meta: "Prov B" },
+  plan: { label: " Plan ", meta: " Prov P " },
+};
+legacyComboCfg.fallbacks = {
+  review: [
+    { label: "F1", meta: "M1" },
+    { label: "F2", meta: "M2" },
+    { label: "f1", meta: "m1" },
+  ],
+  code: [
+    { label: "Code", meta: "Prov B" },
+    { label: "C1", meta: "M3" },
+  ],
+};
+assert.equal(api.importConfig(JSON.stringify(legacyComboCfg)).ok, true);
+assert.deepEqual(plain(api.getConfig().subagents), {
+  review: [
+    { label: "Rev2", meta: "Prov C", role: "main" },
+    { label: "F1", meta: "M1", role: "failover" },
+    { label: "F2", meta: "M2", role: "failover" },
+  ],
+  code: [{ label: "C1", meta: "M3", role: "failover" }],
+});
+const legacyComboExport = JSON.parse(api.exportConfig());
+for (const legacyKey of ["secondModels", "fallbacks", "dualModels"]) {
+  assert.equal(Object.prototype.hasOwnProperty.call(legacyComboExport, legacyKey), false);
+  assert.equal(Object.prototype.hasOwnProperty.call(api.getConfig(), legacyKey), false);
+}
+
+// legacy dualModels true + fallbacks: first valid fallback promoted to main, rest failover
 const legacyDualCfg = JSON.parse(initialConfigJson);
 legacyDualCfg.models = {
   review: { label: "Rev", meta: "Prov A" },
   code: { label: "Code", meta: "Prov B" },
+  plan: { label: "Plan", meta: "Prov P" },
 };
-legacyDualCfg.dualModels = { review: true, code: false };
+delete legacyDualCfg.subagents;
+legacyDualCfg.dualModels = { review: true, code: false, plan: true };
 legacyDualCfg.fallbacks = {
-  review: [{ label: "F1", meta: "M1" }, { label: "F2", meta: "M2" }],
-  code: [{ label: "C1", meta: "M3" }],
+  review: [
+    null,
+    { label: 123, meta: "x" },
+    { label: "   ", meta: "" },
+    { label: "Rev", meta: "Prov A" },
+    { label: "F1", meta: "M1" },
+    { label: "F2", meta: "M2" },
+  ],
+  code: [
+    { label: "C1", meta: "M3" },
+    { label: "C2", meta: "M4" },
+  ],
+  plan: [],
 };
 assert.equal(api.importConfig(JSON.stringify(legacyDualCfg)).ok, true);
-assert.deepEqual(plain(api.getConfig().secondModels), { review: { label: "F1", meta: "M1" } });
-assert.deepEqual(plain(api.getConfig().fallbacks), {
-  review: [{ label: "F2", meta: "M2" }],
-  code: [{ label: "C1", meta: "M3" }],
+assert.deepEqual(plain(api.getConfig().subagents), {
+  review: [
+    { label: "F1", meta: "M1", role: "main" },
+    { label: "F2", meta: "M2", role: "failover" },
+  ],
+  code: [
+    { label: "C1", meta: "M3", role: "failover" },
+    { label: "C2", meta: "M4", role: "failover" },
+  ],
 });
-assert.equal(Object.prototype.hasOwnProperty.call(api.getConfig(), "dualModels"), false);
-assert.equal(Object.prototype.hasOwnProperty.call(JSON.parse(api.exportConfig()), "dualModels"), false);
+assert.equal(Object.prototype.hasOwnProperty.call(api.getConfig().subagents, "plan"), false);
 
-// legacy dualModels migration: dual true without fallback (or dual false) does not create secondModels
-const legacyNoFallbackCfg = JSON.parse(initialConfigJson);
-legacyNoFallbackCfg.models = { review: { label: "Rev", meta: "Prov A" } };
-legacyNoFallbackCfg.dualModels = { review: true };
-legacyNoFallbackCfg.fallbacks = {};
-assert.equal(api.importConfig(JSON.stringify(legacyNoFallbackCfg)).ok, true);
-assert.deepEqual(plain(api.getConfig().secondModels), {});
-assert.deepEqual(plain(api.getConfig().fallbacks), {});
-
-// legacy dualModels migration: primary-equal entries are skipped; valid first fallback is promoted
-const legacyPrimaryFallbackCfg = JSON.parse(initialConfigJson);
-legacyPrimaryFallbackCfg.models = { review: { label: "Rev", meta: "Prov A" } };
-legacyPrimaryFallbackCfg.dualModels = { review: true };
-legacyPrimaryFallbackCfg.fallbacks = {
-  review: [{ label: "Rev", meta: "Prov A" }, { label: "F1", meta: "M1" }, { label: "F2", meta: "M2" }],
+// legacy dualModels true without valid fallbacks: no subagents; primary-equal-only fallbacks skipped
+const legacyDualEmptyCfg = JSON.parse(initialConfigJson);
+legacyDualEmptyCfg.models = { review: { label: "Rev", meta: "Prov A" } };
+delete legacyDualEmptyCfg.subagents;
+legacyDualEmptyCfg.dualModels = { review: true };
+legacyDualEmptyCfg.fallbacks = {
+  review: [
+    { label: "Rev", meta: "Prov A" },
+    { label: " Rev ", meta: " Prov A " },
+  ],
 };
-assert.equal(api.importConfig(JSON.stringify(legacyPrimaryFallbackCfg)).ok, true);
-assert.deepEqual(plain(api.getConfig().secondModels), { review: { label: "F1", meta: "M1" } });
-assert.deepEqual(plain(api.getConfig().fallbacks), { review: [{ label: "F2", meta: "M2" }] });
+assert.equal(api.importConfig(JSON.stringify(legacyDualEmptyCfg)).ok, true);
+assert.deepEqual(plain(api.getConfig().subagents), {});
+const legacyDualNoFallbackCfg = JSON.parse(initialConfigJson);
+legacyDualNoFallbackCfg.models = { review: { label: "Rev", meta: "Prov A" } };
+delete legacyDualNoFallbackCfg.subagents;
+legacyDualNoFallbackCfg.dualModels = { review: true };
+legacyDualNoFallbackCfg.fallbacks = {};
+assert.equal(api.importConfig(JSON.stringify(legacyDualNoFallbackCfg)).ok, true);
+assert.deepEqual(plain(api.getConfig().subagents), {});
 
-// legacy dualModels migration: explicit secondModels take precedence; legacy map dropped from output
+// legacy dualModels true with explicit secondModels: secondModels main wins, fallbacks stay failover
 const legacyPrecedenceCfg = JSON.parse(initialConfigJson);
 legacyPrecedenceCfg.models = { review: { label: "Rev", meta: "Prov A" } };
+delete legacyPrecedenceCfg.subagents;
 legacyPrecedenceCfg.secondModels = { review: { label: "S1", meta: "MS" } };
 legacyPrecedenceCfg.dualModels = { review: true };
-legacyPrecedenceCfg.fallbacks = { review: [{ label: "F1", meta: "M1" }] };
+legacyPrecedenceCfg.fallbacks = { review: [{ label: "F1", meta: "M1" }, { label: "F2", meta: "M2" }] };
 assert.equal(api.importConfig(JSON.stringify(legacyPrecedenceCfg)).ok, true);
-assert.deepEqual(plain(api.getConfig().secondModels), { review: { label: "S1", meta: "MS" } });
-assert.deepEqual(plain(api.getConfig().fallbacks), { review: [{ label: "F1", meta: "M1" }] });
+assert.deepEqual(plain(api.getConfig().subagents.review), [
+  { label: "S1", meta: "MS", role: "main" },
+  { label: "F1", meta: "M1", role: "failover" },
+  { label: "F2", meta: "M2", role: "failover" },
+]);
 assert.equal(Object.prototype.hasOwnProperty.call(JSON.parse(api.exportConfig()), "dualModels"), false);
 
-// localStorage load: legacy dualModels migrated, secondModels sanitized, export has no dualModels
+// localStorage load legacy migration: dualModels/secondModels/fallbacks combined; old keys dropped from export
 const legacyLoaded = loadFreshAddon({
   "t3code:coding-modes:v2": JSON.stringify({
-    models: { review: { label: "Rev", meta: "Prov A" } },
+    models: {
+      review: { label: "Rev", meta: "Prov A" },
+      code: { label: "Code", meta: "Prov B" },
+    },
     dualModels: { review: true },
-    fallbacks: { review: [{ label: "F1", meta: "M1" }, { label: "F2", meta: "M2" }] },
-  }),
-});
-assert.deepEqual(plain(legacyLoaded.api.getConfig().secondModels), { review: { label: "F1", meta: "M1" } });
-assert.deepEqual(plain(legacyLoaded.api.getConfig().fallbacks), { review: [{ label: "F2", meta: "M2" }] });
-const legacyLoadedExport = JSON.parse(legacyLoaded.api.exportConfig());
-assert.equal(Object.prototype.hasOwnProperty.call(legacyLoadedExport, "dualModels"), false);
-assert.deepEqual(legacyLoadedExport.secondModels, { review: { label: "F1", meta: "M1" } });
-const freshSecondLoaded = loadFreshAddon({
-  "t3code:coding-modes:v2": JSON.stringify({
-    models: { review: { label: "Rev", meta: "Prov A" } },
-    secondModels: {
-      review: { label: "Rev2", meta: "Prov C" },
-      bogus: { label: "BogusSecond", meta: "" },
+    secondModels: { code: { label: "CSecond", meta: "MS" } },
+    fallbacks: {
+      review: [{ label: "F1", meta: "M1" }, { label: "F2", meta: "M2" }],
+      code: [{ label: "C1", meta: "M3" }],
     },
   }),
 });
-assert.deepEqual(plain(freshSecondLoaded.api.getConfig().secondModels), {
-  review: { label: "Rev2", meta: "Prov C" },
+assert.deepEqual(plain(legacyLoaded.api.getConfig().subagents), {
+  review: [
+    { label: "F1", meta: "M1", role: "main" },
+    { label: "F2", meta: "M2", role: "failover" },
+  ],
+  code: [
+    { label: "CSecond", meta: "MS", role: "main" },
+    { label: "C1", meta: "M3", role: "failover" },
+  ],
+});
+const legacyLoadedExport = JSON.parse(legacyLoaded.api.exportConfig());
+for (const legacyKey of ["secondModels", "fallbacks", "dualModels"]) {
+  assert.equal(Object.prototype.hasOwnProperty.call(legacyLoadedExport, legacyKey), false);
+}
+assert.deepEqual(legacyLoadedExport.subagents, {
+  review: [
+    { label: "F1", meta: "M1", role: "main" },
+    { label: "F2", meta: "M2", role: "failover" },
+  ],
+  code: [
+    { label: "CSecond", meta: "MS", role: "main" },
+    { label: "C1", meta: "M3", role: "failover" },
+  ],
 });
 
-// secondModels export/import round-trip includes secondModels (and still no dualModels)
-const secondRoundTripCfg = JSON.parse(initialConfigJson);
-secondRoundTripCfg.models = {
-  review: { label: "Rev", meta: "Prov A" },
-  code: { label: "Code", meta: "Prov B" },
-};
-secondRoundTripCfg.secondModels = { review: { label: "Rev2", meta: "Prov C" } };
-secondRoundTripCfg.fallbacks = { review: [{ label: "F1", meta: "M1" }] };
-assert.equal(api.importConfig(JSON.stringify(secondRoundTripCfg)).ok, true);
-const secondRoundTrip = api.exportConfig();
-const secondRoundTripParsed = JSON.parse(secondRoundTrip);
-assert.deepEqual(secondRoundTripParsed.secondModels, { review: { label: "Rev2", meta: "Prov C" } });
-assert.deepEqual(secondRoundTripParsed.fallbacks, { review: [{ label: "F1", meta: "M1" }] });
-assert.equal(Object.prototype.hasOwnProperty.call(secondRoundTripParsed, "dualModels"), false);
-assert.equal(api.importConfig(secondRoundTrip).ok, true);
-assert.deepEqual(plain(api.getConfig().secondModels), { review: { label: "Rev2", meta: "Prov C" } });
+// legacy migration when raw.subagents is a junk container falls back to secondModels/fallbacks
+const legacyJunkSubCfg = JSON.parse(initialConfigJson);
+legacyJunkSubCfg.models = { review: { label: "Rev", meta: "Prov A" } };
+legacyJunkSubCfg.subagents = ["junk"];
+legacyJunkSubCfg.fallbacks = { review: [{ label: "F1", meta: "M1" }] };
+assert.equal(api.importConfig(JSON.stringify(legacyJunkSubCfg)).ok, true);
+assert.deepEqual(plain(api.getConfig().subagents), {
+  review: [{ label: "F1", meta: "M1", role: "failover" }],
+});
 
-// secondModelFor / dualModelEnabled: no second -> false; primary+second -> true; missing primary -> false; fallback-independent
-assert.equal(api.importConfig(initialConfigJson).ok, true);
-assert.equal(api.secondModelFor("review"), null);
-assert.equal(api.dualModelEnabled("review"), false);
-const secondNoFallbackCfg = JSON.parse(initialConfigJson);
-secondNoFallbackCfg.models = {
-  review: { label: "Rev", meta: "Prov A" },
-  code: { label: "Code", meta: "Prov B" },
+// explicit subagents equal to the category primary are dropped via unified modelEntryKey
+// (case-insensitive label, meta-normalized so A·B and A · B match)
+const explicitPrimaryFilterCfg = JSON.parse(initialConfigJson);
+explicitPrimaryFilterCfg.models = { review: { label: "Gemini Neon", meta: "A · B" } };
+explicitPrimaryFilterCfg.subagents = {
+  review: [
+    { label: " Gemini Neon ", meta: "a·b", role: "main" },
+    { label: "gemini neon", meta: "A·B", role: "failover" },
+    { label: "GEMINI NEON", meta: "a · b", role: "failover" },
+    { label: "Gemini Neon", meta: "Other", role: "main" },
+    { label: "Gemini Spark", meta: "A·B", role: "failover" },
+    { label: "", meta: "x", role: "main" },
+  ],
 };
-secondNoFallbackCfg.secondModels = { review: { label: "Rev2", meta: "Prov C" } };
-secondNoFallbackCfg.fallbacks = {};
-assert.equal(api.importConfig(JSON.stringify(secondNoFallbackCfg)).ok, true);
-assert.deepEqual(plain(api.secondModelFor("review")), { label: "Rev2", meta: "Prov C" });
-assert.equal(api.secondModelFor("code"), null);
-assert.equal(api.secondModelFor("auto"), null);
-assert.equal(api.secondModelFor("unknown"), null);
-assert.equal(api.dualModelEnabled("review"), true);
-assert.equal(api.dualModelEnabled("code"), false);
-assert.equal(api.dualModelEnabled("unknown"), false);
-const secondNoPrimaryCfg = JSON.parse(initialConfigJson);
-secondNoPrimaryCfg.models = { review: null, code: { label: "Code", meta: "Prov B" } };
-secondNoPrimaryCfg.secondModels = { review: { label: "Rev2", meta: "Prov C" } };
-assert.equal(api.importConfig(JSON.stringify(secondNoPrimaryCfg)).ok, true);
-assert.deepEqual(plain(api.secondModelFor("review")), { label: "Rev2", meta: "Prov C" });
-assert.equal(api.dualModelEnabled("review"), false);
-const fallbackOnlySecondCfg = JSON.parse(initialConfigJson);
-fallbackOnlySecondCfg.models = { review: { label: "Rev", meta: "Prov A" } };
-fallbackOnlySecondCfg.secondModels = {};
-fallbackOnlySecondCfg.fallbacks = { review: [{ label: "F1", meta: "M1" }] };
-assert.equal(api.importConfig(JSON.stringify(fallbackOnlySecondCfg)).ok, true);
-assert.equal(api.secondModelFor("review"), null);
-assert.equal(api.dualModelEnabled("review"), false);
-const secondSelectionCtx = loadFreshAddon({
+assert.equal(api.importConfig(JSON.stringify(explicitPrimaryFilterCfg)).ok, true);
+assert.deepEqual(plain(api.getConfig().subagents.review), [
+  { label: "Gemini Neon", meta: "Other", role: "main" },
+  { label: "Gemini Spark", meta: "A·B", role: "failover" },
+]);
+assert.deepEqual(plain(api.subagentEntriesFor("review")).map((entry) => entry.label), [
+  "Gemini Neon",
+  "Gemini Spark",
+]);
+assert.deepEqual(plain(api.mainSubagents("review")), [{ label: "Gemini Neon", meta: "Other", role: "main" }]);
+assert.deepEqual(plain(api.failoverSubagents("review")), [{ label: "Gemini Spark", meta: "A·B", role: "failover" }]);
+
+// explicit subagents with empty primary meta: only same label+empty meta is dropped
+const explicitEmptyMetaCfg = JSON.parse(initialConfigJson);
+explicitEmptyMetaCfg.models = { review: { label: "Model One", meta: "" } };
+explicitEmptyMetaCfg.subagents = {
+  review: [
+    { label: " model one ", meta: "", role: "main" },
+    { label: "Model One", meta: "Provider", role: "main" },
+  ],
+};
+assert.equal(api.importConfig(JSON.stringify(explicitEmptyMetaCfg)).ok, true);
+assert.deepEqual(plain(api.getConfig().subagents.review), [
+  { label: "Model One", meta: "Provider", role: "main" },
+]);
+
+// legacy migration primary skip aligned with unified modelEntryKey (case-insensitive + meta normalized)
+const legacyPrimaryMetaCfg = JSON.parse(initialConfigJson);
+legacyPrimaryMetaCfg.models = { review: { label: "Gemini Neon", meta: "A · B" } };
+delete legacyPrimaryMetaCfg.subagents;
+legacyPrimaryMetaCfg.secondModels = { review: { label: " GEMINI NEON ", meta: "a·b" } };
+legacyPrimaryMetaCfg.fallbacks = {
+  review: [
+    { label: "gemini neon", meta: "A·B" },
+    { label: "Gemini Spark", meta: "A·B" },
+  ],
+};
+assert.equal(api.importConfig(JSON.stringify(legacyPrimaryMetaCfg)).ok, true);
+assert.deepEqual(plain(api.getConfig().subagents.review), [
+  { label: "Gemini Spark", meta: "A·B", role: "failover" },
+]);
+
+// unified modelEntryKey dedupe: label case-insensitive, meta normalized (A·B == A · B)
+const unifiedDedupeCfg = JSON.parse(initialConfigJson);
+unifiedDedupeCfg.models = { review: { label: "Rev", meta: "Prov A" } };
+unifiedDedupeCfg.subagents = {
+  review: [
+    { label: "gemini neon", meta: "A·B", role: "main" },
+    { label: "Gemini Neon", meta: "A · B", role: "failover" },
+    { label: "GEMINI NEON", meta: "a · b", role: "failover" },
+    { label: "Gemini Neon", meta: "Other", role: "failover" },
+    { label: "Gemini Neon", meta: "", role: "main" },
+  ],
+};
+assert.equal(api.importConfig(JSON.stringify(unifiedDedupeCfg)).ok, true);
+assert.deepEqual(plain(api.getConfig().subagents.review), [
+  { label: "gemini neon", meta: "A·B", role: "main" },
+  { label: "Gemini Neon", meta: "Other", role: "failover" },
+  { label: "Gemini Neon", meta: "", role: "main" },
+]);
+assert.deepEqual(plain(api.subagentEntriesFor("review")).map((entry) => entry.role), [
+  "main",
+  "failover",
+  "main",
+]);
+
+// localStorage load path applies the same explicit primary filter and unified dedupe
+const loadedPrimaryFilter = loadFreshAddon({
+  "t3code:coding-modes:v2": JSON.stringify({
+    models: { review: { label: "Gemini Neon", meta: "A · B" } },
+    subagents: {
+      review: [
+        { label: "gemini neon", meta: "A·B", role: "failover" },
+        { label: "Gemini Neon", meta: "A·B", role: "main" },
+        { label: "Gemini Neon", meta: "Other", role: "main" },
+      ],
+    },
+  }),
+});
+assert.deepEqual(plain(loadedPrimaryFilter.api.getConfig().subagents.review), [
+  { label: "Gemini Neon", meta: "Other", role: "main" },
+]);
+
+// helpers: subagentEntriesFor/mainSubagents/failoverSubagents preserve order, role normalization, fallbackListFor only failover
+const helperCfg = JSON.parse(initialConfigJson);
+helperCfg.models = { review: { label: "Rev", meta: "Prov A" } };
+helperCfg.subagents = {
+  review: [
+    { label: "M1", meta: "B", role: "main" },
+    { label: "F1", meta: "C", role: "failover" },
+    { label: "M2", meta: "D", role: "main" },
+    { label: "F2", meta: "E", role: "failover" },
+  ],
+};
+assert.equal(api.importConfig(JSON.stringify(helperCfg)).ok, true);
+assert.deepEqual(plain(api.subagentEntriesFor("review")), [
+  { label: "M1", meta: "B", role: "main" },
+  { label: "F1", meta: "C", role: "failover" },
+  { label: "M2", meta: "D", role: "main" },
+  { label: "F2", meta: "E", role: "failover" },
+]);
+assert.deepEqual(plain(api.mainSubagents("review")), [
+  { label: "M1", meta: "B", role: "main" },
+  { label: "M2", meta: "D", role: "main" },
+]);
+assert.deepEqual(plain(api.failoverSubagents("review")), [
+  { label: "F1", meta: "C", role: "failover" },
+  { label: "F2", meta: "E", role: "failover" },
+]);
+assert.equal(api.subagentsEnabled("review"), true);
+assert.equal(api.runAllMainEnabled("review"), true);
+assert.deepEqual(plain(api.fallbackListFor("review")), [
+  { label: "F1", meta: "C" },
+  { label: "F2", meta: "E" },
+]);
+assert.equal(api.subagentsEnabled("code"), false);
+assert.equal(api.runAllMainEnabled("code"), false);
+assert.deepEqual(plain(api.fallbackListFor("code")), []);
+assert.equal(api.subagentsEnabled("auto"), false);
+assert.equal(api.runAllMainEnabled("unknown"), false);
+assert.deepEqual(plain(api.subagentEntriesFor("auto")), []);
+assert.deepEqual(plain(api.subagentEntriesFor(undefined)), []);
+assert.deepEqual(plain(api.mainSubagents("unknown")), []);
+assert.deepEqual(plain(api.failoverSubagents("unknown")), []);
+
+const onlyFailoverCfg = JSON.parse(initialConfigJson);
+onlyFailoverCfg.models = { review: { label: "Rev", meta: "Prov A" } };
+onlyFailoverCfg.subagents = { review: [{ label: "F1", meta: "C", role: "failover" }] };
+assert.equal(api.importConfig(JSON.stringify(onlyFailoverCfg)).ok, true);
+assert.equal(api.subagentsEnabled("review"), true);
+assert.equal(api.runAllMainEnabled("review"), false);
+assert.deepEqual(plain(api.mainSubagents("review")), []);
+assert.deepEqual(plain(api.failoverSubagents("review")), [{ label: "F1", meta: "C", role: "failover" }]);
+assert.deepEqual(plain(api.fallbackListFor("review")), [{ label: "F1", meta: "C" }]);
+
+const onlyMainCfg = JSON.parse(initialConfigJson);
+onlyMainCfg.models = { review: { label: "Rev", meta: "Prov A" } };
+onlyMainCfg.subagents = { review: [{ label: "M1", meta: "B", role: "main" }] };
+assert.equal(api.importConfig(JSON.stringify(onlyMainCfg)).ok, true);
+assert.equal(api.subagentsEnabled("review"), true);
+assert.equal(api.runAllMainEnabled("review"), true);
+assert.deepEqual(plain(api.mainSubagents("review")), [{ label: "M1", meta: "B", role: "main" }]);
+assert.deepEqual(plain(api.failoverSubagents("review")), []);
+assert.deepEqual(plain(api.fallbackListFor("review")), []);
+
+const roleCaseCfg = JSON.parse(initialConfigJson);
+roleCaseCfg.models = { review: { label: "Rev", meta: "Prov A" } };
+roleCaseCfg.subagents = {
+  review: [
+    { label: "Upper", meta: "", role: "FAILOVER" },
+    { label: "Mixed", meta: "", role: "Failover" },
+    { label: "Lower", meta: "", role: "failover" },
+    { label: "Missing", meta: "" },
+    { label: "NullRole", meta: "", role: null },
+    { label: "NumRole", meta: "", role: 7 },
+  ],
+};
+assert.equal(api.importConfig(JSON.stringify(roleCaseCfg)).ok, true);
+assert.deepEqual(plain(api.subagentEntriesFor("review")).map((entry) => entry.role), [
+  "main",
+  "main",
+  "failover",
+  "main",
+  "main",
+  "main",
+]);
+assert.deepEqual(plain(api.mainSubagents("review")).map((entry) => entry.label), [
+  "Upper",
+  "Mixed",
+  "Missing",
+  "NullRole",
+  "NumRole",
+]);
+assert.deepEqual(plain(api.failoverSubagents("review")).map((entry) => entry.label), ["Lower"]);
+
+const removedHelperCfg = JSON.parse(initialConfigJson);
+removedHelperCfg.removedModes = ["review"];
+removedHelperCfg.models = { review: { label: "Rev", meta: "Prov A" } };
+removedHelperCfg.subagents = { review: [{ label: "M1", meta: "B", role: "main" }] };
+assert.equal(api.importConfig(JSON.stringify(removedHelperCfg)).ok, true);
+assert.deepEqual(plain(api.subagentEntriesFor("review")), []);
+assert.equal(api.subagentsEnabled("review"), false);
+assert.equal(api.runAllMainEnabled("review"), false);
+
+// selectModelWithFallback: rotates only failover subagents, preserving main subagents
+const selectionMainCtx = loadFreshAddon({
   "t3code:coding-modes:v2": JSON.stringify({
     mode: "code",
     models: { code: { label: "Primary", meta: "A" } },
-    secondModels: { code: { label: "Second", meta: "B" } },
+    subagents: {
+      code: [
+        { label: "M1", meta: "MM1", role: "main" },
+        { label: "F1", meta: "MF1", role: "failover" },
+        { label: "M2", meta: "MM2", role: "main" },
+        { label: "F2", meta: "MF2", role: "failover" },
+      ],
+    },
   }),
-  "t3code:coding-modes:models:v1": JSON.stringify([{ label: "Second", meta: "B" }]),
+  "t3code:coding-modes:models:v1": JSON.stringify([
+    { label: "M1", meta: "MM1" },
+    { label: "F1", meta: "MF1" },
+    { label: "F2", meta: "MF2" },
+  ]),
 });
-assert.equal(await secondSelectionCtx.api.selectModelWithFallback("code", { quiet: true }), false);
-assert.deepEqual(plain(secondSelectionCtx.api.getConfig().models.code), { label: "Primary", meta: "A" });
+assert.equal(await selectionMainCtx.api.selectModelWithFallback("code", { quiet: true }), true);
+assert.deepEqual(plain(selectionMainCtx.api.getConfig().models.code), { label: "F1", meta: "MF1" });
+assert.deepEqual(plain(selectionMainCtx.api.getConfig().subagents.code), [
+  { label: "M1", meta: "MM1", role: "main" },
+  { label: "Primary", meta: "A", role: "failover" },
+  { label: "M2", meta: "MM2", role: "main" },
+  { label: "F2", meta: "MF2", role: "failover" },
+]);
+const selectionMainStats = selectionMainCtx.api.getBridgeStats();
+assert.equal(selectionMainStats.failovers, 1);
+assert.equal(selectionMainStats.recentFailovers.length, 1);
+assert.equal(selectionMainStats.recentFailovers[0].from, "Primary");
+assert.equal(selectionMainStats.recentFailovers[0].to, "F1");
+assert.equal(selectionMainStats.recentFailovers[0].reason, "selection-fallback");
+assert.equal(selectionMainStats.recentFailovers[0].category, "code");
+assert.deepEqual(plain(selectionMainCtx.api.mainSubagents("code")), [
+  { label: "M1", meta: "MM1", role: "main" },
+  { label: "M2", meta: "MM2", role: "main" },
+]);
+assert.deepEqual(plain(selectionMainCtx.api.fallbackListFor("code")), [
+  { label: "Primary", meta: "A" },
+  { label: "F2", meta: "MF2" },
+]);
 
-// delegationModelLines: primary-only format
-const formatPrimaryOnlyCfg = JSON.parse(initialConfigJson);
-formatPrimaryOnlyCfg.models = { review: { label: "Gemini Hydrogen", meta: "Antigravity" } };
-formatPrimaryOnlyCfg.secondModels = {};
-formatPrimaryOnlyCfg.fallbacks = {};
-assert.equal(api.importConfig(JSON.stringify(formatPrimaryOnlyCfg)).ok, true);
-assert.deepEqual(plain(api.delegationModelLines()), [
+const mainOnlySelectionCtx = loadFreshAddon({
+  "t3code:coding-modes:v2": JSON.stringify({
+    mode: "code",
+    models: { code: { label: "Primary", meta: "A" } },
+    subagents: { code: [{ label: "M1", meta: "MM1", role: "main" }] },
+  }),
+  "t3code:coding-modes:models:v1": JSON.stringify([{ label: "M1", meta: "MM1" }]),
+});
+assert.equal(await mainOnlySelectionCtx.api.selectModelWithFallback("code", { quiet: true }), false);
+assert.deepEqual(plain(mainOnlySelectionCtx.api.getConfig().models.code), { label: "Primary", meta: "A" });
+assert.deepEqual(plain(mainOnlySelectionCtx.api.getConfig().subagents.code), [
+  { label: "M1", meta: "MM1", role: "main" },
+]);
+assert.equal(mainOnlySelectionCtx.api.getBridgeStats().failovers, 0);
+
+api.resetBridgeStats();
+assert.equal(api.importConfig(JSON.stringify(onlyMainCfg)).ok, true);
+assert.equal(await api.selectModelWithFallback("review", { quiet: true }), true);
+assert.deepEqual(plain(api.getConfig().models.review), { label: "Rev", meta: "Prov A" });
+assert.deepEqual(plain(api.getConfig().subagents.review), [{ label: "M1", meta: "B", role: "main" }]);
+assert.equal(api.getBridgeStats().failovers, 0);
+assert.deepEqual(plain(api.getBridgeStats().recentFailovers), []);
+
+// runtime failover (handleIncomingFrameForFailover + failoverNextModel) rotates only failover subagents, keeps mains
+api.resetBridgeStats();
+const runtimeMainCfg = JSON.parse(initialConfigJson);
+runtimeMainCfg.mode = "code";
+runtimeMainCfg.models = { code: { label: "Primary", meta: "A" } };
+runtimeMainCfg.subagents = {
+  code: [
+    { label: "M1", meta: "MM1", role: "main" },
+    { label: "F1", meta: "MF1", role: "failover" },
+    { label: "M2", meta: "MM2", role: "main" },
+    { label: "F2", meta: "MF2", role: "failover" },
+  ],
+};
+assert.equal(api.importConfig(JSON.stringify(runtimeMainCfg)).ok, true);
+assert.equal(
+  api.handleIncomingFrameForFailover(
+    JSON.stringify({ type: "run.updated", status: "failed", runId: "main-run-1", modelSelection: {} }),
+  ),
+  true,
+);
+assert.deepEqual(plain(api.getConfig().models.code), { label: "F1", meta: "MF1" });
+assert.deepEqual(plain(api.getConfig().subagents.code), [
+  { label: "M1", meta: "MM1", role: "main" },
+  { label: "F2", meta: "MF2", role: "failover" },
+  { label: "M2", meta: "MM2", role: "main" },
+  { label: "Primary", meta: "A", role: "failover" },
+]);
+const runtimeMainStats = api.getBridgeStats();
+assert.equal(runtimeMainStats.failovers, 1);
+assert.equal(runtimeMainStats.recentFailovers[0].from, "Primary");
+assert.equal(runtimeMainStats.recentFailovers[0].to, "F1");
+assert.equal(runtimeMainStats.recentFailovers[0].reason, "failed");
+assert.equal(runtimeMainStats.recentFailovers[0].category, "code");
+
+api.resetBridgeStats();
+assert.equal(api.importConfig(JSON.stringify(runtimeMainCfg)).ok, true);
+const manualMainFailover = api.failoverNextModel("code", "manual-main");
+assert.deepEqual(plain(manualMainFailover), { from: "Primary", to: "F1", reason: "manual-main" });
+assert.deepEqual(plain(api.getConfig().models.code), { label: "F1", meta: "MF1" });
+assert.deepEqual(plain(api.getConfig().subagents.code), [
+  { label: "M1", meta: "MM1", role: "main" },
+  { label: "F2", meta: "MF2", role: "failover" },
+  { label: "M2", meta: "MM2", role: "main" },
+  { label: "Primary", meta: "A", role: "failover" },
+]);
+
+api.resetBridgeStats();
+const runtimeMainOnlyCfg = JSON.parse(initialConfigJson);
+runtimeMainOnlyCfg.mode = "code";
+runtimeMainOnlyCfg.models = { code: { label: "Primary", meta: "A" } };
+runtimeMainOnlyCfg.subagents = { code: [{ label: "M1", meta: "MM1", role: "main" }] };
+assert.equal(api.importConfig(JSON.stringify(runtimeMainOnlyCfg)).ok, true);
+assert.equal(
+  api.handleIncomingFrameForFailover(
+    JSON.stringify({ type: "run.updated", status: "failed", runId: "main-only-run", modelSelection: {} }),
+  ),
+  false,
+);
+assert.deepEqual(plain(api.getConfig().models.code), { label: "Primary", meta: "A" });
+assert.deepEqual(plain(api.getConfig().subagents.code), [{ label: "M1", meta: "MM1", role: "main" }]);
+assert.equal(api.getBridgeStats().failovers, 0);
+assert.equal(api.failoverNextModel("code", "main-only-manual"), null);
+api.resetBridgeStats();
+
+// in-place failover rotation: interleaved main/failover list keeps main positions/order and
+// rotates failover entries within the original failover slots (selection + runtime + manual)
+const interleavedSubagents = [
+  { label: "A1", meta: "MA1", role: "main" },
+  { label: "F1", meta: "MF1", role: "failover" },
+  { label: "A2", meta: "MA2", role: "main" },
+  { label: "F2", meta: "MF2", role: "failover" },
+  { label: "F3", meta: "MF3", role: "failover" },
+];
+const interleavedSelectionCtx = loadFreshAddon({
+  "t3code:coding-modes:v2": JSON.stringify({
+    mode: "code",
+    models: { code: { label: "Primary", meta: "A" } },
+    subagents: { code: interleavedSubagents },
+  }),
+  "t3code:coding-modes:models:v1": JSON.stringify([
+    { label: "F1", meta: "MF1" },
+    { label: "F2", meta: "MF2" },
+    { label: "F3", meta: "MF3" },
+  ]),
+});
+assert.equal(await interleavedSelectionCtx.api.selectModelWithFallback("code", { quiet: true }), true);
+assert.deepEqual(plain(interleavedSelectionCtx.api.getConfig().models.code), { label: "F1", meta: "MF1" });
+assert.deepEqual(plain(interleavedSelectionCtx.api.getConfig().subagents.code), [
+  { label: "A1", meta: "MA1", role: "main" },
+  { label: "Primary", meta: "A", role: "failover" },
+  { label: "A2", meta: "MA2", role: "main" },
+  { label: "F2", meta: "MF2", role: "failover" },
+  { label: "F3", meta: "MF3", role: "failover" },
+]);
+assert.deepEqual(
+  plain(interleavedSelectionCtx.api.subagentEntriesFor("code")).map((entry) => `${entry.role}:${entry.label}`),
+  ["main:A1", "failover:Primary", "main:A2", "failover:F2", "failover:F3"],
+);
+assert.deepEqual(plain(interleavedSelectionCtx.api.mainSubagents("code")), [
+  { label: "A1", meta: "MA1", role: "main" },
+  { label: "A2", meta: "MA2", role: "main" },
+]);
+assert.deepEqual(plain(interleavedSelectionCtx.api.fallbackListFor("code")), [
+  { label: "Primary", meta: "A" },
+  { label: "F2", meta: "MF2" },
+  { label: "F3", meta: "MF3" },
+]);
+const interleavedSelectionStats = interleavedSelectionCtx.api.getBridgeStats();
+assert.equal(interleavedSelectionStats.failovers, 1);
+assert.equal(interleavedSelectionStats.recentFailovers[0].from, "Primary");
+assert.equal(interleavedSelectionStats.recentFailovers[0].to, "F1");
+assert.equal(interleavedSelectionStats.recentFailovers[0].reason, "selection-fallback");
+
+const interleavedRuntimeCfg = JSON.parse(initialConfigJson);
+interleavedRuntimeCfg.mode = "code";
+interleavedRuntimeCfg.models = { code: { label: "Primary", meta: "A" } };
+interleavedRuntimeCfg.subagents = { code: interleavedSubagents };
+api.resetBridgeStats();
+assert.equal(api.importConfig(JSON.stringify(interleavedRuntimeCfg)).ok, true);
+assert.equal(
+  api.handleIncomingFrameForFailover(
+    JSON.stringify({ type: "run.updated", status: "failed", runId: "interleaved-run-1", modelSelection: {} }),
+  ),
+  true,
+);
+assert.deepEqual(plain(api.getConfig().models.code), { label: "F1", meta: "MF1" });
+assert.deepEqual(plain(api.getConfig().subagents.code), [
+  { label: "A1", meta: "MA1", role: "main" },
+  { label: "F2", meta: "MF2", role: "failover" },
+  { label: "A2", meta: "MA2", role: "main" },
+  { label: "F3", meta: "MF3", role: "failover" },
+  { label: "Primary", meta: "A", role: "failover" },
+]);
+assert.deepEqual(
+  plain(api.subagentEntriesFor("code")).map((entry) => `${entry.role}:${entry.label}`),
+  ["main:A1", "failover:F2", "main:A2", "failover:F3", "failover:Primary"],
+);
+assert.deepEqual(plain(api.mainSubagents("code")), [
+  { label: "A1", meta: "MA1", role: "main" },
+  { label: "A2", meta: "MA2", role: "main" },
+]);
+assert.deepEqual(plain(api.fallbackListFor("code")), [
+  { label: "F2", meta: "MF2" },
+  { label: "F3", meta: "MF3" },
+  { label: "Primary", meta: "A" },
+]);
+const interleavedRuntimeStats = api.getBridgeStats();
+assert.equal(interleavedRuntimeStats.failovers, 1);
+assert.equal(interleavedRuntimeStats.recentFailovers[0].from, "Primary");
+assert.equal(interleavedRuntimeStats.recentFailovers[0].to, "F1");
+assert.equal(interleavedRuntimeStats.recentFailovers[0].reason, "failed");
+
+api.resetBridgeStats();
+assert.equal(api.importConfig(JSON.stringify(interleavedRuntimeCfg)).ok, true);
+const interleavedManualFailover = api.failoverNextModel("code", "manual-interleaved");
+assert.deepEqual(plain(interleavedManualFailover), {
+  from: "Primary",
+  to: "F1",
+  reason: "manual-interleaved",
+});
+assert.deepEqual(plain(api.getConfig().models.code), { label: "F1", meta: "MF1" });
+assert.deepEqual(plain(api.getConfig().subagents.code), [
+  { label: "A1", meta: "MA1", role: "main" },
+  { label: "F2", meta: "MF2", role: "failover" },
+  { label: "A2", meta: "MA2", role: "main" },
+  { label: "F3", meta: "MF3", role: "failover" },
+  { label: "Primary", meta: "A", role: "failover" },
+]);
+assert.deepEqual(
+  plain(api.subagentEntriesFor("code")).map((entry) => `${entry.role}:${entry.label}`),
+  ["main:A1", "failover:F2", "main:A2", "failover:F3", "failover:Primary"],
+);
+assert.deepEqual(plain(api.fallbackListFor("code")), [
+  { label: "F2", meta: "MF2" },
+  { label: "F3", meta: "MF3" },
+  { label: "Primary", meta: "A" },
+]);
+api.resetBridgeStats();
+
+// delegationModelLines: primary-only format (no marker, no failover suffix)
+function delegationLinesFor(cfg) {
+  assert.equal(api.importConfig(JSON.stringify(cfg)).ok, true);
+  return plain(api.delegationModelLines());
+}
+const primaryOnlyCfg = JSON.parse(initialConfigJson);
+primaryOnlyCfg.models = { review: { label: "Gemini Hydrogen", meta: "Antigravity" } };
+primaryOnlyCfg.subagents = {};
+assert.deepEqual(delegationLinesFor(primaryOnlyCfg), [
   "Review / debug -> Gemini Hydrogen (antigravity/gemini-4-hydrogen)",
 ]);
 
-// delegationModelLines: second-only format with parallel dual marker
-const formatSecondOnlyCfg = JSON.parse(initialConfigJson);
-formatSecondOnlyCfg.models = { review: { label: "Gemini Hydrogen", meta: "Antigravity" } };
-formatSecondOnlyCfg.secondModels = { review: { label: "DeepSeek V4.1 Flash 1214", meta: "OpenCode Go" } };
-formatSecondOnlyCfg.fallbacks = {};
-assert.equal(api.importConfig(JSON.stringify(formatSecondOnlyCfg)).ok, true);
-assert.deepEqual(plain(api.delegationModelLines()), [
-  "Review / debug -> Gemini Hydrogen (antigravity/gemini-4-hydrogen) + DeepSeek V4.1 Flash 1214 (opencode/opencode-go/deepseek-v4.1-flash) [parallel dual: run both]",
-]);
-
-// delegationModelLines: failover-only format lists every failover entry
-const formatFailoverOnlyCfg = JSON.parse(initialConfigJson);
-formatFailoverOnlyCfg.models = { review: { label: "Gemini Hydrogen", meta: "Antigravity" } };
-formatFailoverOnlyCfg.secondModels = {};
-formatFailoverOnlyCfg.fallbacks = {
+// delegationModelLines: primary + failover only -> primary target, failover suffix, no marker
+const failoverOnlyLineCfg = JSON.parse(initialConfigJson);
+failoverOnlyLineCfg.models = { review: { label: "Gemini Hydrogen", meta: "Antigravity" } };
+failoverOnlyLineCfg.subagents = {
   review: [
-    { label: "DeepSeek V4.1 Flash 1214", meta: "OpenCode Go" },
-    { label: "Gemini Carbon", meta: "Antigravity" },
+    { label: "DeepSeek V4.1 Flash 1214", meta: "OpenCode Go", role: "failover" },
+    { label: "Gemini Carbon", meta: "Antigravity", role: "failover" },
   ],
 };
-assert.equal(api.importConfig(JSON.stringify(formatFailoverOnlyCfg)).ok, true);
-assert.deepEqual(plain(api.delegationModelLines()), [
+assert.deepEqual(delegationLinesFor(failoverOnlyLineCfg), [
   "Review / debug -> Gemini Hydrogen (antigravity/gemini-4-hydrogen); failover: DeepSeek V4.1 Flash 1214 (opencode/opencode-go/deepseek-v4.1-flash), Gemini Carbon (antigravity/gemini-4-carbon)",
 ]);
 
-// delegationModelLines: second + failover combined format
-const formatBothCfg = JSON.parse(initialConfigJson);
-formatBothCfg.models = { review: { label: "Gemini Hydrogen", meta: "Antigravity" } };
-formatBothCfg.secondModels = { review: { label: "DeepSeek V4.1 Flash 1214", meta: "OpenCode Go" } };
-formatBothCfg.fallbacks = {
-  review: [
-    { label: "Gemini Carbon", meta: "Antigravity" },
-    { label: "Gemini Neon", meta: "Antigravity" },
-  ],
+// delegationModelLines: failover-only category without primary is omitted (inactive without a main model)
+const failoverNoPrimaryCfg = JSON.parse(initialConfigJson);
+failoverNoPrimaryCfg.models = { review: { label: "Gemini Hydrogen", meta: "Antigravity" } };
+failoverNoPrimaryCfg.subagents = {
+  code: [{ label: "DeepSeek V4.1 Flash 1214", meta: "OpenCode Go", role: "failover" }],
 };
-assert.equal(api.importConfig(JSON.stringify(formatBothCfg)).ok, true);
-assert.deepEqual(plain(api.delegationModelLines()), [
-  "Review / debug -> Gemini Hydrogen (antigravity/gemini-4-hydrogen) + DeepSeek V4.1 Flash 1214 (opencode/opencode-go/deepseek-v4.1-flash) [parallel dual: run both]; failover: Gemini Carbon (antigravity/gemini-4-carbon), Gemini Neon (antigravity/gemini-4-neon)",
+assert.deepEqual(delegationLinesFor(failoverNoPrimaryCfg), [
+  "Review / debug -> Gemini Hydrogen (antigravity/gemini-4-hydrogen)",
+]);
+const failoverNoPrimaryOrchBlock = api.withModeInstruction("x", "orchestrator").split(closeTag)[0];
+assert.ok(!failoverNoPrimaryOrchBlock.includes("Code / implementation ->"));
+assert.ok(!failoverNoPrimaryOrchBlock.includes("[main: run all]"));
+assertNoForbiddenPromptTerms(failoverNoPrimaryOrchBlock, "orchestrator prompt with failover-only no-primary category");
+
+// delegationModelLines: per-category helper handles two custom modes sharing the same label
+const sameLabelDelegationCfg = JSON.parse(initialConfigJson);
+sameLabelDelegationCfg.customModes = [
+  { id: "custom-audit-a", label: "Audit", desc: "", prompt: "" },
+  { id: "custom-audit-b", label: "Audit", desc: "", prompt: "" },
+];
+sameLabelDelegationCfg.models = {
+  "custom-audit-a": { label: "Gemini Hydrogen", meta: "Antigravity" },
+  "custom-audit-b": { label: "Gemini Carbon", meta: "Antigravity" },
+};
+sameLabelDelegationCfg.subagents = {
+  "custom-audit-a": [{ label: "DeepSeek V4.1 Flash 1214", meta: "OpenCode Go", role: "main" }],
+};
+assert.deepEqual(delegationLinesFor(sameLabelDelegationCfg), [
+  "Audit -> DeepSeek V4.1 Flash 1214 (opencode/opencode-go/deepseek-v4.1-flash) [main: run all]",
+  "Audit -> Gemini Carbon (antigravity/gemini-4-carbon)",
 ]);
 
-// delegationModelLines: mixed categories, unresolved second/failover targets render unmapped forms
-const formatMixedCfg = JSON.parse(JSON.stringify(formatBothCfg));
-formatMixedCfg.models = {
+// delegationModelLines: one main subagent -> that model + marker, primary not listed
+const oneMainLineCfg = JSON.parse(initialConfigJson);
+oneMainLineCfg.models = { review: { label: "Gemini Hydrogen", meta: "Antigravity" } };
+oneMainLineCfg.subagents = {
+  review: [{ label: "DeepSeek V4.1 Flash 1214", meta: "OpenCode Go", role: "main" }],
+};
+const oneMainLines = delegationLinesFor(oneMainLineCfg);
+assert.deepEqual(oneMainLines, [
+  "Review / debug -> DeepSeek V4.1 Flash 1214 (opencode/opencode-go/deepseek-v4.1-flash) [main: run all]",
+]);
+assert.ok(!oneMainLines[0].includes("Gemini Hydrogen"));
+assert.ok(!oneMainLines[0].includes("; failover:"));
+
+// delegationModelLines: multiple main subagents joined with ' + ' + marker
+const multiMainLineCfg = JSON.parse(initialConfigJson);
+multiMainLineCfg.models = { review: { label: "Gemini Hydrogen", meta: "Antigravity" } };
+multiMainLineCfg.subagents = {
+  review: [
+    { label: "DeepSeek V4.1 Flash 1214", meta: "OpenCode Go", role: "main" },
+    { label: "Gemini Carbon", meta: "Antigravity", role: "main" },
+  ],
+};
+const multiMainLines = delegationLinesFor(multiMainLineCfg);
+assert.deepEqual(multiMainLines, [
+  "Review / debug -> DeepSeek V4.1 Flash 1214 (opencode/opencode-go/deepseek-v4.1-flash) + Gemini Carbon (antigravity/gemini-4-carbon) [main: run all]",
+]);
+assert.ok(multiMainLines[0].includes(" + "));
+assert.ok(multiMainLines[0].endsWith("[main: run all]"));
+
+// delegationModelLines: main + failover preserves role ordering; interleaved array order is normalized per role
+const mixedRolesLineCfg = JSON.parse(initialConfigJson);
+mixedRolesLineCfg.models = { review: { label: "Gemini Hydrogen", meta: "Antigravity" } };
+mixedRolesLineCfg.subagents = {
+  review: [
+    { label: "Gemini Carbon", meta: "Antigravity", role: "failover" },
+    { label: "DeepSeek V4.1 Flash 1214", meta: "OpenCode Go", role: "main" },
+    { label: "Gemini Neon", meta: "Antigravity", role: "failover" },
+    { label: "Claude Haiku 5.5", meta: "OpenCode Go", role: "main" },
+  ],
+};
+assert.deepEqual(delegationLinesFor(mixedRolesLineCfg), [
+  "Review / debug -> DeepSeek V4.1 Flash 1214 (opencode/opencode-go/deepseek-v4.1-flash) + Claude Haiku 5.5 (opencode/opencode-go/claude-haiku-5-5) [main: run all]; failover: Gemini Carbon (antigravity/gemini-4-carbon), Gemini Neon (antigravity/gemini-4-neon)",
+]);
+
+// delegationModelLines: three failovers all listed in order
+const threeFailoverLineCfg = JSON.parse(initialConfigJson);
+threeFailoverLineCfg.models = { review: { label: "Gemini Hydrogen", meta: "Antigravity" } };
+threeFailoverLineCfg.subagents = {
+  review: [
+    { label: "DeepSeek V4.1 Flash 1214", meta: "OpenCode Go", role: "failover" },
+    { label: "Gemini Carbon", meta: "Antigravity", role: "failover" },
+    { label: "Gemini Neon", meta: "Antigravity", role: "failover" },
+  ],
+};
+assert.deepEqual(delegationLinesFor(threeFailoverLineCfg), [
+  "Review / debug -> Gemini Hydrogen (antigravity/gemini-4-hydrogen); failover: DeepSeek V4.1 Flash 1214 (opencode/opencode-go/deepseek-v4.1-flash), Gemini Carbon (antigravity/gemini-4-carbon), Gemini Neon (antigravity/gemini-4-neon)",
+]);
+
+// delegationModelLines: unresolved main/failover targets render (unmapped: ...) and shortcut noise is stripped
+const unresolvedSubLineCfg = JSON.parse(initialConfigJson);
+unresolvedSubLineCfg.models = { review: { label: "Gemini Hydrogen", meta: "Antigravity" } };
+unresolvedSubLineCfg.subagents = {
+  review: [
+    { label: "Mystery Main", meta: "Unknown Provider", role: "main" },
+    { label: "Mystery Fail", meta: "Unknown Provider", role: "failover" },
+  ],
+};
+assert.deepEqual(delegationLinesFor(unresolvedSubLineCfg), [
+  "Review / debug -> Mystery Main (unmapped: Unknown Provider) [main: run all]; failover: Mystery Fail (unmapped: Unknown Provider)",
+]);
+const noisySubLineCfg = JSON.parse(initialConfigJson);
+noisySubLineCfg.models = { review: { label: "Gemini Hydrogen", meta: "Antigravity" } };
+noisySubLineCfg.subagents = {
+  review: [{ label: "Gemini Neon · Ctrl+9", meta: "Antigravity · Antigravity", role: "main" }],
+};
+const noisySubLines = delegationLinesFor(noisySubLineCfg);
+assert.deepEqual(noisySubLines, [
+  "Review / debug -> Gemini Neon (antigravity/gemini-4-neon) [main: run all]",
+]);
+assert.ok(!noisySubLines.some((line) => line.includes("Ctrl+")));
+
+// delegationModelLines: mixed categories, unchanged categories without subagents, missing primary handling
+const mixedLinesCfg = JSON.parse(initialConfigJson);
+mixedLinesCfg.models = {
   review: { label: "Gemini Hydrogen", meta: "Antigravity" },
   code: { label: "DeepSeek V4.1 Flash 1214", meta: "OpenCode Go" },
   plan: { label: "Gemini Neon", meta: "Antigravity" },
+  fast: { label: "Claude Haiku 5.5", meta: "OpenCode Go" },
+  tester: null,
 };
-formatMixedCfg.secondModels = {
-  review: { label: "Mystery Second", meta: "Unknown Provider" },
-  plan: { label: "DeepSeek V4.1 Flash 1214", meta: "OpenCode Go" },
+mixedLinesCfg.subagents = {
+  review: [{ label: "Mystery Second", meta: "Unknown Provider", role: "main" }],
+  plan: [{ label: "DeepSeek V4.1 Flash 1214", meta: "OpenCode Go", role: "main" }],
+  code: [{ label: "Gemini Hydrogen", meta: "Antigravity", role: "failover" }],
+  tester: [{ label: "TesterFailover", meta: "Unknown", role: "failover" }],
 };
-formatMixedCfg.fallbacks = {
-  review: [{ label: "Mystery Fallback", meta: "Unknown Provider" }],
-  code: [{ label: "Gemini Hydrogen", meta: "Antigravity" }],
-};
-assert.equal(api.importConfig(JSON.stringify(formatMixedCfg)).ok, true);
-const mixedLines = plain(api.delegationModelLines());
-assert.equal(mixedLines.length, 3);
-assert.ok(
-  mixedLines.includes(
-    "Plan / analysis -> Gemini Neon (antigravity/gemini-4-neon) + DeepSeek V4.1 Flash 1214 (opencode/opencode-go/deepseek-v4.1-flash) [parallel dual: run both]",
-  ),
-);
-assert.ok(
-  mixedLines.includes(
-    "Code / implementation -> DeepSeek V4.1 Flash 1214 (opencode/opencode-go/deepseek-v4.1-flash); failover: Gemini Hydrogen (antigravity/gemini-4-hydrogen)",
-  ),
-);
-assert.ok(
-  mixedLines.includes(
-    "Review / debug -> Gemini Hydrogen (antigravity/gemini-4-hydrogen) + Mystery Second (unmapped: Unknown Provider) [parallel dual: run both]; failover: Mystery Fallback (unmapped: Unknown Provider)",
-  ),
-);
-assert.ok(!mixedLines.some((line) => line.startsWith("Code / implementation") && line.includes("[parallel dual: run both]")));
+const mixedLines = delegationLinesFor(mixedLinesCfg);
+assert.deepEqual(mixedLines, [
+  "Plan / analysis -> DeepSeek V4.1 Flash 1214 (opencode/opencode-go/deepseek-v4.1-flash) [main: run all]",
+  "Code / implementation -> DeepSeek V4.1 Flash 1214 (opencode/opencode-go/deepseek-v4.1-flash); failover: Gemini Hydrogen (antigravity/gemini-4-hydrogen)",
+  "Review / debug -> Mystery Second (unmapped: Unknown Provider) [main: run all]",
+  "Fast / simple -> Claude Haiku 5.5 (opencode/opencode-go/claude-haiku-5-5)",
+]);
+assert.ok(!mixedLines.some((line) => line.startsWith("Tester")));
+assert.ok(!mixedLines.some((line) => line.startsWith("Code / implementation") && line.includes("[main: run all]")));
+assert.ok(!mixedLines.some((line) => line.includes("[parallel dual: run both]")));
 
-// dual delegation note: absent when only fallbacks exist (no secondModels)
-const fallbacksOnlyOrchCfg = JSON.parse(initialConfigJson);
-fallbacksOnlyOrchCfg.models = {
+const mainOnlyNoPrimaryCfg = JSON.parse(initialConfigJson);
+mainOnlyNoPrimaryCfg.models = { review: null };
+mainOnlyNoPrimaryCfg.subagents = {
+  review: [{ label: "DeepSeek V4.1 Flash 1214", meta: "OpenCode Go", role: "main" }],
+};
+assert.deepEqual(delegationLinesFor(mainOnlyNoPrimaryCfg), [
+  "Review / debug -> DeepSeek V4.1 Flash 1214 (opencode/opencode-go/deepseek-v4.1-flash) [main: run all]",
+]);
+
+// mainParallelNote: appended to orchestrator prompt when ANY active category has main subagents
+const mainActiveCfg = JSON.parse(initialConfigJson);
+mainActiveCfg.models = {
   review: { label: "Gemini Hydrogen", meta: "Antigravity" },
   code: { label: "DeepSeek V4.1 Flash 1214", meta: "OpenCode Go" },
+  orchestrator: { label: "Orchestrator (Neon)", meta: "Antigravity" },
 };
-fallbacksOnlyOrchCfg.secondModels = {};
-fallbacksOnlyOrchCfg.fallbacks = {
-  review: [{ label: "DeepSeek V4.1 Flash 1214", meta: "OpenCode Go" }],
+mainActiveCfg.subagents = {
+  review: [
+    { label: "DeepSeek V4.1 Flash 1214", meta: "OpenCode Go", role: "main" },
+    { label: "Gemini Carbon", meta: "Antigravity", role: "failover" },
+  ],
 };
-assert.equal(api.importConfig(JSON.stringify(fallbacksOnlyOrchCfg)).ok, true);
-const fallbacksOnlyBlock = api.withModeInstruction("x", "orchestrator").split(closeTag)[0];
+assert.equal(api.importConfig(JSON.stringify(mainActiveCfg)).ok, true);
+const mainOrchBlock = api.withModeInstruction("x", "orchestrator").split(closeTag)[0];
+assert.ok(mainOrchBlock.includes("Task-model delegation mapping"));
 assert.ok(
-  fallbacksOnlyBlock.includes(
+  mainOrchBlock.includes(
+    "Review / debug -> DeepSeek V4.1 Flash 1214 (opencode/opencode-go/deepseek-v4.1-flash) [main: run all]; failover: Gemini Carbon (antigravity/gemini-4-carbon)",
+  ),
+);
+assert.ok(mainOrchBlock.includes("[main: run all]"));
+assert.ok(mainOrchBlock.includes("; failover: "));
+assert.ok(mainOrchBlock.includes(enMainParallelNote));
+assert.ok(mainOrchBlock.includes("never run main subagents sequentially"));
+assert.ok(!mainOrchBlock.includes("[parallel dual: run both]"));
+assertNoForbiddenPromptTerms(mainOrchBlock, "EN orchestrator prompt with main subagents");
+
+// mainParallelNote absent when only failover subagents exist or no subagents at all
+const failoverOnlyPromptCfg = JSON.parse(initialConfigJson);
+failoverOnlyPromptCfg.models = { review: { label: "Gemini Hydrogen", meta: "Antigravity" } };
+failoverOnlyPromptCfg.subagents = {
+  review: [{ label: "DeepSeek V4.1 Flash 1214", meta: "OpenCode Go", role: "failover" }],
+};
+assert.equal(api.importConfig(JSON.stringify(failoverOnlyPromptCfg)).ok, true);
+const failoverOnlyOrchBlock = api.withModeInstruction("x", "orchestrator").split(closeTag)[0];
+assert.ok(
+  failoverOnlyOrchBlock.includes(
     "Review / debug -> Gemini Hydrogen (antigravity/gemini-4-hydrogen); failover: DeepSeek V4.1 Flash 1214 (opencode/opencode-go/deepseek-v4.1-flash)",
   ),
 );
-assert.ok(!fallbacksOnlyBlock.includes("[parallel dual: run both]"));
-assert.ok(!fallbacksOnlyBlock.includes("TWO subagent delegations"));
-assertNoForbiddenPromptTerms(fallbacksOnlyBlock, "orchestrator prompt with failover only");
+assert.ok(!failoverOnlyOrchBlock.includes("[main: run all]"));
+assert.ok(!failoverOnlyOrchBlock.includes(enMainParallelNote));
+assertNoForbiddenPromptTerms(failoverOnlyOrchBlock, "orchestrator prompt with failover only");
+assert.equal(api.importConfig(initialConfigJson).ok, true);
+const noSubOrchBlock = api.withModeInstruction("x", "orchestrator").split(closeTag)[0];
+assert.ok(!noSubOrchBlock.includes("[main: run all]"));
+assert.ok(!noSubOrchBlock.includes(enMainParallelNote));
+assertNoForbiddenPromptTerms(noSubOrchBlock, "orchestrator prompt without subagents");
 
-// EN orchestrator prompt: generic dual note + dual line + failover suffix
-const dualPromptCfg = JSON.parse(initialConfigJson);
-dualPromptCfg.models = {
-  review: { label: "Gemini Hydrogen", meta: "Antigravity" },
-  code: { label: "DeepSeek V4.1 Flash 1214", meta: "OpenCode Go" },
+// main subagents on the orchestrator category itself also enable the note; removed categories do not
+const orchestratorMainCfg = JSON.parse(initialConfigJson);
+orchestratorMainCfg.models = { orchestrator: { label: "Orchestrator (Neon)", meta: "Antigravity" } };
+orchestratorMainCfg.subagents = {
+  orchestrator: [{ label: "Gemini Hydrogen", meta: "Antigravity", role: "main" }],
 };
-dualPromptCfg.secondModels = {
-  review: { label: "DeepSeek V4.1 Flash 1214", meta: "OpenCode Go" },
-};
-dualPromptCfg.fallbacks = {
-  review: [{ label: "Gemini Carbon", meta: "Antigravity" }],
-};
-assert.equal(api.importConfig(JSON.stringify(dualPromptCfg)).ok, true);
-const dualOrchBlock = api.withModeInstruction("x", "orchestrator").split(closeTag)[0];
+assert.equal(api.importConfig(JSON.stringify(orchestratorMainCfg)).ok, true);
+const orchestratorMainBlock = api.withModeInstruction("x", "orchestrator").split(closeTag)[0];
+assert.ok(orchestratorMainBlock.includes("[main: run all]"));
+assert.ok(orchestratorMainBlock.includes(enMainParallelNote));
 assert.ok(
-  dualOrchBlock.includes(
-    "Review / debug -> Gemini Hydrogen (antigravity/gemini-4-hydrogen) + DeepSeek V4.1 Flash 1214 (opencode/opencode-go/deepseek-v4.1-flash) [parallel dual: run both]; failover: Gemini Carbon (antigravity/gemini-4-carbon)",
+  orchestratorMainBlock.includes(
+    "Orchestrator / subagents -> Gemini Hydrogen (antigravity/gemini-4-hydrogen) [main: run all]",
   ),
 );
-assert.ok(dualOrchBlock.includes("Task-model delegation mapping"));
-assert.ok(dualOrchBlock.includes("TWO subagent delegations"));
-assert.ok(dualOrchBlock.includes("[parallel dual: run both]"));
-assert.ok(dualOrchBlock.includes("failover"));
-assert.ok(dualOrchBlock.includes("never run them sequentially"));
-assertNoForbiddenPromptTerms(dualOrchBlock, "EN orchestrator dual prompt");
+assertNoForbiddenPromptTerms(orchestratorMainBlock, "orchestrator prompt with main subagent on orchestrator");
+const removedMainCfg = JSON.parse(initialConfigJson);
+removedMainCfg.removedModes = ["review"];
+removedMainCfg.models = { review: { label: "Gemini Hydrogen", meta: "Antigravity" } };
+removedMainCfg.subagents = {
+  review: [{ label: "Gemini Carbon", meta: "Antigravity", role: "main" }],
+};
+assert.equal(api.importConfig(JSON.stringify(removedMainCfg)).ok, true);
+assert.deepEqual(plain(api.getConfig().subagents), {});
+const removedMainBlock = api.withModeInstruction("x", "orchestrator").split(closeTag)[0];
+assert.ok(!removedMainBlock.includes("[main: run all]"));
+assert.ok(!removedMainBlock.includes(enMainParallelNote));
 
-// non-orchestrator modes never receive the delegation mapping or dual note
+// non-orchestrator modes never receive the delegation mapping or mainParallelNote
+assert.equal(api.importConfig(JSON.stringify(mainActiveCfg)).ok, true);
 for (const modeId of ["plan", "explorer", "code", "tester", "review", "fast"]) {
   const block = api.withModeInstruction("hello", modeId).split(closeTag)[0];
   assert.ok(block.length > 0, `${modeId} block should not be empty`);
-  assert.ok(!block.includes("[parallel dual: run both]"), `${modeId} must not include dual marker`);
-  assert.ok(!block.includes("TWO subagent delegations"), `${modeId} must not include dual note`);
+  assert.ok(!block.includes("[main: run all]"), `${modeId} must not include main marker`);
+  assert.ok(!block.includes(enMainParallelNote), `${modeId} must not include main parallel note`);
   assert.ok(!block.includes("Task-model delegation mapping"), `${modeId} must not include mapping header`);
-  assertNoForbiddenPromptTerms(block, `${modeId} prompt with second model active`);
+  assertNoForbiddenPromptTerms(block, `${modeId} prompt with main subagents active`);
 }
 
-// auto mode with secondModels: mode attributes/structure unchanged; only auto-orchestrator gets dual line + note
-const dualAutoReview = api.previewInjection("fix bug");
-assert.ok(dualAutoReview.startsWith('<t3cm-mode-instructions mode="review" data-selected-mode="auto">\n'));
-assert.ok(dualAutoReview.endsWith(`${closeTag}\n\nfix bug`));
-assert.ok(!dualAutoReview.includes("[parallel dual: run both]"));
-assert.ok(!dualAutoReview.includes("TWO subagent delegations"));
-assertNoForbiddenPromptTerms(dualAutoReview.split(closeTag)[0], "auto review prompt with second model");
-const dualAutoCode = api.previewInjection("hello");
-assert.ok(dualAutoCode.startsWith('<t3cm-mode-instructions mode="code" data-selected-mode="auto">\n'));
-assert.ok(!dualAutoCode.includes("[parallel dual: run both]"));
-assert.ok(!dualAutoCode.includes("TWO subagent delegations"));
-const dualAutoOrch = api.previewInjection("delegate subagent work");
-assert.ok(dualAutoOrch.startsWith('<t3cm-mode-instructions mode="orchestrator" data-selected-mode="auto">\n'));
-assert.ok(dualAutoOrch.endsWith(`${closeTag}\n\ndelegate subagent work`));
-const dualAutoOrchBlock = dualAutoOrch.split(closeTag)[0];
+// auto mode with main subagents: only auto-orchestrator gets marker + note
+const mainAutoCfg = JSON.parse(JSON.stringify(mainActiveCfg));
+mainAutoCfg.mode = "auto";
+assert.equal(api.importConfig(JSON.stringify(mainAutoCfg)).ok, true);
+const autoReviewWithMain = api.previewInjection("fix bug");
+assert.ok(autoReviewWithMain.startsWith('<t3cm-mode-instructions mode="review" data-selected-mode="auto">\n'));
+assert.ok(autoReviewWithMain.endsWith(`${closeTag}\n\nfix bug`));
+assert.ok(!autoReviewWithMain.includes("[main: run all]"));
+assert.ok(!autoReviewWithMain.includes(enMainParallelNote));
+assertNoForbiddenPromptTerms(autoReviewWithMain.split(closeTag)[0], "auto review prompt with main subagent");
+const autoCodeWithMain = api.previewInjection("hello");
+assert.ok(autoCodeWithMain.startsWith('<t3cm-mode-instructions mode="code" data-selected-mode="auto">\n'));
+assert.ok(!autoCodeWithMain.includes("[main: run all]"));
+assert.ok(!autoCodeWithMain.includes(enMainParallelNote));
+assertNoForbiddenPromptTerms(autoCodeWithMain.split(closeTag)[0], "auto code prompt with main subagent");
+const autoOrchWithMain = api.previewInjection("delegate subagent work");
+assert.ok(autoOrchWithMain.startsWith('<t3cm-mode-instructions mode="orchestrator" data-selected-mode="auto">\n'));
+assert.ok(autoOrchWithMain.endsWith(`${closeTag}\n\ndelegate subagent work`));
+const autoOrchBlock = autoOrchWithMain.split(closeTag)[0];
+assert.ok(autoOrchBlock.includes("Task-model delegation mapping"));
+assert.ok(autoOrchBlock.includes("[main: run all]"));
+assert.ok(autoOrchBlock.includes(enMainParallelNote));
 assert.ok(
-  dualAutoOrchBlock.includes(
-    "Review / debug -> Gemini Hydrogen (antigravity/gemini-4-hydrogen) + DeepSeek V4.1 Flash 1214 (opencode/opencode-go/deepseek-v4.1-flash) [parallel dual: run both]; failover: Gemini Carbon (antigravity/gemini-4-carbon)",
+  autoOrchBlock.includes(
+    "Review / debug -> DeepSeek V4.1 Flash 1214 (opencode/opencode-go/deepseek-v4.1-flash) [main: run all]; failover: Gemini Carbon (antigravity/gemini-4-carbon)",
   ),
 );
-assert.ok(dualAutoOrchBlock.includes("TWO subagent delegations"));
-assertNoForbiddenPromptTerms(dualAutoOrchBlock, "auto orchestrator prompt with second model");
-const dualAutoDispatch = JSON.parse(
+assertNoForbiddenPromptTerms(autoOrchBlock, "auto orchestrator prompt with main subagents");
+const mainAutoDispatch = JSON.parse(
   api.transformOutgoingWsFrame(
     dispatchFrame(
       {
         type: "message.dispatch",
-        commandId: "dual-auto",
+        commandId: "main-auto",
         threadId: "t",
         messageId: "m",
         text: "delegate subagent work",
         attachments: [],
       },
-      900,
+      901,
     ),
   ),
 );
-assert.ok(
-  dualAutoDispatch.payload.text.startsWith(
-    '<t3cm-mode-instructions mode="orchestrator" data-selected-mode="auto">\n',
-  ),
-);
-assert.ok(dualAutoDispatch.payload.text.endsWith(`${closeTag}\n\ndelegate subagent work`));
-assert.ok(dualAutoDispatch.payload.text.includes("[parallel dual: run both]"));
-assert.ok(dualAutoDispatch.payload.text.includes("TWO subagent delegations"));
+assert.ok(mainAutoDispatch.payload.text.startsWith('<t3cm-mode-instructions mode="orchestrator" data-selected-mode="auto">\n'));
+assert.ok(mainAutoDispatch.payload.text.endsWith(`${closeTag}\n\ndelegate subagent work`));
+assert.ok(mainAutoDispatch.payload.text.includes("[main: run all]"));
+assert.ok(mainAutoDispatch.payload.text.includes(enMainParallelNote));
 
-// dual note localization: PL uses Polish generic text; other locales fall back to EN
-const dualPlCtx = loadFreshAddon(
-  { "t3code:coding-modes:v2": JSON.stringify(dualPromptCfg) },
-  { lang: "pl" },
-);
-const dualPlBlock = dualPlCtx.api.withModeInstruction("x", "orchestrator").split(closeTag)[0];
-assert.ok(dualPlBlock.includes("DWA delegacje subagentów"));
-assert.ok(dualPlBlock.includes("[parallel dual: run both]"));
-assert.ok(dualPlBlock.includes("failover"));
-assert.ok(dualPlBlock.includes("sekwencyjnie"));
-assertNoForbiddenPromptTerms(dualPlBlock, "PL orchestrator dual prompt");
-const dualDeCtx = loadFreshAddon(
-  { "t3code:coding-modes:v2": JSON.stringify(dualPromptCfg) },
-  { lang: "de" },
-);
-const dualDeBlock = dualDeCtx.api.withModeInstruction("x", "orchestrator").split(closeTag)[0];
-assert.ok(dualDeBlock.includes("TWO subagent delegations"));
-assertNoForbiddenPromptTerms(dualDeBlock, "DE fallback dual prompt");
+// PL localization of mainParallelNote and header; DE/other locales fall back to EN
+const mainPlCtx = loadFreshAddon({ "t3code:coding-modes:v2": JSON.stringify(mainActiveCfg) }, { lang: "pl" });
+const mainPlBlock = mainPlCtx.api.withModeInstruction("x", "orchestrator").split(closeTag)[0];
+assert.ok(mainPlBlock.includes(plMainParallelNote));
+assert.ok(mainPlBlock.includes(localeMessage("pl", "delegationModels")));
+assert.ok(mainPlBlock.includes("[main: run all]"));
+assert.ok(mainPlBlock.includes("JEDNĄ delegację subagenta"));
+assert.ok(mainPlBlock.includes("równolegle"));
+assert.ok(mainPlBlock.includes("sekwencyjnie"));
+assert.ok(!mainPlBlock.includes(enMainParallelNote));
+assert.ok(mainPlBlock.includes("failover"));
+assertNoForbiddenPromptTerms(mainPlBlock, "PL orchestrator prompt with main subagents");
+const mainDeCtx = loadFreshAddon({ "t3code:coding-modes:v2": JSON.stringify(mainActiveCfg) }, { lang: "de" });
+const mainDeBlock = mainDeCtx.api.withModeInstruction("x", "orchestrator").split(closeTag)[0];
+assert.ok(mainDeBlock.includes(enMainParallelNote));
+assert.ok(mainDeBlock.includes(localeMessage("de", "mainParallelNote")));
+assert.equal(localeMessage("de", "mainParallelNote"), enMainParallelNote);
+assertNoForbiddenPromptTerms(mainDeBlock, "DE fallback orchestrator prompt with main subagents");
 
-// all locales: injected orchestrator/review/auto blocks carry localized generic strings and no host tool names
+// all locales: injected orchestrator/review/auto blocks carry localized header/note and no forbidden host tool names
 for (const localeId of localeIds) {
   const localeCtx = loadFreshAddon(
-    { "t3code:coding-modes:v2": JSON.stringify(dualPromptCfg) },
+    { "t3code:coding-modes:v2": JSON.stringify(mainAutoCfg) },
     { lang: localeId },
   );
   const localeApi = localeCtx.api;
@@ -2632,33 +3767,44 @@ for (const localeId of localeIds) {
   const localeReviewBlock = localeApi.withModeInstruction("fix bug", "review").split(closeTag)[0];
   const localeAutoReviewBlock = localeApi.previewInjection("fix bug").split(closeTag)[0];
   const localeAutoOrchBlock = localeApi.previewInjection("delegate subagent work").split(closeTag)[0];
+  const header = localeMessage(localeId, "delegationModels");
+  const note = localeMessage(localeId, "mainParallelNote");
+  assert.ok(header.length > 0, `delegation header empty (${localeId})`);
+  assert.ok(note.length > 0, `main parallel note empty (${localeId})`);
+  assert.ok(!/\bmcp\b/i.test(note), `main parallel note mentions MCP (${localeId})`);
+  assert.ok(!/\btool\b/i.test(note), `main parallel note mentions tool (${localeId})`);
+  assert.ok(!/\bfield\b/i.test(note), `main parallel note mentions field (${localeId})`);
   assert.ok(
-    localeOrchBlock.includes(localeMessage(localeId, "delegationModels")),
+    localeOrchBlock.includes(header),
     `delegation header missing in orchestrator block (${localeId})`,
   );
   assert.ok(
-    localeOrchBlock.includes(localeMessage(localeId, "dualDelegationNote")),
-    `dual note missing in orchestrator block (${localeId})`,
+    localeOrchBlock.includes(note),
+    `main parallel note missing in orchestrator block (${localeId})`,
   );
   assert.ok(
     localeOrchBlock.includes(localeMessage(localeId, "constraintDelegateReadOnly")),
     `read-only delegation constraint missing in orchestrator block (${localeId})`,
   );
-  assert.ok(localeOrchBlock.includes("[parallel dual: run both]"), `dual marker missing in orchestrator block (${localeId})`);
+  assert.ok(localeOrchBlock.includes("[main: run all]"), `main marker missing in orchestrator block (${localeId})`);
+  assert.ok(localeAutoOrchBlock.includes(note), `main parallel note missing in auto orchestrator block (${localeId})`);
+  assert.ok(localeAutoOrchBlock.includes(header), `delegation header missing in auto orchestrator block (${localeId})`);
+  assert.ok(localeAutoOrchBlock.includes("[main: run all]"), `main marker missing in auto orchestrator block (${localeId})`);
   assert.ok(
-    localeAutoOrchBlock.includes(localeMessage(localeId, "dualDelegationNote")),
-    `dual note missing in auto orchestrator block (${localeId})`,
+    !localeReviewBlock.includes(note),
+    `main parallel note must not appear in review block (${localeId})`,
+  );
+  assert.ok(!localeReviewBlock.includes(header), `delegation header must not appear in review block (${localeId})`);
+  assert.ok(!localeReviewBlock.includes("[main: run all]"), `review block has main marker (${localeId})`);
+  assert.ok(
+    !localeAutoReviewBlock.includes(note),
+    `main parallel note must not appear in auto review block (${localeId})`,
   );
   assert.ok(
-    !localeReviewBlock.includes(localeMessage(localeId, "dualDelegationNote")),
-    `dual note must not appear in review block (${localeId})`,
+    !localeAutoReviewBlock.includes(header),
+    `delegation header must not appear in auto review block (${localeId})`,
   );
-  assert.ok(!localeReviewBlock.includes("[parallel dual: run both]"), `review block has dual marker (${localeId})`);
-  assert.ok(
-    !localeAutoReviewBlock.includes(localeMessage(localeId, "dualDelegationNote")),
-    `dual note must not appear in auto review block (${localeId})`,
-  );
-  assert.ok(!localeAutoReviewBlock.includes("[parallel dual: run both]"), `auto review block has dual marker (${localeId})`);
+  assert.ok(!localeAutoReviewBlock.includes("[main: run all]"), `auto review block has main marker (${localeId})`);
   for (const [label, block] of [
     ["orchestrator", localeOrchBlock],
     ["review", localeReviewBlock],

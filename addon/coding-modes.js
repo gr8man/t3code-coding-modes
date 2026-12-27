@@ -15,8 +15,8 @@
 
   const BUILTIN_MODE_IDS = ["auto", "plan", "explorer", "code", "tester", "review", "fast", "orchestrator"];
   const BUILTIN_CATEGORY_IDS = ["plan", "explorer", "code", "tester", "review", "fast", "orchestrator"];
-  const FALLBACK_LIMIT = 5;
-  const DUAL_DELEGATION_MARKER = "[parallel dual: run both]";
+  const SUBAGENT_LIMIT = 8;
+  const PARALLEL_MAIN_MARKER = "[main: run all]";
   const FAILOVER_COOLDOWN_MS = 5000;
   const FAILOVER_RECENT_LIMIT = 10;
   const FAILOVER_HANDLED_LIMIT = 50;
@@ -110,33 +110,24 @@
       stepLimitPlaceholder: "∞",
       stepLimitHint: "Max steps per turn (1–999). Enforced via prompt only; empty = no limit.",
       stepLimitInvalid: "Enter an integer from 1 to 999.",
-      fallbackLabel: "Fallbacks",
-      fallbackAdd: "+ fallback",
-      fallbackRemove: "Remove fallback",
-      fallbackPromote: "Make primary",
-      fallbackMaxReached: "Fallback limit reached (max 5).",
-      fallbackEmpty: "No fallback models.",
-      fallbackDuplicate: "Model is already in the fallback chain.",
-      fallbackPrimaryConflict: "Fallback cannot be the same as the primary model.",
-      fallbackSecondConflict: "Fallback cannot be the same as the second primary model.",
-      fallbackSwitched: "Switched to fallback model: {model}",
-      fallbackChainLabel: "Fallback chain",
-      primaryLabel: "Primary",
-      secondPrimaryLabel: "Second primary",
-      secondPrimaryHint: "Runs a second subagent in parallel with the primary (e.g. dual review).",
-      chooseSecondPrimary: "Choose second primary",
-      clearSecondPrimary: "Clear",
-      removeSecondPrimary: "Remove second primary",
-      secondPrimarySet: "Second primary: {model}",
-      secondPrimaryBadge: "2x parallel",
-      secondPrimaryConflict: "Second primary cannot be the same as the primary model.",
-      failoverLabel: "Failover",
-      failoverHint: "Used automatically when the primary model fails.",
-      failoverAdd: "+ add failover",
-      failoverRemove: "Remove failover",
-      failoverPromote: "Make primary",
-      failoverEmpty: "No failover models.",
-      failoverMaxReached: "Failover limit reached (max 5).",
+      mainModelLabel: "Main model",
+      subagentsLabel: "Subagents",
+      subagentAdd: "+ Add subagent",
+      subagentRemove: "Remove subagent",
+      subagentRoleMain: "main",
+      subagentRoleFailover: "failover",
+      subagentRoleAria: "Subagent role",
+      subagentMainHint: "main — runs in parallel on delegation.",
+      subagentFailoverHint: "failover — used only when a model fails or is unavailable.",
+      subagentsEmpty: "No subagents yet — the main model is used for delegation.",
+      subagentsMaxReached: "Subagent limit reached (max 8).",
+      subagentDuplicate: "This model is already assigned in this category.",
+      subagentRequiresMain: "Requires a Main model — failover subagents are inactive without it.",
+      subagentMoveUp: "Move up",
+      subagentMoveDown: "Move down",
+      subagentMainBadge: "{count} main",
+      subagentFailoverBadge: "{count} failover",
+      fallbackSwitched: "Switched to failover model: {model}",
       failoverCount: "Failover count",
       failoverRecent: "Recent failovers",
       failoverNone: "No failovers recorded yet.",
@@ -150,12 +141,13 @@
       modelStatusLoading: "Model list loading",
       modelStatusError: "Model not found in current picker list",
       sectionDelegation: "Delegation & review",
-      delegationNote: "The Orchestrator prompt appends the task-model mapping (primary, second primary, failover) automatically on every turn.",
+      delegationNote: "The Orchestrator prompt appends the task-model mapping (main model, subagents) automatically on every turn.",
       delegationCrossOk: "Cross-model review active: Review and Code use different providers.",
       delegationCrossWarn: "Review and Code use the same provider — cross-model review recommended.",
       delegationCrossUnknown: "Assign both Review and Code models to check cross-model review.",
       delegationEmpty: "No mapped task models yet.",
-      dualDelegationNote: "For delegation lines marked [parallel dual: run both], start TWO subagent delegations in parallel (same role/task, one per listed model) as visible child threads, wait for both, compare findings (agreements, disagreements, file:line) and present a synthesized verdict stating which model found what; if one fails use the other and note the failure; never run them sequentially. For failover entries, use the next failover model only if a delegation fails or its model is unavailable.",
+      delegationSubagentsLabel: "Subagents",
+      mainParallelNote: "For delegation lines marked [main: run all], start ONE subagent delegation per listed model on that line in parallel (same role/task) as visible child threads, wait for all, compare findings (agreements, disagreements, file:line) and present a synthesized verdict stating which model found what; if a delegation fails, retry with the next listed failover model if any and note the failure; never run main subagents sequentially.",
       diffVsDefault: "Diff vs default",
       diffNoChanges: "Current prompt matches the default.",
       copyEffective: "Copy effective prompt",
@@ -284,33 +276,24 @@
       stepLimitPlaceholder: "∞",
       stepLimitHint: "Maks. kroków na turę (1–999). Wymuszane wyłącznie przez prompt; puste = brak limitu.",
       stepLimitInvalid: "Wpisz liczbę całkowitą od 1 do 999.",
-      fallbackLabel: "Modele zapasowe",
-      fallbackAdd: "+ model zapasowy",
-      fallbackRemove: "Usuń model zapasowy",
-      fallbackPromote: "Ustaw jako główny",
-      fallbackMaxReached: "Osiągnięto limit modeli zapasowych (maks. 5).",
-      fallbackEmpty: "Brak modeli zapasowych.",
-      fallbackDuplicate: "Model jest już na liście modeli zapasowych.",
-      fallbackPrimaryConflict: "Model zapasowy nie może być taki sam jak model główny.",
-      fallbackSecondConflict: "Model zapasowy nie może być taki sam jak drugi model główny.",
+      mainModelLabel: "Model główny",
+      subagentsLabel: "Subagenci",
+      subagentAdd: "+ Dodaj subagenta",
+      subagentRemove: "Usuń subagenta",
+      subagentRoleMain: "main",
+      subagentRoleFailover: "failover",
+      subagentRoleAria: "Rola subagenta",
+      subagentMainHint: "main — uruchamiany równolegle przy delegacji.",
+      subagentFailoverHint: "failover — używany tylko przy awarii lub niedostępności modelu.",
+      subagentsEmpty: "Brak subagentów — do delegacji używany jest model główny.",
+      subagentsMaxReached: "Osiągnięto limit subagentów (maks. 8).",
+      subagentDuplicate: "Ten model jest już przypisany w tej kategorii.",
+      subagentRequiresMain: "Wymaga modelu głównego — subagenci failover są nieaktywni bez niego.",
+      subagentMoveUp: "Przesuń w górę",
+      subagentMoveDown: "Przesuń w dół",
+      subagentMainBadge: "{count} main",
+      subagentFailoverBadge: "{count} failover",
       fallbackSwitched: "Przełączono na model zapasowy: {model}",
-      fallbackChainLabel: "Łańcuch zapasowy",
-      primaryLabel: "Główny",
-      secondPrimaryLabel: "Drugi główny",
-      secondPrimaryHint: "Uruchamia drugiego subagenta równolegle z głównym (np. podwójny review).",
-      chooseSecondPrimary: "Wybierz drugi główny",
-      clearSecondPrimary: "Wyczyść",
-      removeSecondPrimary: "Usuń drugi główny",
-      secondPrimarySet: "Drugi główny: {model}",
-      secondPrimaryBadge: "2x równolegle",
-      secondPrimaryConflict: "Drugi model główny nie może być taki sam jak model główny.",
-      failoverLabel: "Failover",
-      failoverHint: "Używany automatycznie, gdy model główny zawiedzie.",
-      failoverAdd: "+ dodaj failover",
-      failoverRemove: "Usuń failover",
-      failoverPromote: "Ustaw jako główny",
-      failoverEmpty: "Brak modeli failover.",
-      failoverMaxReached: "Osiągnięto limit modeli failover (maks. 5).",
       failoverCount: "Liczba przełączeń awaryjnych",
       failoverRecent: "Ostatnie przełączenia awaryjne",
       failoverNone: "Brak zarejestrowanych przełączeń awaryjnych.",
@@ -324,12 +307,13 @@
       modelStatusLoading: "Wczytywanie listy modeli",
       modelStatusError: "Model niedostępny na bieżącej liście pickera",
       sectionDelegation: "Delegacja i review",
-      delegationNote: "Prompt Orkiestratora automatycznie dopisuje mapowanie modeli zadań (główny, drugi główny, failover) w każdej turze.",
+      delegationNote: "Prompt Orkiestratora automatycznie dopisuje mapowanie modeli zadań (model główny, subagenci) w każdej turze.",
       delegationCrossOk: "Cross-model review aktywny: Review i Kod używają różnych dostawców.",
       delegationCrossWarn: "Review i Kod używają tego samego dostawcy — zalecany cross-model review.",
       delegationCrossUnknown: "Przypisz modele Review i Kod, aby sprawdzić cross-model review.",
       delegationEmpty: "Brak zmapowanych modeli zadań.",
-      dualDelegationNote: "Dla linii delegacji oznaczonych [parallel dual: run both] uruchom DWA delegacje subagentów równolegle (ta sama rola/zadanie, po jednym na każdy wymieniony model) jako widoczne wątki potomne, poczekaj na oba, porównaj ustalenia (zgodności, rozbieżności, plik:linia) i przedstaw zsyntetyzowany werdykt wskazujący, co znalazł każdy model; jeśli jeden zawiedzie, użyj drugiego i odnotuj awarię; nigdy nie uruchamiaj ich sekwencyjnie. Dla wpisów failover użyj kolejnego modelu zapasowego tylko wtedy, gdy delegacja zawiedzie lub jego model jest niedostępny.",
+      delegationSubagentsLabel: "Subagenci",
+      mainParallelNote: "Dla linii delegacji oznaczonych [main: run all] uruchom JEDNĄ delegację subagenta dla każdego wymienionego modelu w linii równolegle (ta sama rola/zadanie) jako widoczne wątki potomne, poczekaj na wszystkie, porównaj ustalenia (zgodności, rozbieżności, plik:linia) i przedstaw zsyntetyzowany werdykt wskazujący, co znalazł każdy model; jeśli delegacja zawiedzie, ponów próbę z kolejnym wymienionym modelem failover, jeśli istnieje, i odnotuj awarię; nigdy nie uruchamiaj głównych subagentów sekwencyjnie.",
       diffVsDefault: "Diff względem domyślnego",
       diffNoChanges: "Obecny prompt jest zgodny z domyślnym.",
       copyEffective: "Kopiuj efektywny prompt",
@@ -1198,8 +1182,7 @@
       prompts: {},
       options: cloneDefaultOptions(),
       stepLimits: {},
-      fallbacks: {},
-      secondModels: {},
+      subagents: {},
       customModes: [],
       removedModes: [],
       open: false,
@@ -1310,37 +1293,58 @@
       }
     }
 
-    base.secondModels = {};
+    // Subagents: { "<categoryId>": [{ label, meta, role }] }. The legacy second
+    // primary / failover / dual flag shapes are migrated here on load/import.
+    base.subagents = {};
+    const rawSubagentsMap =
+      raw.subagents && typeof raw.subagents === "object" && !Array.isArray(raw.subagents)
+        ? raw.subagents
+        : null;
     const rawSecondMap =
       raw.secondModels && typeof raw.secondModels === "object" && !Array.isArray(raw.secondModels)
         ? raw.secondModels
+        : null;
+    const rawFallbackMap =
+      raw.fallbacks && typeof raw.fallbacks === "object" && !Array.isArray(raw.fallbacks)
+        ? raw.fallbacks
         : null;
     const legacyDualMap =
       raw.dualModels && typeof raw.dualModels === "object" && !Array.isArray(raw.dualModels)
         ? raw.dualModels
         : null;
-    const secondKeys = {};
     for (const id of activeCategories) {
-      const primary = base.models[id];
-      const primaryKey =
-        primary && typeof primary.label === "string" ? normalizedModelEntryKey(primary) : "";
-      let candidate = null;
-      const hasRawSecond =
-        rawSecondMap && Object.prototype.hasOwnProperty.call(rawSecondMap, id) && rawSecondMap[id] != null;
-      if (hasRawSecond) {
-        const rawSecond = rawSecondMap[id];
-        if (rawSecond && typeof rawSecond === "object" && !Array.isArray(rawSecond) && typeof rawSecond.label === "string") {
-          const label = rawSecond.label.trim().slice(0, 120);
-          if (label) {
-            const meta = typeof rawSecond.meta === "string" ? rawSecond.meta.trim().slice(0, 120) : "";
-            candidate = { label, meta };
+      let list = [];
+      if (rawSubagentsMap) {
+        list = normalizeSubagentList(rawSubagentsMap[id]);
+        const primary = base.models[id];
+        if (primary && typeof primary.label === "string") {
+          const primaryKey = modelEntryKey(primary);
+          if (primaryKey) list = list.filter((entry) => modelEntryKey(entry) !== primaryKey);
+        }
+      } else {
+        const primary = base.models[id];
+        const primaryKey =
+          primary && typeof primary.label === "string" ? modelEntryKey(primary) : "";
+        const legacy = [];
+        let mainEntry = null;
+        if (rawSecondMap && Object.prototype.hasOwnProperty.call(rawSecondMap, id) && rawSecondMap[id] != null) {
+          const rawSecond = rawSecondMap[id];
+          if (
+            rawSecond &&
+            typeof rawSecond === "object" &&
+            !Array.isArray(rawSecond) &&
+            typeof rawSecond.label === "string"
+          ) {
+            const label = rawSecond.label.trim().slice(0, 120);
+            if (label) {
+              const meta = typeof rawSecond.meta === "string" ? rawSecond.meta.trim().slice(0, 120) : "";
+              const clean = { label, meta };
+              if (!primaryKey || modelEntryKey(clean) !== primaryKey) mainEntry = clean;
+            }
           }
         }
-      } else if (legacyDualMap && legacyDualMap[id] === true) {
-        const rawList =
-          raw.fallbacks && typeof raw.fallbacks === "object" && !Array.isArray(raw.fallbacks)
-            ? raw.fallbacks[id]
-            : null;
+        const fallbacks = [];
+        const rawList = rawFallbackMap ? rawFallbackMap[id] : null;
         if (Array.isArray(rawList)) {
           for (const entry of rawList) {
             if (!entry || typeof entry !== "object" || Array.isArray(entry)) continue;
@@ -1349,48 +1353,18 @@
             if (!label) continue;
             const meta = typeof entry.meta === "string" ? entry.meta.trim().slice(0, 120) : "";
             const clean = { label, meta };
-            const key = normalizedModelEntryKey(clean);
-            if (primaryKey && key === primaryKey) continue;
-            candidate = clean;
-            break;
+            if (primaryKey && modelEntryKey(clean) === primaryKey) continue;
+            fallbacks.push(clean);
           }
         }
-      }
-      if (!candidate) continue;
-      const key = normalizedModelEntryKey(candidate);
-      if (primaryKey && key === primaryKey) continue;
-      base.secondModels[id] = candidate;
-      secondKeys[id] = key;
-    }
-
-    base.fallbacks = {};
-    if (raw.fallbacks && typeof raw.fallbacks === "object" && !Array.isArray(raw.fallbacks)) {
-      for (const id of activeCategories) {
-        const rawList = raw.fallbacks[id];
-        if (!Array.isArray(rawList)) continue;
-        const primary = base.models[id];
-        const primaryKey =
-          primary && typeof primary.label === "string" ? normalizedModelEntryKey(primary) : "";
-        const secondKey = secondKeys[id] || "";
-        const out = [];
-        const seen = new Set();
-        for (const entry of rawList) {
-          if (out.length >= FALLBACK_LIMIT) break;
-          if (!entry || typeof entry !== "object" || Array.isArray(entry)) continue;
-          if (typeof entry.label !== "string") continue;
-          const label = entry.label.trim().slice(0, 120);
-          if (!label) continue;
-          const meta = typeof entry.meta === "string" ? entry.meta.trim().slice(0, 120) : "";
-          const clean = { label, meta };
-          const key = normalizedModelEntryKey(clean);
-          if (primaryKey && key === primaryKey) continue;
-          if (secondKey && key === secondKey) continue;
-          if (seen.has(key)) continue;
-          seen.add(key);
-          out.push(clean);
+        if (!mainEntry && legacyDualMap && legacyDualMap[id] === true && fallbacks.length) {
+          mainEntry = fallbacks.shift();
         }
-        if (out.length) base.fallbacks[id] = out;
+        if (mainEntry) legacy.push({ ...mainEntry, role: "main" });
+        for (const fb of fallbacks) legacy.push({ ...fb, role: "failover" });
+        list = normalizeSubagentList(legacy);
       }
+      if (list.length) base.subagents[id] = list;
     }
 
     if (raw.prompts && typeof raw.prompts === "object") {
@@ -1530,12 +1504,13 @@
   let activeModelsStatus = null;
   let pickingCategory = null;
   let pickingSlot = "primary";
+  let pickingSubagentIndex = -1;
   let scrapePromise = null;
   let startupApplied = false;
   let lastAppliedModelKey = null;
   let saveTimer = null;
   let ensureTimer = null;
-  let fallbackNotice = null;
+  let subagentNotice = null;
   let fallbackFlashTimer = null;
   let lastFailoverAt = 0;
   const handledFailureRunIds = new Set();
@@ -1714,41 +1689,36 @@
     return `unmapped: ${metaText || "unknown"}`;
   }
 
-  function delegationModelLines() {
+  function formatDelegationTarget(entry) {
+    const rawLabel = typeof entry.label === "string" ? entry.label : "";
+    const label = cleanModelLabel(rawLabel) || rawLabel.trim();
+    if (!label) return "";
+    const meta = cleanModelMeta(entry.meta);
+    return `${label} (${delegateTargetText({ ...entry, label, meta }, meta)})`;
+  }
+
+  function delegationModelLineFor(categoryId) {
     const models = config && config.models && typeof config.models === "object" ? config.models : {};
+    const primary = models[categoryId];
+    const hasPrimary = Boolean(primary && typeof primary.label === "string" && cleanModelLabel(primary.label));
+    const mains = mainSubagents(categoryId);
+    const fails = failoverSubagents(categoryId);
+    if (!hasPrimary && !mains.length) return null;
+    const targets = mains.length ? mains : [primary];
+    const targetParts = targets.map(formatDelegationTarget).filter(Boolean);
+    if (!targetParts.length) return null;
+    let line = `${categoryLabel(categoryId)} -> ${targetParts.join(" + ")}`;
+    if (mains.length) line += ` ${PARALLEL_MAIN_MARKER}`;
+    const failParts = fails.map(formatDelegationTarget).filter(Boolean);
+    if (failParts.length) line += `; failover: ${failParts.join(", ")}`;
+    return line;
+  }
+
+  function delegationModelLines() {
     const lines = [];
     for (const categoryId of activeCategoryIds()) {
-      const entry = models[categoryId];
-      if (!entry || typeof entry.label !== "string") continue;
-      const label = cleanModelLabel(entry.label);
-      if (!label) continue;
-      const meta = cleanModelMeta(entry.meta);
-      let line = `${categoryLabel(categoryId)} -> ${label} (${delegateTargetText({ ...entry, label, meta }, meta)})`;
-      const second = secondModelFor(categoryId);
-      if (second) {
-        const secondLabel = cleanModelLabel(second.label) || second.label;
-        if (secondLabel) {
-          const secondMeta = cleanModelMeta(second.meta);
-          const secondTargetText = delegateTargetText(
-            { ...second, label: secondLabel, meta: secondMeta },
-            secondMeta,
-          );
-          line += ` + ${secondLabel} (${secondTargetText}) ${DUAL_DELEGATION_MARKER}`;
-        }
-      }
-      const failovers = fallbackListFor(categoryId);
-      if (failovers.length) {
-        const parts = [];
-        for (const fb of failovers) {
-          const fbLabel =
-            cleanModelLabel(fb.label) || (typeof fb.label === "string" ? fb.label.trim() : "");
-          if (!fbLabel) continue;
-          const fbMeta = cleanModelMeta(fb.meta);
-          parts.push(`${fbLabel} (${delegateTargetText({ ...fb, label: fbLabel, meta: fbMeta }, fbMeta)})`);
-        }
-        if (parts.length) line += `; failover: ${parts.join(", ")}`;
-      }
-      lines.push(line);
+      const line = delegationModelLineFor(categoryId);
+      if (line) lines.push(line);
     }
     return lines;
   }
@@ -1799,8 +1769,8 @@
     if (modeId === "orchestrator") {
       const lines = delegationModelLines();
       if (lines.length) parts.push(`${L("delegationModels")}\n${lines.join("\n")}`);
-      if (activeCategoryIds().some((id) => dualModelEnabled(id))) {
-        parts.push(L("dualDelegationNote"));
+      if (activeCategoryIds().some((id) => runAllMainEnabled(id))) {
+        parts.push(L("mainParallelNote"));
       }
     }
     const stepLimitLine = buildStepLimitLine(modeId);
@@ -1885,42 +1855,102 @@
     return JSON.stringify([label, meta || ""]);
   }
 
-  function normalizedModelEntryKey(entry) {
+  function modelEntryKey(entry) {
     if (!entry || typeof entry.label !== "string") return "";
-    const label = entry.label.trim();
-    const meta = normalizeMeta(typeof entry.meta === "string" ? entry.meta.trim() : "");
-    return modelKey(label, meta);
+    const label = entry.label.trim().toLowerCase();
+    const meta = normalizeMeta(typeof entry.meta === "string" ? entry.meta.trim() : "").toLowerCase();
+    return `${label}|${meta}`;
   }
 
   function sameModelEntry(a, b) {
     if (!a || !b || typeof a.label !== "string" || typeof b.label !== "string") return false;
-    return normalizedModelEntryKey(a) === normalizedModelEntryKey(b);
+    return modelEntryKey(a) === modelEntryKey(b);
+  }
+
+  function subagentDedupeKey(entry) {
+    return modelEntryKey(entry);
+  }
+
+  function normalizeSubagentList(list) {
+    const out = [];
+    const seen = new Set();
+    if (!Array.isArray(list)) return out;
+    for (const entry of list) {
+      if (out.length >= SUBAGENT_LIMIT) break;
+      if (!entry || typeof entry !== "object" || Array.isArray(entry)) continue;
+      if (typeof entry.label !== "string") continue;
+      const label = entry.label.trim().slice(0, 120);
+      if (!label) continue;
+      const meta = typeof entry.meta === "string" ? entry.meta.trim().slice(0, 120) : "";
+      const role = entry.role === "failover" ? "failover" : "main";
+      const clean = { label, meta, role };
+      const key = subagentDedupeKey(clean);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push(clean);
+    }
+    return out;
+  }
+
+  function subagentEntriesFor(categoryId) {
+    if (!config || !config.subagents || typeof config.subagents !== "object" || Array.isArray(config.subagents)) {
+      return [];
+    }
+    return normalizeSubagentList(config.subagents[categoryId]);
+  }
+
+  function mainSubagents(categoryId) {
+    return subagentEntriesFor(categoryId).filter((entry) => entry.role === "main");
+  }
+
+  function failoverSubagents(categoryId) {
+    return subagentEntriesFor(categoryId).filter((entry) => entry.role === "failover");
+  }
+
+  function subagentsEnabled(categoryId) {
+    return subagentEntriesFor(categoryId).length > 0;
+  }
+
+  function runAllMainEnabled(categoryId) {
+    return mainSubagents(categoryId).length > 0;
+  }
+
+  function setSubagentsFor(categoryId, list) {
+    const clean = normalizeSubagentList(list);
+    if (!config.subagents || typeof config.subagents !== "object" || Array.isArray(config.subagents)) {
+      config.subagents = {};
+    }
+    if (clean.length) config.subagents[categoryId] = clean;
+    else delete config.subagents[categoryId];
+    return clean;
+  }
+
+  function replaceFailoverEntriesInPlace(list, newFailovers) {
+    const existing = normalizeSubagentList(list);
+    const incoming = normalizeSubagentList(
+      (Array.isArray(newFailovers) ? newFailovers : []).map((entry) => ({ ...entry, role: "failover" })),
+    );
+    const out = [];
+    let next = 0;
+    for (const entry of existing) {
+      if (entry.role === "failover") {
+        if (next < incoming.length) {
+          out.push(incoming[next]);
+          next += 1;
+        }
+        continue;
+      }
+      out.push(entry);
+    }
+    while (next < incoming.length) {
+      out.push(incoming[next]);
+      next += 1;
+    }
+    return out;
   }
 
   function fallbackListFor(categoryId) {
-    const map = config && config.fallbacks;
-    if (!map || typeof map !== "object") return [];
-    const list = map[categoryId];
-    if (!Array.isArray(list)) return [];
-    return list.filter((entry) => entry && typeof entry.label === "string" && entry.label.trim());
-  }
-
-  function secondModelFor(categoryId) {
-    if (!config || !config.secondModels || typeof config.secondModels !== "object" || Array.isArray(config.secondModels)) {
-      return null;
-    }
-    const entry = config.secondModels[categoryId];
-    if (!entry || typeof entry !== "object" || Array.isArray(entry)) return null;
-    const label = typeof entry.label === "string" ? entry.label.trim() : "";
-    if (!label) return null;
-    const meta = typeof entry.meta === "string" ? entry.meta.trim() : "";
-    return { label, meta };
-  }
-
-  function dualModelEnabled(categoryId) {
-    const primary = config && config.models && typeof config.models === "object" ? config.models[categoryId] : null;
-    if (!primary || typeof primary.label !== "string" || !primary.label.trim()) return false;
-    return secondModelFor(categoryId) != null;
+    return failoverSubagents(categoryId).map((entry) => ({ label: entry.label, meta: entry.meta }));
   }
 
   function modelAvailable(entry) {
@@ -2254,26 +2284,27 @@
           label: String(entry.label).trim().slice(0, 120),
           meta: typeof entry.meta === "string" ? entry.meta.trim().slice(0, 120) : "",
         };
-        const nextFallbacks = [];
+        const mains = mainSubagents(categoryId);
+        const failoverCap = Math.max(0, SUBAGENT_LIMIT - mains.length);
+        const nextFailovers = [];
         const seen = new Set();
         for (const candidate of [...failedBefore, ...chain.slice(i + 1).map((c) => c.entry)]) {
+          if (nextFailovers.length >= failoverCap) break;
           if (!candidate || typeof candidate.label !== "string") continue;
           const clean = {
             label: String(candidate.label).trim().slice(0, 120),
             meta: typeof candidate.meta === "string" ? candidate.meta.trim().slice(0, 120) : "",
+            role: "failover",
           };
           if (!clean.label) continue;
           if (sameModelEntry(clean, newPrimary)) continue;
-          const key = normalizedModelEntryKey(clean);
+          const key = subagentDedupeKey(clean);
           if (seen.has(key)) continue;
           seen.add(key);
-          nextFallbacks.push(clean);
-          if (nextFallbacks.length >= FALLBACK_LIMIT) break;
+          nextFailovers.push(clean);
         }
         config.models[categoryId] = newPrimary;
-        if (!config.fallbacks || typeof config.fallbacks !== "object") config.fallbacks = {};
-        if (nextFallbacks.length) config.fallbacks[categoryId] = nextFallbacks;
-        else delete config.fallbacks[categoryId];
+        setSubagentsFor(categoryId, replaceFailoverEntriesInPlace(subagentEntriesFor(categoryId), nextFailovers));
         saveConfig();
         lastFailoverAt = Date.now();
         refreshUi();
@@ -2516,7 +2547,7 @@
   // Pick a model for a task category using T3's own model picker
   // ---------------------------------------------------------------------------
 
-  async function openPickerForCategory(categoryId, slot = "primary") {
+  async function openPickerForCategory(categoryId, slot = "primary", subagentIndex = -1) {
     if (pickingCategory) return null;
     while (selectingModel || scrapingModels) await sleep(60);
     if (pickingCategory) return null;
@@ -2524,7 +2555,9 @@
     if (!trigger) return null;
     if (isPickerOpen()) await closePicker();
     pickingCategory = categoryId;
-    pickingSlot = slot === "second" || slot === "fallback" ? slot : "primary";
+    pickingSlot = slot === "subagent" ? "subagent" : "primary";
+    pickingSubagentIndex =
+      pickingSlot === "subagent" && Number.isInteger(subagentIndex) && subagentIndex >= 0 ? subagentIndex : -1;
     refreshUi();
     let picked = null;
 
@@ -2589,26 +2622,32 @@
       if (isPickerOpen()) await closePicker();
       pickingCategory = null;
       pickingSlot = "primary";
+      pickingSubagentIndex = -1;
       refreshUi();
     }
 
     return picked;
   }
 
-  function removeSecondEqual(categoryId, entry) {
-    const second = secondModelFor(categoryId);
-    if (!second || !sameModelEntry(second, entry)) return;
-    if (config.secondModels && typeof config.secondModels === "object") {
-      delete config.secondModels[categoryId];
-    }
+  function cleanPickedEntry(picked) {
+    const label = String((picked && picked.label) || "").trim().slice(0, 120);
+    if (!label) return null;
+    return {
+      label,
+      meta: picked && typeof picked.meta === "string" ? picked.meta.trim().slice(0, 120) : "",
+    };
   }
 
-  function removeFallbackEqual(categoryId, entry) {
-    const list = fallbackListFor(categoryId);
-    const next = list.filter((fb) => !sameModelEntry(fb, entry));
-    if (!config.fallbacks || typeof config.fallbacks !== "object") config.fallbacks = {};
-    if (next.length) config.fallbacks[categoryId] = next;
-    else delete config.fallbacks[categoryId];
+  function categoryHasModelConflict(categoryId, entry, ignoreIndex = -1) {
+    const primary = config.models && config.models[categoryId];
+    if (primary && sameModelEntry(primary, entry)) return true;
+    const list = subagentEntriesFor(categoryId);
+    return list.some((existing, index) => index !== ignoreIndex && sameModelEntry(existing, entry));
+  }
+
+  function removeSubagentEqual(categoryId, entry) {
+    const next = subagentEntriesFor(categoryId).filter((item) => !sameModelEntry(item, entry));
+    setSubagentsFor(categoryId, next);
   }
 
   async function pickModelForCategory(categoryId) {
@@ -2616,9 +2655,8 @@
     if (!picked) return;
     const entry = { label: picked.label, meta: picked.meta };
     config.models[categoryId] = entry;
-    removeFallbackEqual(categoryId, entry);
-    removeSecondEqual(categoryId, entry);
-    fallbackNotice = null;
+    removeSubagentEqual(categoryId, entry);
+    subagentNotice = null;
     saveConfig();
     refreshUi();
     if (categoryForMode(config.mode) === categoryId) {
@@ -2626,124 +2664,109 @@
     }
   }
 
-  async function pickSecondForCategory(categoryId) {
-    const picked = await openPickerForCategory(categoryId, "second");
+  function setSubagentNotice(categoryId, key) {
+    subagentNotice = { categoryId, text: L(key) };
+    refreshUi();
+  }
+
+  async function pickSubagentForCategory(categoryId) {
+    const picked = await openPickerForCategory(categoryId, "subagent");
     if (!picked) return;
-    const label = String(picked.label || "").trim().slice(0, 120);
-    if (!label) return;
-    const entry = { label, meta: typeof picked.meta === "string" ? picked.meta.trim().slice(0, 120) : "" };
-    const primary = config.models && config.models[categoryId];
-    if (sameModelEntry(entry, primary)) {
-      fallbackNotice = { categoryId, text: L("secondPrimaryConflict") };
-      refreshUi();
-      return;
-    }
-    if (!config.secondModels || typeof config.secondModels !== "object" || Array.isArray(config.secondModels)) {
-      config.secondModels = {};
-    }
-    config.secondModels[categoryId] = entry;
-    removeFallbackEqual(categoryId, entry);
-    fallbackNotice = null;
-    saveConfig();
-    refreshUi();
-  }
-
-  function onPickSecondPrimary(categoryId) {
-    if (pickingCategory) return;
-    fallbackNotice = null;
-    try {
-      const pending = pickSecondForCategory(categoryId);
-      if (pending && typeof pending.catch === "function") pending.catch(() => {});
-    } catch {}
-  }
-
-  function clearSecondPrimary(categoryId) {
-    if (config.secondModels && typeof config.secondModels === "object") {
-      delete config.secondModels[categoryId];
-    }
-    fallbackNotice = null;
-    saveConfig();
-    refreshUi();
-  }
-
-  async function pickFallbackForCategory(categoryId) {
-    const picked = await openPickerForCategory(categoryId, "fallback");
-    if (!picked) return;
-    const label = String(picked.label || "").trim().slice(0, 120);
-    if (!label) return;
-    const entry = { label, meta: typeof picked.meta === "string" ? picked.meta.trim().slice(0, 120) : "" };
-    const primary = config.models && config.models[categoryId];
-    if (sameModelEntry(entry, primary)) {
-      fallbackNotice = { categoryId, text: L("fallbackPrimaryConflict") };
-      refreshUi();
-      return;
-    }
-    const second = secondModelFor(categoryId);
-    if (second && sameModelEntry(entry, second)) {
-      fallbackNotice = { categoryId, text: L("fallbackSecondConflict") };
-      refreshUi();
-      return;
-    }
-    const list = fallbackListFor(categoryId);
-    if (list.length >= FALLBACK_LIMIT) {
-      fallbackNotice = { categoryId, text: L("failoverMaxReached") };
-      refreshUi();
-      return;
-    }
-    if (list.some((fb) => sameModelEntry(fb, entry))) {
-      fallbackNotice = { categoryId, text: L("fallbackDuplicate") };
-      refreshUi();
-      return;
-    }
-    if (!config.fallbacks || typeof config.fallbacks !== "object") config.fallbacks = {};
-    config.fallbacks[categoryId] = [...list, entry];
-    fallbackNotice = null;
-    saveConfig();
-    refreshUi();
-  }
-
-  function onAddFallback(categoryId) {
-    if (pickingCategory) return;
-    if (fallbackListFor(categoryId).length >= FALLBACK_LIMIT) {
-      fallbackNotice = { categoryId, text: L("failoverMaxReached") };
-      refreshUi();
-      return;
-    }
-    fallbackNotice = null;
-    try {
-      const pending = pickFallbackForCategory(categoryId);
-      if (pending && typeof pending.catch === "function") pending.catch(() => {});
-    } catch {}
-  }
-
-  function removeFallback(categoryId, index) {
-    const list = fallbackListFor(categoryId);
-    if (index < 0 || index >= list.length) return;
-    const next = list.filter((_, i) => i !== index);
-    if (!config.fallbacks || typeof config.fallbacks !== "object") config.fallbacks = {};
-    if (next.length) config.fallbacks[categoryId] = next;
-    else delete config.fallbacks[categoryId];
-    fallbackNotice = null;
-    saveConfig();
-    refreshUi();
-  }
-
-  async function promoteFallback(categoryId, index) {
-    const list = fallbackListFor(categoryId);
-    const entry = list[index];
+    const entry = cleanPickedEntry(picked);
     if (!entry) return;
-    const next = list.filter((_, i) => i !== index);
-    if (!config.fallbacks || typeof config.fallbacks !== "object") config.fallbacks = {};
-    if (next.length) config.fallbacks[categoryId] = next;
-    else delete config.fallbacks[categoryId];
-    config.models[categoryId] = { label: entry.label, meta: entry.meta || "" };
-    removeSecondEqual(categoryId, entry);
-    fallbackNotice = null;
+    if (categoryHasModelConflict(categoryId, entry)) {
+      setSubagentNotice(categoryId, "subagentDuplicate");
+      return;
+    }
+    const list = subagentEntriesFor(categoryId);
+    if (list.length >= SUBAGENT_LIMIT) {
+      setSubagentNotice(categoryId, "subagentsMaxReached");
+      return;
+    }
+    const clean = setSubagentsFor(categoryId, [...list, { ...entry, role: "main" }]);
+    if (!clean.some((item) => sameModelEntry(item, entry))) {
+      setSubagentNotice(categoryId, "subagentDuplicate");
+      return;
+    }
+    subagentNotice = null;
     saveConfig();
     refreshUi();
-    if (categoryForMode(config.mode) === categoryId) {
-      await selectModelWithFallback(categoryId);
+  }
+
+  function onAddSubagent(categoryId) {
+    if (pickingCategory) return;
+    if (subagentEntriesFor(categoryId).length >= SUBAGENT_LIMIT) {
+      setSubagentNotice(categoryId, "subagentsMaxReached");
+      return;
     }
+    subagentNotice = null;
+    try {
+      const pending = pickSubagentForCategory(categoryId);
+      if (pending && typeof pending.catch === "function") pending.catch(() => {});
+    } catch {}
+  }
+
+  async function pickSubagentModel(categoryId, index) {
+    const list = subagentEntriesFor(categoryId);
+    if (!list[index]) return;
+    const picked = await openPickerForCategory(categoryId, "subagent", index);
+    if (!picked) return;
+    const entry = cleanPickedEntry(picked);
+    if (!entry) return;
+    if (categoryHasModelConflict(categoryId, entry, index)) {
+      setSubagentNotice(categoryId, "subagentDuplicate");
+      return;
+    }
+    const latest = subagentEntriesFor(categoryId);
+    if (!latest[index]) return;
+    latest[index] = { ...entry, role: latest[index].role === "failover" ? "failover" : "main" };
+    const clean = setSubagentsFor(categoryId, latest);
+    if (!clean[index] || !sameModelEntry(clean[index], entry)) {
+      setSubagentNotice(categoryId, "subagentDuplicate");
+      return;
+    }
+    subagentNotice = null;
+    saveConfig();
+    refreshUi();
+  }
+
+  function removeSubagent(categoryId, index) {
+    const list = subagentEntriesFor(categoryId);
+    if (index < 0 || index >= list.length) return;
+    setSubagentsFor(categoryId, list.filter((_, i) => i !== index));
+    subagentNotice = null;
+    saveConfig();
+    refreshUi();
+  }
+
+  function setSubagentRole(categoryId, index, role) {
+    const list = subagentEntriesFor(categoryId);
+    if (index < 0 || index >= list.length) return;
+    const nextRole = role === "failover" ? "failover" : "main";
+    if (list[index].role === nextRole) return;
+    const token = { label: list[index].label, meta: list[index].meta };
+    list[index] = { ...list[index], role: nextRole };
+    const clean = setSubagentsFor(categoryId, list);
+    if (!clean.some((item) => sameModelEntry(item, token))) {
+      setSubagentNotice(categoryId, "subagentDuplicate");
+      return;
+    }
+    subagentNotice = null;
+    saveConfig();
+    refreshUi();
+  }
+
+  function moveSubagent(categoryId, index, delta) {
+    const list = subagentEntriesFor(categoryId);
+    const target = index + delta;
+    if (index < 0 || index >= list.length || target < 0 || target >= list.length) return;
+    const next = list.slice();
+    const [item] = next.splice(index, 1);
+    next.splice(target, 0, item);
+    setSubagentsFor(categoryId, next);
+    subagentNotice = null;
+    saveConfig();
+    refreshUi();
   }
 
   // ---------------------------------------------------------------------------
@@ -3326,10 +3349,12 @@
     if (!categoryId || !activeCategoryIds().includes(categoryId)) return null;
     const primary = config.models && config.models[categoryId];
     if (!primary || typeof primary.label !== "string" || !primary.label.trim()) return null;
-    const fallbacks = fallbackListFor(categoryId);
-    if (!fallbacks.length) return null;
+    const failovers = failoverSubagents(categoryId);
+    if (!failovers.length) return null;
+    const mains = mainSubagents(categoryId);
     const oldPrimary = { label: primary.label, meta: primary.meta || "" };
-    const newPrimary = { label: fallbacks[0].label, meta: fallbacks[0].meta || "" };
+    const newPrimary = { label: failovers[0].label, meta: failovers[0].meta || "" };
+    const failoverCap = Math.max(1, SUBAGENT_LIMIT - mains.length);
     const rotated = [];
     const seen = new Set();
     const pushRotated = (entry) => {
@@ -3337,23 +3362,22 @@
       const clean = {
         label: String(entry.label).trim().slice(0, 120),
         meta: typeof entry.meta === "string" ? entry.meta.trim().slice(0, 120) : "",
+        role: "failover",
       };
       if (!clean.label) return;
       if (sameModelEntry(clean, newPrimary)) return;
-      const key = normalizedModelEntryKey(clean);
+      const key = subagentDedupeKey(clean);
       if (seen.has(key)) return;
       seen.add(key);
       rotated.push(clean);
     };
-    for (const fb of fallbacks.slice(1)) {
-      if (rotated.length >= FALLBACK_LIMIT - 1) break;
+    for (const fb of failovers.slice(1)) {
+      if (rotated.length >= failoverCap - 1) break;
       pushRotated(fb);
     }
-    if (rotated.length < FALLBACK_LIMIT) pushRotated(oldPrimary);
+    if (rotated.length < failoverCap) pushRotated(oldPrimary);
     config.models[categoryId] = newPrimary;
-    if (!config.fallbacks || typeof config.fallbacks !== "object") config.fallbacks = {};
-    if (rotated.length) config.fallbacks[categoryId] = rotated;
-    else delete config.fallbacks[categoryId];
+    setSubagentsFor(categoryId, replaceFailoverEntriesInPlace(subagentEntriesFor(categoryId), rotated));
     saveConfig();
     lastFailoverAt = Date.now();
     try {
@@ -4572,48 +4596,67 @@
         class: "t3cm-model-target",
         "data-t3cm-model-target": categoryId,
       });
-      const secondBadge = h(
+      const mainBadge = h(
         "span",
         {
-          class: "t3cm-badge t3cm-second-badge",
-          "data-t3cm-second-badge": categoryId,
+          class: "t3cm-badge t3cm-main-badge",
+          "data-t3cm-subagent-main-badge": categoryId,
           hidden: true,
         },
-        L("secondPrimaryBadge"),
+        L("subagentMainBadge", { count: 0 }),
       );
-      const secondPick = h("button", {
-        type: "button",
-        class: "t3cm-model-btn t3cm-second-btn",
-        "data-t3cm-second-pick": categoryId,
-        "aria-label": `${L("secondPrimaryLabel")}: ${label}`,
-        "aria-haspopup": "dialog",
-        title: L("chooseSecondPrimary"),
-        onclick: () => onPickSecondPrimary(categoryId),
+      const failoverBadge = h(
+        "span",
+        {
+          class: "t3cm-badge t3cm-failover-badge",
+          "data-t3cm-subagent-failover-badge": categoryId,
+          hidden: true,
+        },
+        L("subagentFailoverBadge", { count: 0 }),
+      );
+      const addSubagentBtn = h(
+        "button",
+        {
+          type: "button",
+          class: "t3cm-small-btn t3cm-subagent-add",
+          "data-t3cm-subagent-add": categoryId,
+          "aria-label": `${L("subagentAdd")}: ${label}`,
+          title: L("subagentAdd"),
+          onclick: (event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            onAddSubagent(categoryId);
+          },
+        },
+        L("subagentAdd"),
+      );
+      const subagentCount = h(
+        "span",
+        { class: "t3cm-subagent-count", "data-t3cm-subagent-count": categoryId },
+        "0",
+      );
+      const subagentList = h("div", {
+        class: "t3cm-subagent-list",
+        "data-t3cm-subagent-list": categoryId,
       });
-      secondPick.innerHTML = `<span class="t3cm-model-btn-label"></span>${chevronSvg}`;
-      const secondClear = h("button", {
-        type: "button",
-        class: "t3cm-icon-btn t3cm-second-clear",
-        "data-t3cm-second-clear": categoryId,
-        "aria-label": L("removeSecondPrimary"),
-        title: L("clearSecondPrimary"),
-        html: ICONS.close,
-        hidden: true,
-        onclick: () => clearSecondPrimary(categoryId),
-      });
-      const secondProviderBadge = h("span", {
-        class: "t3cm-badge t3cm-provider-badge",
-        "data-t3cm-second-provider-badge": categoryId,
-        hidden: true,
-      });
-      const secondTarget = h("div", {
-        class: "t3cm-model-target",
-        "data-t3cm-second-target": categoryId,
-      });
-      const fallbacksEl = h("div", {
-        class: "t3cm-fallbacks",
-        "data-t3cm-fallbacks": categoryId,
-      });
+      const subagentsBox = h(
+        "div",
+        { class: "t3cm-model-slot t3cm-slot-subagents", "data-t3cm-subagents": categoryId },
+        h(
+          "div",
+          { class: "t3cm-subagents-head" },
+          h("div", { class: "t3cm-slot-label" }, L("subagentsLabel")),
+          subagentCount,
+          addSubagentBtn,
+        ),
+        h(
+          "div",
+          { class: "t3cm-subagent-legend" },
+          h("div", { class: "t3cm-subagent-hint is-main" }, L("subagentMainHint")),
+          h("div", { class: "t3cm-subagent-hint is-failover" }, L("subagentFailoverHint")),
+        ),
+        subagentList,
+      );
       modelsSection.body.appendChild(
         h(
           "div",
@@ -4633,33 +4676,16 @@
               }),
               h("span", { class: "t3cm-row-label", title: label }, label),
             ),
-            h("div", { class: "t3cm-model-row-badges" }, secondBadge, providerBadge),
+            h("div", { class: "t3cm-model-row-badges" }, mainBadge, failoverBadge, providerBadge),
           ),
           h(
             "div",
             { class: "t3cm-model-slot t3cm-slot-primary", "data-t3cm-primary-slot": categoryId },
-            h("div", { class: "t3cm-slot-label" }, L("primaryLabel")),
+            h("div", { class: "t3cm-slot-label" }, L("mainModelLabel")),
             h("div", { class: "t3cm-model-cell" }, button, deleteBtn),
             targetEl,
           ),
-          h(
-            "div",
-            {
-              class: "t3cm-model-slot t3cm-slot-second",
-              "data-t3cm-second-primary": categoryId,
-            },
-            h("div", { class: "t3cm-slot-label" }, L("secondPrimaryLabel")),
-            h("div", { class: "t3cm-model-cell" }, secondPick, secondClear),
-            h("div", { class: "t3cm-slot-meta" }, secondProviderBadge, secondTarget),
-            h("div", { class: "t3cm-slot-hint" }, L("secondPrimaryHint")),
-          ),
-          h(
-            "div",
-            { class: "t3cm-model-slot t3cm-slot-failover" },
-            h("div", { class: "t3cm-slot-label" }, L("failoverLabel")),
-            fallbacksEl,
-            h("div", { class: "t3cm-slot-hint" }, L("failoverHint")),
-          ),
+          subagentsBox,
         ),
       );
     }
@@ -5276,36 +5302,34 @@
     }
   }
 
-  function rememberFallbackFocus(container, categoryId) {
+  function rememberSubagentFocus(container, categoryId) {
     if (typeof document === "undefined" || !document.activeElement) return null;
     const active = document.activeElement;
     if (typeof container.contains !== "function" || !container.contains(active)) return null;
     if (typeof active.getAttribute !== "function") return null;
-    if (active.getAttribute("data-t3cm-fallback-add") === categoryId) {
-      return { attr: "data-t3cm-fallback-add", index: 0 };
+    if (active.getAttribute("data-t3cm-subagent-add") === categoryId) {
+      return { action: "add", index: -1 };
     }
-    for (const attr of ["data-t3cm-fallback-promote", "data-t3cm-fallback-remove"]) {
-      if (active.getAttribute(attr) !== categoryId) continue;
-      const controls = container.querySelectorAll(`[${attr}="${categoryId}"]`);
-      for (let i = 0; i < controls.length; i += 1) {
-        if (controls[i] === active) return { attr, index: i };
-      }
-    }
-    return null;
+    const action = active.getAttribute("data-t3cm-subagent-action");
+    const cat = active.getAttribute("data-t3cm-subagent-cat");
+    if (!action || cat !== categoryId) return null;
+    const rawIndex = Number(active.getAttribute("data-t3cm-subagent-index"));
+    return { action, index: Number.isInteger(rawIndex) ? rawIndex : -1 };
   }
 
-  function restoreFallbackFocus(container, categoryId, focusInfo) {
+  function restoreSubagentFocus(container, categoryId, focusInfo) {
     if (!focusInfo) return;
     let target = null;
-    if (focusInfo.attr === "data-t3cm-fallback-promote" || focusInfo.attr === "data-t3cm-fallback-remove") {
-      const controls = container.querySelectorAll(`[${focusInfo.attr}="${categoryId}"]`);
-      target = controls[focusInfo.index] || controls[controls.length - 1] || null;
-    } else {
-      target = container.querySelector(`[${focusInfo.attr}="${categoryId}"]`);
+    if (focusInfo.action !== "add" && focusInfo.index >= 0) {
+      let index = focusInfo.index;
+      if (focusInfo.action === "move-up") index = Math.max(0, index - 1);
+      else if (focusInfo.action === "move-down") index = index + 1;
+      target = container.querySelector(
+        `[data-t3cm-subagent-action="${focusInfo.action}"][data-t3cm-subagent-cat="${categoryId}"][data-t3cm-subagent-index="${index}"]`,
+      );
+      if (target && target.disabled) target = null;
     }
-    if (!target || target.disabled) {
-      target = container.querySelector(`[data-t3cm-fallback-add="${categoryId}"]`);
-    }
+    if (!target) target = container.querySelector(`[data-t3cm-subagent-add="${categoryId}"]`);
     if (target && !target.disabled && typeof target.focus === "function") {
       try {
         target.focus({ preventScroll: true });
@@ -5313,99 +5337,222 @@
     }
   }
 
-  function renderFallbacksForCategory(categoryId, row) {
-    const container = row && row.querySelector(`[data-t3cm-fallbacks="${categoryId}"]`);
-    if (!container) return;
-    const list = fallbackListFor(categoryId);
-    const primary = config.models && config.models[categoryId];
-    const notice = fallbackNotice && fallbackNotice.categoryId === categoryId ? fallbackNotice.text : "";
-    const picking = pickingCategory === categoryId && pickingSlot === "fallback";
-    const second = secondModelFor(categoryId);
+  function focusSubagentRoleButton(categoryId, index, role) {
+    if (!panelEl || typeof panelEl.querySelector !== "function") return;
+    const target = panelEl.querySelector(
+      `[data-t3cm-subagent-action="role-${role}"][data-t3cm-subagent-cat="${categoryId}"][data-t3cm-subagent-index="${index}"]`,
+    );
+    if (target && typeof target.focus === "function") {
+      try {
+        target.focus({ preventScroll: true });
+      } catch {}
+    }
+  }
+
+  function handleSubagentRoleKeydown(event, categoryId, index, currentRole) {
+    const key = event && event.key;
+    let nextRole = null;
+    if (key === "ArrowLeft" || key === "ArrowUp" || key === "Home") nextRole = "main";
+    else if (key === "ArrowRight" || key === "ArrowDown" || key === "End") nextRole = "failover";
+    if (!nextRole) return;
+    event.preventDefault();
+    if (nextRole !== currentRole) setSubagentRole(categoryId, index, nextRole);
+    focusSubagentRoleButton(categoryId, index, nextRole);
+  }
+
+  function renderSubagentsForCategory(categoryId, row) {
+    const box = row && row.querySelector(`[data-t3cm-subagents="${categoryId}"]`);
+    if (!box) return;
+    const container = box.querySelector(`[data-t3cm-subagent-list="${categoryId}"]`) || box;
+    const list = subagentEntriesFor(categoryId);
+    const notice = subagentNotice && subagentNotice.categoryId === categoryId ? subagentNotice.text : "";
+    const pickingSubagent = pickingCategory === categoryId && pickingSlot === "subagent" ? pickingSubagentIndex : -2;
+    const atLimit = list.length >= SUBAGENT_LIMIT;
+    const maxLimitText = L("subagentsMaxReached");
+    const countEl = box.querySelector(`[data-t3cm-subagent-count="${categoryId}"]`);
+    if (countEl && countEl.textContent !== String(list.length)) countEl.textContent = String(list.length);
+    const addBtn = box.querySelector(`[data-t3cm-subagent-add="${categoryId}"]`);
+    if (addBtn) {
+      addBtn.classList.toggle("is-picking", pickingSubagent === -1);
+      addBtn.classList.toggle("is-at-limit", atLimit);
+      addBtn.setAttribute("aria-disabled", atLimit ? "true" : "false");
+      addBtn.title = atLimit ? maxLimitText : L("subagentAdd");
+    }
     const signature = JSON.stringify({
-      primary: primary ? [primary.label || "", primary.meta || ""] : null,
-      second: second ? [second.label || "", second.meta || ""] : null,
-      list: list.map((entry) => [entry.label, entry.meta || ""]),
+      list: list.map((entry) => [entry.label, entry.meta || "", entry.role]),
       notice,
-      picking,
+      picking: pickingSubagent,
     });
     if (container.dataset.signature === signature) return;
-    const focusInfo = rememberFallbackFocus(container, categoryId);
+    const focusInfo = rememberSubagentFocus(box, categoryId);
     container.dataset.signature = signature;
     while (container.firstChild) container.removeChild(container.firstChild);
     for (let i = 0; i < list.length; i += 1) {
       const entry = list[i];
-      const chipTitle = entry.meta ? `${entry.label} (${entry.meta})` : entry.label;
-      const chip = h("span", {
-        class: "t3cm-fallback-chip",
-        "data-t3cm-fallback-chip": categoryId,
-        title: chipTitle,
-      });
-      chip.appendChild(h("span", { class: "t3cm-fallback-label" }, entry.label));
-      const promote = h(
-        "button",
-        {
-          type: "button",
-          class: "t3cm-fallback-btn",
-          "data-t3cm-fallback-promote": categoryId,
-          "aria-label": `${L("failoverPromote")}: ${entry.label}`,
-          title: L("failoverPromote"),
-        },
-        "↑",
+      const role = entry.role === "failover" ? "failover" : "main";
+      const entryLabel = cleanModelLabel(entry.label) || entry.label;
+      const entryMeta = cleanModelMeta(entry.meta);
+      const target = inferDelegateTarget({ ...entry, label: entryLabel, meta: entryMeta });
+      const targetText = target.resolved
+        ? `${target.providerInstanceId}/${target.model}`
+        : `${L("modelsTargetUnmapped")}${target.model ? `: ${target.model}` : ""}`;
+      container.appendChild(
+        h(
+          "div",
+          {
+            class: "t3cm-subagent-row",
+            "data-t3cm-subagent-row": categoryId,
+            "data-t3cm-subagent-role": role,
+            "data-t3cm-subagent-index": i,
+          },
+          h(
+            "div",
+            { class: "t3cm-subagent-row-top" },
+            h(
+              "button",
+              {
+                type: "button",
+                class:
+                  "t3cm-model-btn t3cm-subagent-model-btn" + (pickingSubagent === i ? " is-picking" : ""),
+                "data-t3cm-subagent-action": "pick",
+                "data-t3cm-subagent-cat": categoryId,
+                "data-t3cm-subagent-index": i,
+                "aria-label": `${L("modelFor")}: ${entryLabel}`,
+                "aria-haspopup": "dialog",
+                title: L("pickModelTitle"),
+                onclick: () => {
+                  try {
+                    const pending = pickSubagentModel(categoryId, i);
+                    if (pending && typeof pending.catch === "function") pending.catch(() => {});
+                  } catch {}
+                },
+              },
+              h("span", { class: "t3cm-model-btn-label" }, modelLabel(entry)),
+              h("span", { class: "t3cm-chevron", html: ICONS.chevron }),
+            ),
+            h("button", {
+              type: "button",
+              class: "t3cm-icon-btn t3cm-subagent-remove",
+              "data-t3cm-subagent-action": "remove",
+              "data-t3cm-subagent-cat": categoryId,
+              "data-t3cm-subagent-index": i,
+              "aria-label": `${L("subagentRemove")}: ${entryLabel}`,
+              title: L("subagentRemove"),
+              html: ICONS.close,
+              onclick: (event) => {
+                event.preventDefault();
+                event.stopPropagation();
+                removeSubagent(categoryId, i);
+              },
+            }),
+          ),
+          h(
+            "div",
+            { class: "t3cm-subagent-meta" },
+            h(
+              "span",
+              { class: "t3cm-badge t3cm-provider-badge" + (target.resolved ? "" : " is-warning") },
+              target.providerInstanceId || L("modelsTargetUnmapped"),
+            ),
+            h("div", { class: "t3cm-model-target" + (target.resolved ? "" : " is-warning") }, targetText),
+          ),
+          h(
+            "div",
+            { class: "t3cm-subagent-controls" },
+            h(
+              "div",
+              {
+                class: "t3cm-role-segmented",
+                role: "radiogroup",
+                "aria-label": L("subagentRoleAria"),
+              },
+              h(
+                "button",
+                {
+                  type: "button",
+                  class: "t3cm-role-btn is-main",
+                  role: "radio",
+                  "aria-checked": role === "main" ? "true" : "false",
+                  tabindex: role === "main" ? "0" : "-1",
+                  "data-t3cm-subagent-action": "role-main",
+                  "data-t3cm-subagent-cat": categoryId,
+                  "data-t3cm-subagent-index": i,
+                  title: L("subagentMainHint"),
+                  onclick: () => setSubagentRole(categoryId, i, "main"),
+                  onkeydown: (event) => handleSubagentRoleKeydown(event, categoryId, i, role),
+                },
+                L("subagentRoleMain"),
+              ),
+              h(
+                "button",
+                {
+                  type: "button",
+                  class: "t3cm-role-btn is-failover",
+                  role: "radio",
+                  "aria-checked": role === "failover" ? "true" : "false",
+                  tabindex: role === "failover" ? "0" : "-1",
+                  "data-t3cm-subagent-action": "role-failover",
+                  "data-t3cm-subagent-cat": categoryId,
+                  "data-t3cm-subagent-index": i,
+                  title: L("subagentFailoverHint"),
+                  onclick: () => setSubagentRole(categoryId, i, "failover"),
+                  onkeydown: (event) => handleSubagentRoleKeydown(event, categoryId, i, role),
+                },
+                L("subagentRoleFailover"),
+              ),
+            ),
+            h(
+              "div",
+              { class: "t3cm-subagent-move" },
+              h(
+                "button",
+                {
+                  type: "button",
+                  class: "t3cm-subagent-icon",
+                  "data-t3cm-subagent-action": "move-up",
+                  "data-t3cm-subagent-cat": categoryId,
+                  "data-t3cm-subagent-index": i,
+                  "aria-label": `${L("subagentMoveUp")}: ${entryLabel}`,
+                  title: L("subagentMoveUp"),
+                  disabled: i === 0,
+                  onclick: () => moveSubagent(categoryId, i, -1),
+                },
+                "↑",
+              ),
+              h(
+                "button",
+                {
+                  type: "button",
+                  class: "t3cm-subagent-icon",
+                  "data-t3cm-subagent-action": "move-down",
+                  "data-t3cm-subagent-cat": categoryId,
+                  "data-t3cm-subagent-index": i,
+                  "aria-label": `${L("subagentMoveDown")}: ${entryLabel}`,
+                  title: L("subagentMoveDown"),
+                  disabled: i === list.length - 1,
+                  onclick: () => moveSubagent(categoryId, i, 1),
+                },
+                "↓",
+              ),
+            ),
+          ),
+        ),
       );
-      promote.addEventListener("click", (event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        try {
-          const pending = promoteFallback(categoryId, i);
-          if (pending && typeof pending.catch === "function") pending.catch(() => {});
-        } catch {}
-      });
-      const remove = h(
-        "button",
-        {
-          type: "button",
-          class: "t3cm-fallback-btn",
-          "data-t3cm-fallback-remove": categoryId,
-          "aria-label": `${L("failoverRemove")}: ${entry.label}`,
-          title: L("failoverRemove"),
-        },
-        "×",
-      );
-      remove.addEventListener("click", (event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        removeFallback(categoryId, i);
-      });
-      chip.appendChild(promote);
-      chip.appendChild(remove);
-      container.appendChild(chip);
     }
     if (!list.length) {
-      container.appendChild(h("span", { class: "t3cm-hint t3cm-fallback-empty" }, L("failoverEmpty")));
+      container.appendChild(h("div", { class: "t3cm-hint t3cm-subagent-empty" }, L("subagentsEmpty")));
     }
     if (notice) {
       container.appendChild(
-        h("div", { class: "t3cm-hint t3cm-error t3cm-fallback-notice", role: "status" }, notice),
+        h("div", { class: "t3cm-hint t3cm-error t3cm-subagent-notice", role: "status" }, notice),
       );
     }
-    const addBtn = h(
-      "button",
-      {
-        type: "button",
-        class: "t3cm-small-btn t3cm-fallback-add" + (picking ? " is-picking" : ""),
-        "data-t3cm-fallback-add": categoryId,
-        "aria-label": `${L("failoverAdd")}: ${categoryLabel(categoryId)}`,
-        title: L("failoverAdd"),
-      },
-      L("failoverAdd"),
-    );
-    addBtn.addEventListener("click", (event) => {
-      event.preventDefault();
-      event.stopPropagation();
-      onAddFallback(categoryId);
-    });
-    container.appendChild(addBtn);
-    restoreFallbackFocus(container, categoryId, focusInfo);
+    if (atLimit && notice !== maxLimitText) {
+      container.appendChild(
+        h("div", { class: "t3cm-hint t3cm-subagent-max", role: "status" }, maxLimitText),
+      );
+    }
+    restoreSubagentFocus(box, categoryId, focusInfo);
   }
 
   function updateDelegationUi() {
@@ -5413,85 +5560,101 @@
     const list = panelEl.querySelector("[data-t3cm-delegation-list]");
     if (list) {
       const lines = delegationModelLines();
-      const rowFailovers = new Map();
+      const formatEntryText = (entry) => {
+        const label = cleanModelLabel(entry.label) || entry.label;
+        const meta = cleanModelMeta(entry.meta);
+        return `${label} (${delegateTargetText({ ...entry, label, meta }, meta)})`;
+      };
+      const rows = [];
       for (const categoryId of activeCategoryIds()) {
-        const failovers = fallbackListFor(categoryId);
-        if (!failovers.length) continue;
-        const labels = failovers
-          .map((entry) => (typeof entry.label === "string" ? entry.label.trim() : ""))
-          .filter(Boolean);
-        if (labels.length) rowFailovers.set(categoryLabel(categoryId), labels);
+        const primary = config.models && config.models[categoryId];
+        const hasPrimary = Boolean(primary && typeof primary.label === "string" && cleanModelLabel(primary.label));
+        const mains = mainSubagents(categoryId);
+        const fails = failoverSubagents(categoryId);
+        if (!hasPrimary && !mains.length && !fails.length) continue;
+        const line = delegationModelLineFor(categoryId) || "";
+        const requiresMain = !hasPrimary && !mains.length && fails.length > 0;
+        rows.push({ categoryId, primary: hasPrimary ? primary : null, mains, fails, line, requiresMain });
       }
-      const fallbackSignature = activeCategoryIds()
+      const rowsSignature = activeCategoryIds()
         .map((categoryId) => {
-          const fallbacks = fallbackListFor(categoryId);
-          if (!fallbacks.length) return "";
-          return `${categoryId}:${fallbacks.map((entry) => `${entry.label}(${entry.meta || ""})`).join(",")}`;
+          const primary = config.models && config.models[categoryId];
+          const primaryPart = primary && typeof primary.label === "string" ? `${primary.label}(${primary.meta || ""})` : "";
+          const subagents = subagentEntriesFor(categoryId)
+            .map((entry) => `${entry.role}:${entry.label}(${entry.meta || ""})`)
+            .join(",");
+          return `${categoryId}:${primaryPart}:${subagents}`;
         })
-        .filter(Boolean)
         .join("|");
-      const secondSignature = activeCategoryIds()
-        .map((categoryId) => {
-          const second = secondModelFor(categoryId);
-          if (!second) return "";
-          return `${categoryId}:${second.label}(${second.meta || ""})`;
-        })
-        .filter(Boolean)
-        .join("|");
-      const signature = `${lines.join("\n")}#${fallbackSignature}#${secondSignature}`;
+      const signature = `${lines.join("\n")}#${rowsSignature}`;
       if (list.dataset.signature !== signature) {
         list.dataset.signature = signature;
         while (list.firstChild) list.removeChild(list.firstChild);
-        if (!lines.length && !rowFailovers.size) {
+        if (!rows.length) {
           list.appendChild(h("div", { class: "t3cm-hint" }, L("delegationEmpty")));
         } else {
-          const seenRoles = new Set();
-          for (const line of lines) {
-            const idx = line.indexOf(" -> ");
-            const role = idx >= 0 ? line.slice(0, idx) : line;
-            const rest = idx >= 0 ? line.slice(idx + 4) : "";
-            const failoverPos = rest.indexOf("; failover: ");
-            const model = failoverPos >= 0 ? rest.slice(0, failoverPos) : rest;
-            const isDual = line.includes(DUAL_DELEGATION_MARKER);
-            seenRoles.add(role);
-            const chain = rowFailovers.get(role);
+          for (const rowData of rows) {
+            const { categoryId, primary, mains, fails, line, requiresMain } = rowData;
+            const unmapped = line.includes("(unmapped");
+            const warning = unmapped || requiresMain;
+            const subagentRows = [...mains, ...fails];
             list.appendChild(
               h(
                 "div",
                 {
                   class:
                     "t3cm-delegation-row" +
-                    (line.includes("(unmapped") ? " is-warning" : "") +
-                    (isDual ? " t3cm-dual" : ""),
+                    (warning ? " is-warning" : "") +
+                    (mains.length ? " is-main" : ""),
                   title: line,
                 },
-                h("span", { class: "t3cm-delegation-role" }, role),
-                h("span", { class: "t3cm-delegation-model" }, model),
-                chain
+                h(
+                  "div",
+                  { class: "t3cm-delegation-head" },
+                  h("span", { class: "t3cm-delegation-role" }, categoryLabel(categoryId)),
+                  mains.length
+                    ? h(
+                        "span",
+                        { class: "t3cm-delegation-main-badge" },
+                        L("subagentMainBadge", { count: mains.length }),
+                      )
+                    : null,
+                ),
+                h(
+                  "div",
+                  { class: "t3cm-delegation-line" },
+                  h("span", { class: "t3cm-delegation-sublabel" }, L("mainModelLabel")),
+                  h(
+                    "span",
+                    { class: "t3cm-delegation-model" },
+                    primary ? formatEntryText(primary) : "—",
+                  ),
+                ),
+                requiresMain
+                  ? h("div", { class: "t3cm-hint t3cm-delegation-warning" }, L("subagentRequiresMain"))
+                  : null,
+                subagentRows.length
                   ? h(
-                      "span",
-                      {
-                        class: "t3cm-delegation-fallbacks",
-                        title: `${L("failoverLabel")}: ${chain.join(" -> ")}`,
-                      },
-                      `${L("failoverLabel")}: ${chain.join(" → ")}`,
+                      "div",
+                      { class: "t3cm-delegation-subagents" },
+                      h("span", { class: "t3cm-delegation-sublabel" }, L("delegationSubagentsLabel")),
+                      subagentRows.map((entry) =>
+                        h(
+                          "div",
+                          {
+                            class: "t3cm-delegation-subagent is-" + entry.role,
+                            title: formatEntryText(entry),
+                          },
+                          h(
+                            "span",
+                            { class: "t3cm-role-pill is-" + entry.role },
+                            L(entry.role === "failover" ? "subagentRoleFailover" : "subagentRoleMain"),
+                          ),
+                          h("span", { class: "t3cm-delegation-model" }, formatEntryText(entry)),
+                        ),
+                      ),
                     )
                   : null,
-                isDual
-                  ? h("span", { class: "t3cm-delegation-dual-badge" }, L("secondPrimaryBadge"))
-                  : null,
-              ),
-            );
-          }
-          for (const [role, labels] of rowFailovers.entries()) {
-            if (seenRoles.has(role)) continue;
-            list.appendChild(
-              h(
-                "div",
-                { class: "t3cm-delegation-row", title: `${role} -> ${labels.join(" -> ")}` },
-                h("span", { class: "t3cm-delegation-role" }, role),
-                h("span", { class: "t3cm-delegation-model" }, L("failoverLabel")),
-                h("span", { class: "t3cm-delegation-fallbacks" }, labels.join(" → ")),
               ),
             );
           }
@@ -5539,10 +5702,11 @@
       }
       for (const categoryId of activeCategoryIds()) {
         const current = config.models[categoryId];
-        const second = secondModelFor(categoryId);
+        const mains = mainSubagents(categoryId);
+        const fails = failoverSubagents(categoryId);
         const row = panelEl.querySelector(`[data-t3cm-model-row="${categoryId}"]`);
         if (row) {
-          row.classList.toggle("is-dual-enabled", dualModelEnabled(categoryId));
+          row.classList.toggle("is-main-enabled", mains.length > 0);
           const badge = row.querySelector("[data-t3cm-provider-badge]");
           const targetEl = row.querySelector("[data-t3cm-model-target]");
           if (!current) {
@@ -5571,76 +5735,17 @@
               targetEl.classList.toggle("is-warning", !target.resolved);
             }
           }
-          const secondPick = row.querySelector(`[data-t3cm-second-pick="${categoryId}"]`);
-          const secondClear = row.querySelector(`[data-t3cm-second-clear="${categoryId}"]`);
-          const secondBadge = row.querySelector(`[data-t3cm-second-badge="${categoryId}"]`);
-          const secondProv = row.querySelector(`[data-t3cm-second-provider-badge="${categoryId}"]`);
-          const secondTargetEl = row.querySelector(`[data-t3cm-second-target="${categoryId}"]`);
-          if (secondPick) {
-            const secondLabelEl = secondPick.querySelector(".t3cm-model-btn-label");
-            const secondText = second ? modelLabel(second) : L("chooseSecondPrimary");
-            if (secondLabelEl) secondLabelEl.textContent = secondText;
-            secondPick.title = second ? modelLabel(second) : L("chooseSecondPrimary");
-            secondPick.classList.toggle("is-empty", !second);
-            secondPick.classList.toggle(
-              "is-picking",
-              pickingCategory === categoryId && pickingSlot === "second",
-            );
-            secondPick.setAttribute(
-              "aria-label",
-              second
-                ? L("secondPrimarySet", { model: modelLabel(second) })
-                : `${L("secondPrimaryLabel")}: ${categoryLabel(categoryId)}`,
-            );
+          const mainBadge = row.querySelector(`[data-t3cm-subagent-main-badge="${categoryId}"]`);
+          if (mainBadge) {
+            mainBadge.hidden = mains.length === 0;
+            setTextIfChanged(mainBadge, L("subagentMainBadge", { count: mains.length }));
+            mainBadge.title = L("subagentMainHint");
           }
-          if (secondClear) {
-            secondClear.hidden = !second;
-            secondClear.disabled = !second;
-            secondClear.setAttribute(
-              "aria-label",
-              second ? `${L("removeSecondPrimary")}: ${modelLabel(second)}` : L("removeSecondPrimary"),
-            );
-            secondClear.title = L("clearSecondPrimary");
-          }
-          if (secondBadge) {
-            secondBadge.hidden = !dualModelEnabled(categoryId);
-            if (second) {
-              const pair = `${current && current.label ? current.label : ""} + ${second.label}`;
-              const badgeTitle = L("secondPrimarySet", { model: pair });
-              secondBadge.title = badgeTitle;
-              secondBadge.setAttribute("aria-label", badgeTitle);
-            } else {
-              secondBadge.removeAttribute("title");
-              secondBadge.removeAttribute("aria-label");
-            }
-          }
-          if (secondProv) {
-            if (!second) {
-              secondProv.hidden = true;
-              secondProv.textContent = "—";
-              secondProv.classList.remove("is-warning");
-              secondProv.title = "";
-            } else {
-              const secondTarget = inferDelegateTarget(second);
-              secondProv.hidden = false;
-              secondProv.textContent = secondTarget.providerInstanceId || L("modelsTargetUnmapped");
-              secondProv.classList.toggle("is-warning", !secondTarget.resolved);
-              secondProv.title = secondTarget.resolved
-                ? `${secondTarget.providerInstanceId}/${secondTarget.model}`
-                : L("modelsTargetUnmapped");
-            }
-          }
-          if (secondTargetEl) {
-            if (!second) {
-              secondTargetEl.textContent = "";
-              secondTargetEl.classList.remove("is-warning");
-            } else {
-              const secondTarget = inferDelegateTarget(second);
-              secondTargetEl.textContent = secondTarget.resolved
-                ? `${secondTarget.providerInstanceId}/${secondTarget.model}`
-                : `${L("modelsTargetUnmapped")}${secondTarget.model ? `: ${secondTarget.model}` : ""}`;
-              secondTargetEl.classList.toggle("is-warning", !secondTarget.resolved);
-            }
+          const failoverBadge = row.querySelector(`[data-t3cm-subagent-failover-badge="${categoryId}"]`);
+          if (failoverBadge) {
+            failoverBadge.hidden = fails.length === 0;
+            setTextIfChanged(failoverBadge, L("subagentFailoverBadge", { count: fails.length }));
+            failoverBadge.title = L("subagentFailoverHint");
           }
         }
         const button = panelEl.querySelector(`button[data-t3cm-model-pick="${categoryId}"]`);
@@ -5652,7 +5757,7 @@
           button.classList.toggle("is-empty", !current);
           button.classList.toggle("is-picking", pickingCategory === categoryId && pickingSlot === "primary");
         }
-        renderFallbacksForCategory(categoryId, row);
+        renderSubagentsForCategory(categoryId, row);
       }
       const crossWarning = panelEl.querySelector("[data-t3cm-cross-warning]");
       if (crossWarning) {
@@ -5766,8 +5871,7 @@
     delete config.options[modeId];
     delete config.prompts[modeId];
     if (config.stepLimits && typeof config.stepLimits === "object") delete config.stepLimits[modeId];
-    if (config.fallbacks && typeof config.fallbacks === "object") delete config.fallbacks[modeId];
-    if (config.secondModels && typeof config.secondModels === "object") delete config.secondModels[modeId];
+    if (config.subagents && typeof config.subagents === "object") delete config.subagents[modeId];
     if (config.promptFor === modeId || wasActive) config.promptFor = "auto";
     if (wasActive) {
       config.mode = "auto";
@@ -5949,8 +6053,12 @@
     transformIncomingWsFrame,
     modeForText,
     delegationModelLines,
-    secondModelFor,
-    dualModelEnabled,
+    subagentEntriesFor,
+    mainSubagents,
+    failoverSubagents,
+    subagentsEnabled,
+    runAllMainEnabled,
+    fallbackListFor,
     inferDelegateTarget,
     crossModelReviewOk,
     getBridgeStats,
