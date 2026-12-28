@@ -569,6 +569,68 @@
   cursor: pointer;
 }
 
+/* Phase 10: global leaf-subagent lock switch */
+.t3cm-lock-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 6px;
+  padding: 8px 6px;
+  border-top: 1px solid var(--border);
+}
+
+.t3cm-lock-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.t3cm-lock-label {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--foreground);
+}
+
+.t3cm-switch {
+  position: relative;
+  flex-shrink: 0;
+  width: 36px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--muted) 65%, transparent);
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.t3cm-switch-thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--muted-foreground);
+  transition: transform 120ms ease, background-color 120ms ease;
+}
+
+.t3cm-switch[aria-checked="true"] {
+  background: var(--primary);
+  border-color: var(--primary);
+}
+
+.t3cm-switch[aria-checked="true"] .t3cm-switch-thumb {
+  transform: translateX(16px);
+  background: var(--primary-foreground, #fff);
+}
+
+.t3cm-switch:hover {
+  border-color: color-mix(in oklab, var(--foreground) 28%, var(--border));
+}
+
 .t3cm-select-sm {
   height: 26px;
   padding: 0 4px 0 6px;
@@ -1158,6 +1220,7 @@
 .t3cm-icon-btn:focus-visible,
 .t3cm-mode-btn:focus-visible,
 .t3cm-checkbox:focus-visible,
+.t3cm-switch:focus-visible,
 .t3cm-section-toggle:focus-visible {
   outline: none;
   box-shadow: 0 0 0 2px var(--ring);
@@ -1167,7 +1230,9 @@
   .t3cm-chevron svg,
   .t3cm-mode-btn,
   .t3cm-model-row,
-  .t3cm-chip {
+  .t3cm-chip,
+  .t3cm-switch,
+  .t3cm-switch-thumb {
     transition: none !important;
   }
 }

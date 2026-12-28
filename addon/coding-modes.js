@@ -68,6 +68,8 @@
       mcpAllow: "On",
       mcpOff: "Off",
       accessHint: "RO and MCP constraints are appended to the prompt when inserted.",
+      lockSubagentsLabel: "Block subagents from delegating further",
+      lockSubagentsHint: "Adds a mandatory leaf-subagent lock paragraph to every delegated task and forbids nested subagents (prompt-enforced); applies to prompts injected in Orchestrator mode.",
       constraintReadOnly: "Read-only mode: do not modify files or run state-changing commands; only read, analyze, and plan.",
       constraintDelegateReadOnly: "Delegate every subagent in read-only mode unless the user explicitly asks for implementation.",
       delegationModels: "Task-model delegation mapping (use the matching provider and model for each task). Lines tagged [main: run all] list two or more main targets (the Main model and/or main subagents) that must ALL be launched concurrently as separate subagent delegations; lines without the tag are ordinary single-target delegation:",
@@ -234,6 +236,8 @@
       mcpAllow: "Włączone",
       mcpOff: "Wyłączone",
       accessHint: "Ograniczenia RO i MCP są dopisywane do prompta przy wstawianiu.",
+      lockSubagentsLabel: "Blokuj subagentom delegowanie dalej",
+      lockSubagentsHint: "Dodaje obowiązkowy akapit blokady subagenta liściowego do każdego zadania delegowanego i zabrania zagnieżdżonych subagentów (wymuszane promptem); dotyczy promptów wstrzykiwanych w trybie Orchestrator.",
       constraintReadOnly: "Tryb tylko do odczytu (RO): nie modyfikuj plików ani nie uruchamiaj komend zmieniających stan; tylko czytaj, analizuj i planuj.",
       constraintDelegateReadOnly: "Każdego subagenta deleguj w trybie tylko do odczytu, chyba że użytkownik wyraźnie poprosi o implementację.",
       delegationModels: "Mapowanie modeli zadań (użyj zgodnego dostawcy i modelu dla każdego zadania). Linie ze znacznikiem [main: run all] wymieniają dwa lub więcej celów głównych (model główny i/lub główni subagenci), które należy uruchomić JEDNOCZEŚNIE jako osobne delegacje subagentów; linie bez znacznika to zwykła delegacja do jednego celu:",
@@ -1036,8 +1040,18 @@
     "(6) Tylko jeśli delegate_task zawiedzie lub jego model jest niedostępny, ponów tę delegację z następnym wymienionym celem failover.\n" +
     "(7) Przy starcie delegatów używaj opisowych tytułów z nazwą modelu, aby widoczny wątek potomny pokazywał rzeczywisty model docelowy.";
 
+  // Phase 10: prompt-enforced leaf-subagent lock (rule 8), appended when config.lockSubagents !== false.
+  // Runtime-only, kept outside MESSAGES and default prompts for privacy scrub.
+  const HOST_LEAF_LOCK_RULE_EN =
+    "(8) LEAF SUBAGENTS (mandatory lock): every task text you pass to delegate_task MUST begin with this exact paragraph: '[LEAF SUBAGENT — NESTED DELEGATION FORBIDDEN] You are a leaf subagent. Do NOT call delegate_task, task, subagent, spawn_agent, Task, Agent, create_threads, t3_thread_launch, t3_thread_send, schedule_task or workflow tools (e.g. \"workflow\") — any subagent/delegation tool is forbidden. Do NOT create, launch or message threads, schedule tasks, run workflows or delegate any part of this task. Perform all the work yourself and return a complete final report.' Also: never include instructions or permission allowing a child to delegate further, create/launch/message threads, schedule tasks or run workflows; if a child asks to spawn subagents, deny it. This prevents nested subagent chains.";
+  const HOST_LEAF_LOCK_RULE_PL =
+    "(8) SUBAGENCI LIŚCIOWI (obowiązkowa blokada): każde pole \"task\" przekazywane do delegate_task MUSI zaczynać się od dokładnie tego akapitu: '[SUBAGENT LIŚCIOWY — DELEGOWANIE ZABRONIONE] Jesteś subagentem liściowym. NIE wywołuj delegate_task, task, subagent, spawn_agent, Task, Agent, create_threads, t3_thread_launch, t3_thread_send, schedule_task ani narzędzi workflow (np. \"workflow\") — każde narzędzie delegacji subagentów jest zabronione. NIE twórz, nie uruchamiaj ani nie wysyłaj wiadomości do wątków, nie planuj zadań, nie uruchamiaj workflow i NIE deleguj żadnej części tego zadania. Wykonaj całą pracę samodzielnie i zwróć kompletny raport końcowy.' Dodatkowo: nigdy nie dawaj dziecku uprawnień ani polecenia delegowania dalej, tworzenia/uruchamiania/wysyłania wiadomości do wątków, planowania zadań ani uruchamiania workflow; jeśli dziecko poprosi o uruchomienie subagentów, odmów. Zapobiega to zagnieżdżonym łańcuchom subagentów.";
+
   function hostDelegationDirective() {
-    return locale === "pl" ? HOST_DELEGATION_DIRECTIVE_PL : HOST_DELEGATION_DIRECTIVE_EN;
+    const base = locale === "pl" ? HOST_DELEGATION_DIRECTIVE_PL : HOST_DELEGATION_DIRECTIVE_EN;
+    if (config && config.lockSubagents === false) return base;
+    const rule = locale === "pl" ? HOST_LEAF_LOCK_RULE_PL : HOST_LEAF_LOCK_RULE_EN;
+    return `${base}\n${rule}`;
   }
 
   function normalizeLocale(raw) {
@@ -1209,6 +1223,7 @@
       prompts: {},
       options: cloneDefaultOptions(),
       stepLimits: {},
+      lockSubagents: true,
       subagents: {},
       customModes: [],
       removedModes: [],
@@ -1309,6 +1324,8 @@
         base.models[id] = null;
       }
     }
+
+    if (typeof raw.lockSubagents === "boolean") base.lockSubagents = raw.lockSubagents;
 
     base.stepLimits = {};
     if (raw.stepLimits && typeof raw.stepLimits === "object" && !Array.isArray(raw.stepLimits)) {
@@ -2840,7 +2857,7 @@
   // ---------------------------------------------------------------------------
   // Hidden automatic mode prompt (outgoing RPC injection)
   // ---------------------------------------------------------------------------
-  // T3 Code 0.1.17 has no per-turn system-prompt API, so we wrap the effective
+  // T3 Code 0.1.18 has no per-turn system-prompt API, so we wrap the effective
   // mode prompt in a tagged block on outgoing start-turn RPC frames and strip
   // it from incoming frames (so it never shows up in the composer or history).
 
@@ -4899,6 +4916,34 @@
     }
     accessSection.body.appendChild(accessTable);
     accessSection.body.appendChild(stepLimitMsg);
+    const lockSubagentsSwitch = h("button", {
+      type: "button",
+      class: "t3cm-switch",
+      role: "switch",
+      "aria-checked": config.lockSubagents !== false ? "true" : "false",
+      "aria-labelledby": "t3cm-lock-subagents-label",
+      "aria-describedby": "t3cm-lock-subagents-hint",
+      "data-t3cm-lock-subagents": "true",
+      title: L("lockSubagentsHint"),
+    }, h("span", { class: "t3cm-switch-thumb", "aria-hidden": "true" }));
+    lockSubagentsSwitch.addEventListener("click", () => {
+      config.lockSubagents = !(config.lockSubagents !== false);
+      saveConfig();
+      refreshUi();
+    });
+    accessSection.body.appendChild(
+      h(
+        "div",
+        { class: "t3cm-lock-row" },
+        h(
+          "div",
+          { class: "t3cm-lock-text" },
+          h("div", { class: "t3cm-lock-label", id: "t3cm-lock-subagents-label" }, L("lockSubagentsLabel")),
+          h("div", { class: "t3cm-hint", id: "t3cm-lock-subagents-hint" }, L("lockSubagentsHint")),
+        ),
+        lockSubagentsSwitch,
+      ),
+    );
     accessSection.body.appendChild(
       h("div", { class: "t3cm-hint t3cm-note", title: L("roPromptOnlyNote") }, L("roPromptOnlyNote")),
     );
@@ -5885,6 +5930,15 @@
           step.placeholder = L("stepLimitPlaceholder");
           step.setAttribute("aria-label", `${L("stepLimitLabel")}: ${modeLabel(modeId)}`);
         }
+      }
+      const lockSubagentsSwitch = panelEl.querySelector("[data-t3cm-lock-subagents]");
+      if (lockSubagentsSwitch) {
+        lockSubagentsSwitch.setAttribute(
+          "aria-checked",
+          config.lockSubagents !== false ? "true" : "false",
+        );
+        lockSubagentsSwitch.title = L("lockSubagentsHint");
+        lockSubagentsSwitch.setAttribute("aria-describedby", "t3cm-lock-subagents-hint");
       }
       const stepLimitMsg = panelEl.querySelector("[data-t3cm-step-limit-msg]");
       if (stepLimitMsg && !hasInvalidStepLimit) {

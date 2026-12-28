@@ -184,6 +184,10 @@ const forbiddenPromptTerms = [
   "target.options",
   "driverKind",
   "spawn_agent",
+  "create_threads",
+  "t3_thread_launch",
+  "t3_thread_send",
+  "schedule_task",
   "vibe-orchestrator",
 ];
 const alwaysForbiddenPromptTerms = [
@@ -193,7 +197,15 @@ const alwaysForbiddenPromptTerms = [
 ];
 const HOST_DELEGATION_DIRECTIVE_HEADER_EN = "HOST DELEGATION DIRECTIVE (overrides generic delegation wording):";
 const HOST_DELEGATION_DIRECTIVE_HEADER_PL = "DYREKTYWA DELEGACJI HOSTA (nadpisuje ogólne sformułowania o delegacji):";
-const expectedHostDirectiveEn =
+const expectedLeafParagraphEn =
+  '[LEAF SUBAGENT — NESTED DELEGATION FORBIDDEN] You are a leaf subagent. Do NOT call delegate_task, task, subagent, spawn_agent, Task, Agent, create_threads, t3_thread_launch, t3_thread_send, schedule_task or workflow tools (e.g. "workflow") — any subagent/delegation tool is forbidden. Do NOT create, launch or message threads, schedule tasks, run workflows or delegate any part of this task. Perform all the work yourself and return a complete final report.';
+const expectedLeafParagraphPl =
+  '[SUBAGENT LIŚCIOWY — DELEGOWANIE ZABRONIONE] Jesteś subagentem liściowym. NIE wywołuj delegate_task, task, subagent, spawn_agent, Task, Agent, create_threads, t3_thread_launch, t3_thread_send, schedule_task ani narzędzi workflow (np. "workflow") — każde narzędzie delegacji subagentów jest zabronione. NIE twórz, nie uruchamiaj ani nie wysyłaj wiadomości do wątków, nie planuj zadań, nie uruchamiaj workflow i NIE deleguj żadnej części tego zadania. Wykonaj całą pracę samodzielnie i zwróć kompletny raport końcowy.';
+const expectedLeafLockRuleEn =
+  `(8) LEAF SUBAGENTS (mandatory lock): every task text you pass to delegate_task MUST begin with this exact paragraph: '${expectedLeafParagraphEn}' Also: never include instructions or permission allowing a child to delegate further, create/launch/message threads, schedule tasks or run workflows; if a child asks to spawn subagents, deny it. This prevents nested subagent chains.`;
+const expectedLeafLockRulePl =
+  `(8) SUBAGENCI LIŚCIOWI (obowiązkowa blokada): każde pole "task" przekazywane do delegate_task MUSI zaczynać się od dokładnie tego akapitu: '${expectedLeafParagraphPl}' Dodatkowo: nigdy nie dawaj dziecku uprawnień ani polecenia delegowania dalej, tworzenia/uruchamiania/wysyłania wiadomości do wątków, planowania zadań ani uruchamiania workflow; jeśli dziecko poprosi o uruchomienie subagentów, odmów. Zapobiega to zagnieżdżonym łańcuchom subagentów.`;
+const expectedHostDirectiveBaseEn =
   "HOST DELEGATION DIRECTIVE (overrides generic delegation wording):\n" +
   "(1) For EVERY subagent delegation ALWAYS use the host T3 tool 'delegate_task' with an explicit target object — INCLUDING children that target the SAME provider as the current session model; this mode instruction overrides the host/default preference for provider-native subagent tools. NEVER use provider-native delegation tools such as 'subagent' / Task / Agent, 'task', or 'spawn_agent' — they are single-provider only and silently run the wrong model for other providers.\n" +
   "(2) Read the exact ids from each mapping target above: text in parentheses 'provider/model' means target.providerInstanceId = provider (before the first slash) and target.model = model (everything after the first slash; handles multi-slash ids like opencode/opencode-go/deepseek-v4.1-flash). Verify that providerInstanceId exists in the orchestrator_capabilities providers list (match by driverKind if the instance id differs); if it is unavailable, say so and never invent an id. If a mapping target is shown as (unmapped: ...), do not guess — resolve it via orchestrator_capabilities or report it as unavailable. When switching provider, pass target.options: [] (or {}) to clear inherited parent options unless the mapping specifies options.\n" +
@@ -203,7 +215,8 @@ const expectedHostDirectiveEn =
   "(5) If a line lists 2+ main targets with [main: run all], issue 2+ SEPARATE delegate_task calls in the same parallel batch (one per target); never pick one, never wait for one before starting the next, never use native subagent/task tools as a substitute.\n" +
   "(6) Only if a delegate_task fails or its model is unavailable, retry that delegation with the next listed failover target.\n" +
   "(7) When starting delegates, use descriptive titles including the model name so the visible child thread shows the actual target model.";
-const expectedHostDirectivePl =
+const expectedHostDirectiveEn = `${expectedHostDirectiveBaseEn}\n${expectedLeafLockRuleEn}`;
+const expectedHostDirectiveBasePl =
   "DYREKTYWA DELEGACJI HOSTA (nadpisuje ogólne sformułowania o delegacji):\n" +
   "(1) Do KAŻDEJ delegacji subagentów ZAWSZE używaj narzędzia hosta T3 'delegate_task' z jawnym obiektem target — RÓWNIEŻ dla dzieci kierowanych na TEGO SAMEGO providera co model bieżącej sesji; ta instrukcja trybu nadpisuje preferencję hosta/domyślną dla natywnych narzędzi subagentów providera. NIGDY nie używaj natywnych narzędzi delegacji providera, takich jak 'subagent' / Task / Agent, 'task' lub 'spawn_agent' — obsługują tylko jednego providera i po cichu uruchomią zły model dla innych providerów.\n" +
   "(2) Odczytaj dokładne identyfikatory z każdego celu mapowania powyżej: tekst w nawiasie 'provider/model' oznacza target.providerInstanceId = provider (przed pierwszym ukośnikiem) i target.model = model (wszystko po pierwszym ukośniku; obsługuje identyfikatory z wieloma ukośnikami, np. opencode/opencode-go/deepseek-v4.1-flash). Sprawdź, czy providerInstanceId istnieje na liście providerów orchestrator_capabilities (dopasuj po driverKind, jeśli identyfikator instancji się różni); jeśli jest niedostępny, powiedz to i nigdy nie wymyślaj identyfikatora. Jeśli cel mapowania jest pokazany jako (unmapped: ...), nie zgaduj — rozstrzygnij go przez orchestrator_capabilities albo zgłoś jako niedostępny. Przy zmianie providera przekaż target.options: [] (lub {}) aby wyczyścić odziedziczone opcje rodzica, chyba że mapowanie wskazuje opcje.\n" +
@@ -213,6 +226,7 @@ const expectedHostDirectivePl =
   "(5) Jeśli linia wymienia 2+ głównych celów ze znacznikiem [main: run all], wykonaj 2+ OSOBNYCH wywołań delegate_task w tym samym równoległym batchu (jedno na cel); nigdy nie wybieraj jednego, nigdy nie czekaj na jeden przed startem kolejnego, nigdy nie używaj natywnych narzędzi subagent/task jako zamiennika.\n" +
   "(6) Tylko jeśli delegate_task zawiedzie lub jego model jest niedostępny, ponów tę delegację z następnym wymienionym celem failover.\n" +
   "(7) Przy starcie delegatów używaj opisowych tytułów z nazwą modelu, aby widoczny wątek potomny pokazywał rzeczywisty model docelowy.";
+const expectedHostDirectivePl = `${expectedHostDirectiveBasePl}\n${expectedLeafLockRulePl}`;
 
 function assertNoForbiddenPromptTerms(text, label) {
   const lower = String(text).toLowerCase();
@@ -221,12 +235,23 @@ function assertNoForbiddenPromptTerms(text, label) {
   }
 }
 
-function assertOrchestratorBlockDirectiveAndPrivacy(blockText, label, expectedLocale = "en") {
+function assertOrchestratorBlockDirectiveAndPrivacy(
+  blockText,
+  label,
+  expectedLocale = "en",
+  { lockSubagents = true } = {},
+) {
   const inner = String(blockText).split(closeTag)[0].trimEnd();
   const isPl = expectedLocale === "pl";
   const expectedHeader = isPl ? HOST_DELEGATION_DIRECTIVE_HEADER_PL : HOST_DELEGATION_DIRECTIVE_HEADER_EN;
   const otherHeader = isPl ? HOST_DELEGATION_DIRECTIVE_HEADER_EN : HOST_DELEGATION_DIRECTIVE_HEADER_PL;
-  const expectedDirective = isPl ? expectedHostDirectivePl : expectedHostDirectiveEn;
+  const expectedDirective = isPl
+    ? lockSubagents
+      ? expectedHostDirectivePl
+      : expectedHostDirectiveBasePl
+    : lockSubagents
+      ? expectedHostDirectiveEn
+      : expectedHostDirectiveBaseEn;
   const headerIdx = inner.indexOf(expectedHeader);
   assert.ok(headerIdx >= 0, `${label} must contain ${isPl ? "PL" : "EN"} host delegation directive`);
   assert.equal(inner.indexOf(expectedHeader, headerIdx + 1), -1, `${label} must include host directive only once`);
@@ -243,7 +268,11 @@ function assertOrchestratorBlockDirectiveAndPrivacy(blockText, label, expectedLo
       `${label} must never contain always-forbidden term ${term}`,
     );
   }
-  assert.equal(directiveSegment, expectedDirective, `${label} host directive text should match ${isPl ? "PL" : "EN"} contract`);
+  assert.equal(
+    directiveSegment,
+    expectedDirective,
+    `${label} host directive text should match ${isPl ? "PL" : "EN"} contract (lock=${lockSubagents})`,
+  );
   assert.ok(directiveSegment.includes("delegate_task"), `${label} directive must mention delegate_task`);
   assert.ok(directiveSegment.includes("orchestrator_capabilities"), `${label} directive must mention orchestrator_capabilities`);
   assert.ok(directiveSegment.includes("target.providerInstanceId"), `${label} directive must mention target.providerInstanceId`);
@@ -254,6 +283,25 @@ function assertOrchestratorBlockDirectiveAndPrivacy(blockText, label, expectedLo
   assert.ok(directiveSegment.includes('interactionMode: "plan"'), `${label} directive must mention interactionMode: "plan"`);
   assert.ok(directiveSegment.includes('isolation: "shared"'), `${label} directive must mention isolation: "shared"`);
   assert.ok(directiveSegment.includes("antigravity/gemini-4-hydrogen"), `${label} directive must include example target`);
+  if (lockSubagents) {
+    assert.ok(
+      directiveSegment.includes(isPl ? expectedLeafParagraphPl : expectedLeafParagraphEn),
+      `${label} directive must include exact ${isPl ? "PL" : "EN"} leaf lock paragraph`,
+    );
+    for (const bypassTerm of ["create_threads", "t3_thread_launch", "t3_thread_send", "schedule_task", "workflow"]) {
+      assert.ok(directiveSegment.includes(bypassTerm), `${label} directive must mention bypass term ${bypassTerm}`);
+    }
+  } else {
+    assert.ok(!inner.includes("(8) LEAF SUBAGENTS"), `${label} must omit EN rule 8 when unlocked`);
+    assert.ok(!inner.includes("(8) SUBAGENCI LIŚCIOWI"), `${label} must omit PL rule 8 when unlocked`);
+    assert.ok(!inner.includes("LEAF SUBAGENT — NESTED DELEGATION FORBIDDEN"), `${label} must omit EN leaf marker when unlocked`);
+    assert.ok(!inner.includes("SUBAGENT LIŚCIOWY — DELEGOWANIE ZABRONIONE"), `${label} must omit PL leaf marker when unlocked`);
+    assert.ok(!inner.includes(expectedLeafParagraphEn), `${label} must omit EN leaf paragraph when unlocked`);
+    assert.ok(!inner.includes(expectedLeafParagraphPl), `${label} must omit PL leaf paragraph when unlocked`);
+    for (const bypassTerm of ["create_threads", "t3_thread_launch", "t3_thread_send", "schedule_task", "workflow"]) {
+      assert.ok(!inner.toLowerCase().includes(bypassTerm), `${label} must omit bypass term ${bypassTerm} when unlocked`);
+    }
+  }
   return { beforeDirective, directiveSegment, afterDirective };
 }
 // Extract localized UI/note strings directly from MESSAGES so UI-only notes can be audited too.
@@ -1149,6 +1197,7 @@ for (const localeId of localeIds) {
     const prompt = api.defaultPromptForLocale(modeId, localeId);
     assert.ok(prompt.length > 0, `${modeId} prompt missing for ${localeId}`);
     assertNoForbiddenPromptTerms(prompt, `${modeId} prompt (${localeId})`);
+    assert.ok(!prompt.toLowerCase().includes("workflow"), `${modeId} default prompt must not mention workflow (${localeId})`);
     if (modeId === "explorer" || modeId === "tester") {
       assert.ok(!/mcp/i.test(prompt), `${modeId} prompt should not mention MCP (${localeId})`);
     }
@@ -2563,6 +2612,8 @@ for (const localeId of localeIds) {
     "delegationModels",
     "delegationNote",
     "delegationSubagentsLabel",
+    "lockSubagentsLabel",
+    "lockSubagentsHint",
     "mainParallelNote",
     ...phase7MessageKeys,
   ])) {
@@ -2635,6 +2686,39 @@ assert.ok(readmeContent.includes("treats unmapped targets as unresolved unless r
 assert.ok(
   readmeContent.includes(
     "host subagent tool forced for every child, including same-provider delegations, overriding the native preference",
+  ),
+);
+// Phase 10 README invariants: unified T3 Code 0.1.18, leaf-subagent lock toggle, Orchestrator scope, bypass vectors, prompt-enforced limitation
+assert.ok(!readmeContent.includes("0.1.17"), "README.md must not contain stale 0.1.17 references");
+assert.ok(readmeContent.includes("T3 Code 0.1.18"), "README.md must reference T3 Code 0.1.18");
+assert.ok(!addonCode.includes("0.1.17"), "addon/coding-modes.js must not contain stale 0.1.17 references");
+assert.ok(addonCode.includes("T3 Code 0.1.18"), "addon/coding-modes.js must reference T3 Code 0.1.18");
+assert.ok(!migrationDocContent.includes("0.1.17"), "docs/PLUGIN_MIGRATION.md must not contain stale 0.1.17 references");
+assert.ok(migrationDocContent.includes("T3 Code 0.1.18"), "docs/PLUGIN_MIGRATION.md must reference T3 Code 0.1.18");
+assert.ok(readmeContent.includes("Leaf-subagent lock toggle"));
+assert.ok(readmeContent.includes('role="switch"'));
+assert.ok(readmeContent.includes("config.lockSubagents"));
+assert.ok(readmeContent.includes("default ON"));
+assert.ok(readmeContent.includes("It applies to prompts injected in Orchestrator mode:"));
+assert.ok(readmeContent.includes("prompt-enforced leaf-subagent lock"));
+assert.ok(
+  readmeContent.includes(
+    "forbids nested delegation, child threads, thread messaging, scheduled tasks, and workflows",
+  ),
+);
+assert.ok(
+  readmeContent.includes(
+    "Disabling the toggle omits that extra rule entirely while keeping the rest of the directive",
+  ),
+);
+assert.ok(
+  readmeContent.includes(
+    "T3 Code 0.1.18 has no hard per-child tool deny from the frontend overlay, so this guard is enforced by the prompt only",
+  ),
+);
+assert.ok(
+  readmeContent.includes(
+    "native hard per-child subagent block instead of the current prompt-enforced limits",
   ),
 );
 assert.ok(migrationDocContent.length > 0);
@@ -4674,6 +4758,377 @@ assert.equal(api.importConfig(JSON.stringify(emptyMappingNoLimitCfg)).ok, true);
 const emptyMappingNoLimitBlock = api.withModeInstruction("x", "orchestrator").split(closeTag)[0];
 assertOrchestratorBlockDirectiveAndPrivacy(emptyMappingNoLimitBlock, "orchestrator with empty mapping and no step limit", "en");
 assert.ok(emptyMappingNoLimitBlock.trimEnd().endsWith(expectedHostDirectiveEn));
+
+// ---------------------------------------------------------------------------
+// Phase 10: leaf-subagent lock (config.lockSubagents, rule 8 EN/PL, toggle UI/CSS)
+// ---------------------------------------------------------------------------
+
+// Rule (8) content invariants (EN and PL)
+assert.ok(expectedHostDirectiveEn.includes("(8) LEAF SUBAGENTS (mandatory lock)"));
+assert.ok(expectedHostDirectiveEn.includes("every task text you pass to delegate_task MUST begin with this exact paragraph"));
+assert.ok(expectedHostDirectiveEn.includes("[LEAF SUBAGENT — NESTED DELEGATION FORBIDDEN]"));
+assert.ok(expectedHostDirectiveEn.includes(expectedLeafParagraphEn));
+assert.ok(
+  expectedHostDirectiveEn.includes(
+    'Do NOT call delegate_task, task, subagent, spawn_agent, Task, Agent, create_threads, t3_thread_launch, t3_thread_send, schedule_task or workflow tools (e.g. "workflow") — any subagent/delegation tool is forbidden',
+  ),
+);
+assert.ok(
+  expectedHostDirectiveEn.includes(
+    "Do NOT create, launch or message threads, schedule tasks, run workflows or delegate any part of this task",
+  ),
+);
+assert.ok(
+  expectedHostDirectiveEn.includes(
+    "Perform all the work yourself and return a complete final report",
+  ),
+);
+assert.ok(
+  expectedHostDirectiveEn.includes(
+    "never include instructions or permission allowing a child to delegate further, create/launch/message threads, schedule tasks or run workflows",
+  ),
+);
+assert.ok(expectedHostDirectiveEn.includes("if a child asks to spawn subagents, deny it"));
+assert.ok(expectedHostDirectiveEn.includes("nested subagent chains"));
+
+assert.ok(expectedHostDirectivePl.includes("(8) SUBAGENCI LIŚCIOWI (obowiązkowa blokada)"));
+assert.ok(
+  expectedHostDirectivePl.includes(
+    'każde pole "task" przekazywane do delegate_task MUSI zaczynać się od dokładnie tego akapitu',
+  ),
+);
+assert.ok(expectedHostDirectivePl.includes("[SUBAGENT LIŚCIOWY — DELEGOWANIE ZABRONIONE]"));
+assert.ok(expectedHostDirectivePl.includes("Jesteś subagentem liściowym."));
+assert.ok(expectedHostDirectivePl.includes(expectedLeafParagraphPl));
+assert.ok(
+  expectedHostDirectivePl.includes(
+    'NIE wywołuj delegate_task, task, subagent, spawn_agent, Task, Agent, create_threads, t3_thread_launch, t3_thread_send, schedule_task ani narzędzi workflow (np. "workflow") — każde narzędzie delegacji subagentów jest zabronione',
+  ),
+);
+assert.ok(
+  expectedHostDirectivePl.includes(
+    "NIE twórz, nie uruchamiaj ani nie wysyłaj wiadomości do wątków, nie planuj zadań, nie uruchamiaj workflow i NIE deleguj żadnej części tego zadania",
+  ),
+);
+assert.ok(
+  expectedHostDirectivePl.includes(
+    "Wykonaj całą pracę samodzielnie i zwróć kompletny raport końcowy",
+  ),
+);
+assert.ok(
+  expectedHostDirectivePl.includes(
+    "nigdy nie dawaj dziecku uprawnień ani polecenia delegowania dalej, tworzenia/uruchamiania/wysyłania wiadomości do wątków, planowania zadań ani uruchamiania workflow",
+  ),
+);
+assert.ok(expectedHostDirectivePl.includes("jeśli dziecko poprosi o uruchomienie subagentów, odmów"));
+assert.ok(expectedHostDirectivePl.includes("zagnieżdżonym łańcuchom subagentów"));
+assert.ok(!addonCode.includes("LIŚCI SUBAGENCI"), "addon must not contain old unnatural PL header 'LIŚCI SUBAGENCI'");
+assert.ok(!addonCode.includes("LIŚĆ SUBAGENTA"), "addon must not contain old unnatural PL marker 'LIŚĆ SUBAGENTA'");
+assert.ok(!addonCode.toLowerCase().includes("liściem subagenta"), "addon must not contain old unnatural PL phrase 'liściem subagenta'");
+assert.ok(!addonCode.includes("żadne narzędzie delegacji"), "addon must not contain old ungrammatical PL phrase 'żadne narzędzie delegacji'");
+assert.ok(!addonCode.includes("(e.g. 'workflow')"), "addon must not contain nested single quotes \"(e.g. 'workflow')\"");
+assert.ok(!addonCode.includes("(np. 'workflow')"), "addon must not contain nested single quotes \"(np. 'workflow')\"");
+assert.ok(!addonCode.includes("pole task przekazywane"), "addon must not contain unquoted 'pole task przekazywane'");
+
+// config.lockSubagents: default true, default keys, boolean-only sanitization, localStorage + roundtrip
+assert.equal(api.importConfig(initialConfigJson).ok, true);
+const defaultCfgObj = api.getConfig();
+const defaultExportObj = JSON.parse(api.exportConfig());
+assert.equal(defaultCfgObj.lockSubagents, true);
+assert.equal(defaultExportObj.lockSubagents, true);
+assert.deepEqual(Object.keys(defaultExportObj).sort(), [
+  "customModes",
+  "lockSubagents",
+  "mode",
+  "models",
+  "open",
+  "options",
+  "promptFor",
+  "prompts",
+  "removedModes",
+  "stepLimits",
+  "subagents",
+  "ui",
+]);
+
+for (const validValue of [true, false]) {
+  const cfg = JSON.parse(initialConfigJson);
+  cfg.lockSubagents = validValue;
+  assert.equal(api.importConfig(JSON.stringify(cfg)).ok, true);
+  assert.equal(api.getConfig().lockSubagents, validValue);
+  assert.equal(JSON.parse(api.exportConfig()).lockSubagents, validValue);
+}
+for (const invalidValue of ["false", "true", "0", 0, 1, null, {}, []]) {
+  const cfg = JSON.parse(initialConfigJson);
+  cfg.lockSubagents = invalidValue;
+  assert.equal(api.importConfig(JSON.stringify(cfg)).ok, true);
+  assert.equal(
+    api.getConfig().lockSubagents,
+    true,
+    `non-boolean lockSubagents (${JSON.stringify(invalidValue)}) should sanitize to true`,
+  );
+  assert.equal(JSON.parse(api.exportConfig()).lockSubagents, true);
+}
+
+// Roundtrip export/import preserves lockSubagents = false
+const unlockedRoundtripCfg = JSON.parse(initialConfigJson);
+unlockedRoundtripCfg.lockSubagents = false;
+assert.equal(api.importConfig(JSON.stringify(unlockedRoundtripCfg)).ok, true);
+const exportedUnlockedJson = api.exportConfig();
+assert.equal(JSON.parse(exportedUnlockedJson).lockSubagents, false);
+assert.equal(api.importConfig(initialConfigJson).ok, true);
+assert.equal(api.getConfig().lockSubagents, true);
+assert.equal(api.importConfig(exportedUnlockedJson).ok, true);
+assert.equal(api.getConfig().lockSubagents, false);
+assert.equal(JSON.parse(api.exportConfig()).lockSubagents, false);
+
+// localStorage load: missing key -> true, invalid -> true, explicit false -> false
+const missingLockStorage = loadFreshAddon({
+  "t3code:coding-modes:v2": JSON.stringify({ mode: "orchestrator" }),
+});
+assert.equal(missingLockStorage.api.getConfig().lockSubagents, true);
+assert.equal(JSON.parse(missingLockStorage.api.exportConfig()).lockSubagents, true);
+const emptyStorage = loadFreshAddon({});
+assert.equal(emptyStorage.api.getConfig().lockSubagents, true);
+for (const invalidStored of ["false", 0, null, {}]) {
+  const invalidLockStorage = loadFreshAddon({
+    "t3code:coding-modes:v2": JSON.stringify({ lockSubagents: invalidStored }),
+  });
+  assert.equal(invalidLockStorage.api.getConfig().lockSubagents, true);
+}
+const falseLockStorage = loadFreshAddon({
+  "t3code:coding-modes:v2": JSON.stringify({ lockSubagents: false }),
+});
+assert.equal(falseLockStorage.api.getConfig().lockSubagents, false);
+assert.equal(JSON.parse(falseLockStorage.api.exportConfig()).lockSubagents, false);
+
+// Behavior with lockSubagents = true (default) vs false across EN, PL, fallback (DE), non-orchestrator, auto, step limits
+const lockBehavBaseCfg = JSON.parse(JSON.stringify(mainActiveCfg));
+lockBehavBaseCfg.lockSubagents = true;
+const enLockedCtx = loadFreshAddon({ "t3code:coding-modes:v2": JSON.stringify(lockBehavBaseCfg) }, { lang: "en" });
+const enLockedOrch = enLockedCtx.api.withModeInstruction("x", "orchestrator").split(closeTag)[0];
+assertOrchestratorBlockDirectiveAndPrivacy(enLockedOrch, "EN locked orchestrator", "en", { lockSubagents: true });
+assert.ok(enLockedOrch.includes(expectedLeafParagraphEn));
+
+const plLockedCtx = loadFreshAddon({ "t3code:coding-modes:v2": JSON.stringify(lockBehavBaseCfg) }, { lang: "pl" });
+const plLockedOrch = plLockedCtx.api.withModeInstruction("x", "orchestrator").split(closeTag)[0];
+assertOrchestratorBlockDirectiveAndPrivacy(plLockedOrch, "PL locked orchestrator", "pl", { lockSubagents: true });
+assert.ok(plLockedOrch.includes(expectedLeafParagraphPl));
+
+const deLockedCtx = loadFreshAddon({ "t3code:coding-modes:v2": JSON.stringify(lockBehavBaseCfg) }, { lang: "de" });
+const deLockedOrch = deLockedCtx.api.withModeInstruction("x", "orchestrator").split(closeTag)[0];
+assertOrchestratorBlockDirectiveAndPrivacy(deLockedOrch, "DE fallback locked orchestrator", "de", { lockSubagents: true });
+assert.ok(deLockedOrch.includes(expectedLeafParagraphEn));
+
+// lockSubagents = false: rules 1-7 kept, rule 8 + leaf paragraph omitted (EN, PL, DE)
+const unlockedBehavCfg = JSON.parse(JSON.stringify(mainActiveCfg));
+unlockedBehavCfg.lockSubagents = false;
+const enUnlockedCtx = loadFreshAddon({ "t3code:coding-modes:v2": JSON.stringify(unlockedBehavCfg) }, { lang: "en" });
+const enUnlockedOrch = enUnlockedCtx.api.withModeInstruction("x", "orchestrator").split(closeTag)[0];
+assertOrchestratorBlockDirectiveAndPrivacy(enUnlockedOrch, "EN unlocked orchestrator", "en", { lockSubagents: false });
+
+const plUnlockedCtx = loadFreshAddon({ "t3code:coding-modes:v2": JSON.stringify(unlockedBehavCfg) }, { lang: "pl" });
+const plUnlockedOrch = plUnlockedCtx.api.withModeInstruction("x", "orchestrator").split(closeTag)[0];
+assertOrchestratorBlockDirectiveAndPrivacy(plUnlockedOrch, "PL unlocked orchestrator", "pl", { lockSubagents: false });
+
+const deUnlockedCtx = loadFreshAddon({ "t3code:coding-modes:v2": JSON.stringify(unlockedBehavCfg) }, { lang: "de" });
+const deUnlockedOrch = deUnlockedCtx.api.withModeInstruction("x", "orchestrator").split(closeTag)[0];
+assertOrchestratorBlockDirectiveAndPrivacy(deUnlockedOrch, "DE fallback unlocked orchestrator", "de", { lockSubagents: false });
+
+// Non-orchestrator modes unaffected when lockSubagents is true or false
+for (const lockFlag of [true, false]) {
+  const nonOrchCfg = JSON.parse(JSON.stringify(mainActiveCfg));
+  nonOrchCfg.lockSubagents = lockFlag;
+  assert.equal(api.importConfig(JSON.stringify(nonOrchCfg)).ok, true);
+  for (const modeId of ["plan", "explorer", "code", "tester", "review", "fast"]) {
+    const block = api.withModeInstruction("hello", modeId).split(closeTag)[0];
+    assert.ok(block.length > 0, `${modeId} block should not be empty (lock=${lockFlag})`);
+    assert.ok(!block.includes(HOST_DELEGATION_DIRECTIVE_HEADER_EN));
+    assert.ok(!block.includes(HOST_DELEGATION_DIRECTIVE_HEADER_PL));
+    assert.ok(!block.includes("(8) LEAF SUBAGENTS"));
+    assert.ok(!block.includes("(8) SUBAGENCI LIŚCIOWI"));
+    assert.ok(!block.includes("LEAF SUBAGENT — NESTED DELEGATION FORBIDDEN"));
+    assert.ok(!block.includes("SUBAGENT LIŚCIOWY — DELEGOWANIE ZABRONIONE"));
+    assert.ok(!block.includes(expectedLeafParagraphEn));
+    assert.ok(!block.includes(expectedLeafParagraphPl));
+    assert.ok(!block.toLowerCase().includes("workflow"));
+    assertNoForbiddenPromptTerms(block, `${modeId} prompt (lock=${lockFlag})`);
+  }
+}
+
+// Auto mode orchestrator: includes rule 8 when locked, omits rule 8 when unlocked (preview + WS dispatch)
+for (const lockFlag of [true, false]) {
+  const autoLockCfg = JSON.parse(JSON.stringify(mainActiveCfg));
+  autoLockCfg.mode = "auto";
+  autoLockCfg.lockSubagents = lockFlag;
+  assert.equal(api.importConfig(JSON.stringify(autoLockCfg)).ok, true);
+
+  const autoOrchPreview = api.previewInjection("delegate subagent work");
+  assert.ok(autoOrchPreview.startsWith('<t3cm-mode-instructions mode="orchestrator" data-selected-mode="auto">\n'));
+  const autoOrchPreviewBlock = autoOrchPreview.split(closeTag)[0];
+  assertOrchestratorBlockDirectiveAndPrivacy(
+    autoOrchPreviewBlock,
+    `auto orchestrator preview (lock=${lockFlag})`,
+    "en",
+    { lockSubagents: lockFlag },
+  );
+
+  const autoOrchDispatch = JSON.parse(
+    api.transformOutgoingWsFrame(
+      dispatchFrame(
+        {
+          type: "message.dispatch",
+          commandId: `auto-lock-${lockFlag}`,
+          threadId: "t",
+          messageId: "m",
+          text: "delegate subagent work",
+          attachments: [],
+        },
+        950 + (lockFlag ? 1 : 2),
+      ),
+    ),
+  );
+  assertOrchestratorBlockDirectiveAndPrivacy(
+    autoOrchDispatch.payload.text.split(closeTag)[0],
+    `auto orchestrator WS dispatch (lock=${lockFlag})`,
+    "en",
+    { lockSubagents: lockFlag },
+  );
+
+  const autoReviewPreview = api.previewInjection("fix bug").split(closeTag)[0];
+  assert.ok(!autoReviewPreview.includes(HOST_DELEGATION_DIRECTIVE_HEADER_EN));
+  assert.ok(!autoReviewPreview.includes(expectedLeafParagraphEn));
+  assertNoForbiddenPromptTerms(autoReviewPreview, `auto review preview (lock=${lockFlag})`);
+
+  const autoCodePreview = api.previewInjection("hello").split(closeTag)[0];
+  assert.ok(!autoCodePreview.includes(HOST_DELEGATION_DIRECTIVE_HEADER_EN));
+  assert.ok(!autoCodePreview.includes(expectedLeafParagraphEn));
+  assertNoForbiddenPromptTerms(autoCodePreview, `auto code preview (lock=${lockFlag})`);
+}
+
+// Step limit ordering with lockSubagents = true and false (EN, PL, and empty mapping)
+for (const lockFlag of [true, false]) {
+  const orderedCfg = JSON.parse(JSON.stringify(mainActiveCfg));
+  orderedCfg.stepLimits = { orchestrator: 12 };
+  orderedCfg.lockSubagents = lockFlag;
+
+  const enCtx = loadFreshAddon({ "t3code:coding-modes:v2": JSON.stringify(orderedCfg) }, { lang: "en" });
+  const enOrch = enCtx.api.withModeInstruction("x", "orchestrator").split(closeTag)[0];
+  const enStep = enCtx.api.buildStepLimitLine("orchestrator");
+  assertOrchestratorBlockDirectiveAndPrivacy(enOrch, `EN ordered (lock=${lockFlag})`, "en", { lockSubagents: lockFlag });
+  const iMapEn = enOrch.indexOf(localeMessage("en", "delegationModels"));
+  const iNoteEn = enOrch.indexOf(enMainParallelNote);
+  const iDirEn = enOrch.indexOf(HOST_DELEGATION_DIRECTIVE_HEADER_EN);
+  const iStepEn = enOrch.indexOf(enStep);
+  assert.ok(iMapEn >= 0 && iNoteEn > iMapEn && iDirEn > iNoteEn && iStepEn > iDirEn);
+  assert.ok(enOrch.trimEnd().endsWith(`\n\n${enStep}`));
+
+  const plCtx = loadFreshAddon({ "t3code:coding-modes:v2": JSON.stringify(orderedCfg) }, { lang: "pl" });
+  const plOrch = plCtx.api.withModeInstruction("x", "orchestrator").split(closeTag)[0];
+  const plStep = plCtx.api.buildStepLimitLine("orchestrator");
+  assertOrchestratorBlockDirectiveAndPrivacy(plOrch, `PL ordered (lock=${lockFlag})`, "pl", { lockSubagents: lockFlag });
+  const iMapPl = plOrch.indexOf(localeMessage("pl", "delegationModels"));
+  const iNotePl = plOrch.indexOf(plMainParallelNote);
+  const iDirPl = plOrch.indexOf(HOST_DELEGATION_DIRECTIVE_HEADER_PL);
+  const iStepPl = plOrch.indexOf(plStep);
+  assert.ok(iMapPl >= 0 && iNotePl > iMapPl && iDirPl > iNotePl && iStepPl > iDirPl);
+  assert.ok(plOrch.trimEnd().endsWith(`\n\n${plStep}`));
+}
+
+const emptyUnlockedNoLimitCfg = JSON.parse(JSON.stringify(emptyMappingNoLimitCfg));
+emptyUnlockedNoLimitCfg.lockSubagents = false;
+assert.equal(api.importConfig(JSON.stringify(emptyUnlockedNoLimitCfg)).ok, true);
+const emptyUnlockedNoLimitBlock = api.withModeInstruction("x", "orchestrator").split(closeTag)[0];
+assertOrchestratorBlockDirectiveAndPrivacy(
+  emptyUnlockedNoLimitBlock,
+  "orchestrator with empty mapping, no step limit, lock=false",
+  "en",
+  { lockSubagents: false },
+);
+assert.ok(emptyUnlockedNoLimitBlock.trimEnd().endsWith(expectedHostDirectiveBaseEn));
+
+// Source, locale, UI toggle, and CSS invariants for Phase 10
+assert.ok(addonCode.includes("const HOST_LEAF_LOCK_RULE_EN ="));
+assert.ok(addonCode.includes("const HOST_LEAF_LOCK_RULE_PL ="));
+assert.ok(!messagesObjectSource.includes("HOST_LEAF_LOCK_RULE_EN"));
+assert.ok(!messagesObjectSource.includes("HOST_LEAF_LOCK_RULE_PL"));
+assert.ok(!messagesObjectSource.includes("LEAF SUBAGENT — NESTED DELEGATION FORBIDDEN"));
+assert.ok(!messagesObjectSource.includes("SUBAGENT LIŚCIOWY — DELEGOWANIE ZABRONIONE"));
+assert.ok(!messagesObjectSource.toLowerCase().includes("workflow"));
+
+const hostDirectiveFnBody = topLevelFunctionSource("hostDelegationDirective");
+assert.ok(hostDirectiveFnBody.includes("if (config && config.lockSubagents === false) return base;"));
+assert.ok(hostDirectiveFnBody.includes('locale === "pl" ? HOST_LEAF_LOCK_RULE_PL : HOST_LEAF_LOCK_RULE_EN'));
+assert.ok(hostDirectiveFnBody.includes("return `${base}\\n${rule}`;"));
+
+const defaultConfigBody = topLevelFunctionSource("defaultConfig");
+assert.ok(defaultConfigBody.includes("lockSubagents: true,"));
+assert.ok(sanitizeConfigBody.includes('if (typeof raw.lockSubagents === "boolean") base.lockSubagents = raw.lockSubagents;'));
+
+// Locale messages for lockSubagentsLabel & lockSubagentsHint
+assert.ok(/\n      lockSubagentsLabel:/.test(localeBlocks.get("en") || ""), "lockSubagentsLabel missing in en block");
+assert.ok(/\n      lockSubagentsHint:/.test(localeBlocks.get("en") || ""), "lockSubagentsHint missing in en block");
+assert.ok(/\n      lockSubagentsLabel:/.test(localeBlocks.get("pl") || ""), "lockSubagentsLabel missing in pl block");
+assert.ok(/\n      lockSubagentsHint:/.test(localeBlocks.get("pl") || ""), "lockSubagentsHint missing in pl block");
+const enLockLabel = localeMessage("en", "lockSubagentsLabel");
+const enLockHint = localeMessage("en", "lockSubagentsHint");
+const plLockLabel = localeMessage("pl", "lockSubagentsLabel");
+const plLockHint = localeMessage("pl", "lockSubagentsHint");
+assert.ok(enLockLabel.length > 0 && enLockHint.length > 0);
+assert.ok(plLockLabel.length > 0 && plLockHint.length > 0);
+assert.ok(enLockLabel !== plLockLabel && enLockHint !== plLockHint);
+assert.ok(enLockHint.includes("applies to prompts injected in Orchestrator mode"));
+assert.ok(plLockHint.includes("dotyczy promptów wstrzykiwanych w trybie Orchestrator"));
+assert.ok(plLockHint.includes("subagenta liściowego"));
+assert.ok(!plLockHint.toLowerCase().includes("liściem subagenta"));
+for (const localeId of localeIds) {
+  const lbl = localeMessage(localeId, "lockSubagentsLabel");
+  const hint = localeMessage(localeId, "lockSubagentsHint");
+  assert.ok(lbl.length > 0 && hint.length > 0, `lockSubagents copy missing for ${localeId}`);
+  assertNoForbiddenPromptTerms(lbl, `lockSubagentsLabel (${localeId})`);
+  assertNoForbiddenPromptTerms(hint, `lockSubagentsHint (${localeId})`);
+  if (localeId !== "en" && localeId !== "pl") {
+    assert.equal(lbl, enLockLabel, `lockSubagentsLabel should fall back to EN (${localeId})`);
+    assert.equal(hint, enLockHint, `lockSubagentsHint should fall back to EN (${localeId})`);
+  }
+}
+
+// Toggle switch UI & refreshUi invariants
+assert.ok(addonCode.includes('role: "switch"'));
+assert.ok(addonCode.includes('"data-t3cm-lock-subagents": "true"'));
+assert.ok(addonCode.includes('"aria-checked": config.lockSubagents !== false ? "true" : "false"'));
+assert.ok(addonCode.includes('"aria-labelledby": "t3cm-lock-subagents-label"'));
+assert.ok(addonCode.includes('"aria-describedby": "t3cm-lock-subagents-hint"'));
+assert.ok(addonCode.includes('class: "t3cm-lock-row"'));
+assert.ok(addonCode.includes('class: "t3cm-lock-text"'));
+assert.ok(addonCode.includes('class: "t3cm-lock-label"'));
+assert.ok(addonCode.includes('class: "t3cm-switch"'));
+assert.ok(addonCode.includes('class: "t3cm-switch-thumb"'));
+assert.ok(addonCode.includes('L("lockSubagentsLabel")'));
+assert.ok(addonCode.includes('L("lockSubagentsHint")'));
+assert.ok(addonCode.includes("config.lockSubagents = !(config.lockSubagents !== false);"));
+assert.ok(refreshUiBody.includes('panelEl.querySelector("[data-t3cm-lock-subagents]")'));
+assert.ok(refreshUiBody.includes('"aria-checked"'));
+assert.ok(refreshUiBody.includes('config.lockSubagents !== false ? "true" : "false"'));
+assert.ok(refreshUiBody.includes('lockSubagentsSwitch.title = L("lockSubagentsHint")'));
+assert.ok(
+  !refreshUiBody.includes('lockSubagentsSwitch.setAttribute("aria-label"'),
+  "refreshUi must not set redundant aria-label on lockSubagentsSwitch",
+);
+assert.ok(refreshUiBody.includes('lockSubagentsSwitch.setAttribute("aria-describedby", "t3cm-lock-subagents-hint")'));
+
+// CSS invariants for Phase 10 toggle
+assert.ok(/\.t3cm-lock-row\s*\{/.test(addonCss));
+assert.ok(/\.t3cm-lock-text\s*\{/.test(addonCss));
+assert.ok(/\.t3cm-lock-label\s*\{/.test(addonCss));
+assert.ok(/\.t3cm-switch\s*\{/.test(addonCss));
+assert.ok(/\.t3cm-switch-thumb\s*\{/.test(addonCss));
+assert.ok(/\.t3cm-switch\[aria-checked="true"\]\s*\{/.test(addonCss));
+assert.ok(/\.t3cm-switch\[aria-checked="true"\]\s+\.t3cm-switch-thumb\s*\{/.test(addonCss));
+assert.ok(/\.t3cm-switch:focus-visible/.test(addonCss));
+assert.ok(
+  /@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{[^}]*\.t3cm-switch,\s*\n\s*\.t3cm-switch-thumb/.test(addonCss),
+);
 
 assert.equal(api.importConfig(initialConfigJson).ok, true);
 api.resetBridgeStats();

@@ -1,14 +1,14 @@
 # Migration to the official T3 Code plugin API
 
-Status: **tracked for the roadmap** (as of T3 Code 0.1.17 + Coding Modes 0.3.0). This note records why the add-on is currently a frontend overlay and how it should move to native T3 Code extension points without breaking existing user settings.
+Status: **tracked for the roadmap** (as of T3 Code 0.1.18 + Coding Modes 0.3.0). This note records why the add-on is currently a frontend overlay and how it should move to native T3 Code extension points without breaking existing user settings.
 
 ## Current state
 
-- T3 Code **0.1.17** ships **no public host plugin API** (no stable extension API/version hash for third-party add-ons).
+- T3 Code **0.1.18** ships **no public host plugin API** (no stable extension API/version hash for third-party add-ons).
 - `install.mjs` extracts the bundled web client from `app.asar` and injects `addon/coding-modes.js` + `addon/coding-modes.css` into the generated `frontend/` folder loaded through **View → Use Custom Frontend…**.
 - `install.mjs` now prints the T3 Code app **version** and, when present, **`t3codeCommitHash`** from the asar `package.json` (best-effort; never blocks the build/self-test). That gives each generated `frontend/` a traceable upstream build identifier.
 - Upstream extension work is split between:
-  - **PR #40222** — ongoing plugin kernel / host plugin API work (not yet in 0.1.17),
+  - **PR #40222** — ongoing plugin kernel / host plugin API work (not yet in 0.1.18),
   - **#34534** — the earlier host extensions proposal, now **closed** (superseded by the plugin kernel direction).
 - The officially supported extension point available today is the **Workflows** mechanism (workflow presets under `~/.t3/workflows`). Workflows can shape prompts/agent instructions and orchestration behaviour, but do not yet expose a general UI/plugin API or a per-turn system-prompt hook.
 
