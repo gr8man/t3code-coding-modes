@@ -1013,6 +1013,33 @@
     },
   };
 
+  // Runtime-only host delegation directive for Orchestrator effective prompts.
+  // Kept outside MESSAGES and default prompts so default/example prompt privacy stays generic.
+  const HOST_DELEGATION_DIRECTIVE_EN =
+    "HOST DELEGATION DIRECTIVE (overrides generic delegation wording):\n" +
+    "(1) For EVERY subagent delegation ALWAYS use the host T3 tool 'delegate_task' with an explicit target object — INCLUDING children that target the SAME provider as the current session model; this mode instruction overrides the host/default preference for provider-native subagent tools. NEVER use provider-native delegation tools such as 'subagent' / Task / Agent, 'task', or 'spawn_agent' — they are single-provider only and silently run the wrong model for other providers.\n" +
+    "(2) Read the exact ids from each mapping target above: text in parentheses 'provider/model' means target.providerInstanceId = provider (before the first slash) and target.model = model (everything after the first slash; handles multi-slash ids like opencode/opencode-go/deepseek-v4.1-flash). Verify that providerInstanceId exists in the orchestrator_capabilities providers list (match by driverKind if the instance id differs); if it is unavailable, say so and never invent an id. If a mapping target is shown as (unmapped: ...), do not guess — resolve it via orchestrator_capabilities or report it as unavailable. When switching provider, pass target.options: [] (or {}) to clear inherited parent options unless the mapping specifies options.\n" +
+    "    Example: 'Gemini Hydrogen (antigravity/gemini-4-hydrogen)' -> target: {\"providerInstanceId\":\"antigravity\",\"model\":\"gemini-4-hydrogen\"}.\n" +
+    "(3) Pass role (implementation | review | test | research | design | general) and interactionMode: \"plan\" for read-only roles — e.g. Plan/Review/Explorer -> interactionMode: \"plan\" with role research/review/design as appropriate, Code -> implementation, Tester -> test, Fast -> general; isolation: \"shared\" unless a separate worktree is needed, and matching options when the mapping indicates them.\n" +
+    "(4) Call orchestrator_capabilities once per thread before the first delegation (call it again only after an error or a provider change).\n" +
+    "(5) If a line lists 2+ main targets with [main: run all], issue 2+ SEPARATE delegate_task calls in the same parallel batch (one per target); never pick one, never wait for one before starting the next, never use native subagent/task tools as a substitute.\n" +
+    "(6) Only if a delegate_task fails or its model is unavailable, retry that delegation with the next listed failover target.\n" +
+    "(7) When starting delegates, use descriptive titles including the model name so the visible child thread shows the actual target model.";
+  const HOST_DELEGATION_DIRECTIVE_PL =
+    "DYREKTYWA DELEGACJI HOSTA (nadpisuje ogólne sformułowania o delegacji):\n" +
+    "(1) Do KAŻDEJ delegacji subagentów ZAWSZE używaj narzędzia hosta T3 'delegate_task' z jawnym obiektem target — RÓWNIEŻ dla dzieci kierowanych na TEGO SAMEGO providera co model bieżącej sesji; ta instrukcja trybu nadpisuje preferencję hosta/domyślną dla natywnych narzędzi subagentów providera. NIGDY nie używaj natywnych narzędzi delegacji providera, takich jak 'subagent' / Task / Agent, 'task' lub 'spawn_agent' — obsługują tylko jednego providera i po cichu uruchomią zły model dla innych providerów.\n" +
+    "(2) Odczytaj dokładne identyfikatory z każdego celu mapowania powyżej: tekst w nawiasie 'provider/model' oznacza target.providerInstanceId = provider (przed pierwszym ukośnikiem) i target.model = model (wszystko po pierwszym ukośniku; obsługuje identyfikatory z wieloma ukośnikami, np. opencode/opencode-go/deepseek-v4.1-flash). Sprawdź, czy providerInstanceId istnieje na liście providerów orchestrator_capabilities (dopasuj po driverKind, jeśli identyfikator instancji się różni); jeśli jest niedostępny, powiedz to i nigdy nie wymyślaj identyfikatora. Jeśli cel mapowania jest pokazany jako (unmapped: ...), nie zgaduj — rozstrzygnij go przez orchestrator_capabilities albo zgłoś jako niedostępny. Przy zmianie providera przekaż target.options: [] (lub {}) aby wyczyścić odziedziczone opcje rodzica, chyba że mapowanie wskazuje opcje.\n" +
+    "    Przykład: 'Gemini Hydrogen (antigravity/gemini-4-hydrogen)' -> target: {\"providerInstanceId\":\"antigravity\",\"model\":\"gemini-4-hydrogen\"}.\n" +
+    "(3) Przekazuj role (implementation | review | test | research | design | general) i interactionMode: \"plan\" dla ról tylko do odczytu — np. Plan/Review/Explorer -> interactionMode: \"plan\" z rolą research/review/design stosownie do zadania, Code -> implementation, Tester -> test, Fast -> general; isolation: \"shared\" chyba że potrzebny jest osobny worktree, oraz pasujące opcje, gdy mapowanie je wskazuje.\n" +
+    "(4) Wywołaj orchestrator_capabilities raz na wątek przed pierwszą delegacją (wywołaj ponownie tylko po błędzie lub zmianie providera).\n" +
+    "(5) Jeśli linia wymienia 2+ głównych celów ze znacznikiem [main: run all], wykonaj 2+ OSOBNYCH wywołań delegate_task w tym samym równoległym batchu (jedno na cel); nigdy nie wybieraj jednego, nigdy nie czekaj na jeden przed startem kolejnego, nigdy nie używaj natywnych narzędzi subagent/task jako zamiennika.\n" +
+    "(6) Tylko jeśli delegate_task zawiedzie lub jego model jest niedostępny, ponów tę delegację z następnym wymienionym celem failover.\n" +
+    "(7) Przy starcie delegatów używaj opisowych tytułów z nazwą modelu, aby widoczny wątek potomny pokazywał rzeczywisty model docelowy.";
+
+  function hostDelegationDirective() {
+    return locale === "pl" ? HOST_DELEGATION_DIRECTIVE_PL : HOST_DELEGATION_DIRECTIVE_EN;
+  }
+
   function normalizeLocale(raw) {
     const value = String(raw || "")
       .trim()
@@ -1795,6 +1822,7 @@
       if (activeCategoryIds().some((id) => runAllMainEnabled(id))) {
         parts.push(L("mainParallelNote"));
       }
+      parts.push(hostDelegationDirective());
     }
     const stepLimitLine = buildStepLimitLine(modeId);
     if (stepLimitLine) parts.push(stepLimitLine);

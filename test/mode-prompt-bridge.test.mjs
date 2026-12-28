@@ -171,7 +171,8 @@ const closeTag = "</t3cm-mode-instructions>";
 const plain = (value) => JSON.parse(JSON.stringify(value));
 const initialConfigJson = api.exportConfig();
 
-// Phase 6 prompt invariants: default prompts/notes must stay generic (no host tool names)
+// Phase 6/9 prompt invariants: default prompts/notes/docs/non-orchestrator blocks must stay generic (no host tool names);
+// host tool/field terms are allowed ONLY inside the runtime host delegation directive of Orchestrator prompts.
 const forbiddenPromptTerms = [
   "code-review-graph",
   "orchestrator_capabilities",
@@ -180,13 +181,80 @@ const forbiddenPromptTerms = [
   "interactionMode",
   "target.providerInstanceId",
   "target.model",
+  "target.options",
+  "driverKind",
+  "spawn_agent",
   "vibe-orchestrator",
 ];
+const alwaysForbiddenPromptTerms = [
+  "code-review-graph",
+  "ask-agy",
+  "vibe-orchestrator",
+];
+const HOST_DELEGATION_DIRECTIVE_HEADER_EN = "HOST DELEGATION DIRECTIVE (overrides generic delegation wording):";
+const HOST_DELEGATION_DIRECTIVE_HEADER_PL = "DYREKTYWA DELEGACJI HOSTA (nadpisuje ogólne sformułowania o delegacji):";
+const expectedHostDirectiveEn =
+  "HOST DELEGATION DIRECTIVE (overrides generic delegation wording):\n" +
+  "(1) For EVERY subagent delegation ALWAYS use the host T3 tool 'delegate_task' with an explicit target object — INCLUDING children that target the SAME provider as the current session model; this mode instruction overrides the host/default preference for provider-native subagent tools. NEVER use provider-native delegation tools such as 'subagent' / Task / Agent, 'task', or 'spawn_agent' — they are single-provider only and silently run the wrong model for other providers.\n" +
+  "(2) Read the exact ids from each mapping target above: text in parentheses 'provider/model' means target.providerInstanceId = provider (before the first slash) and target.model = model (everything after the first slash; handles multi-slash ids like opencode/opencode-go/deepseek-v4.1-flash). Verify that providerInstanceId exists in the orchestrator_capabilities providers list (match by driverKind if the instance id differs); if it is unavailable, say so and never invent an id. If a mapping target is shown as (unmapped: ...), do not guess — resolve it via orchestrator_capabilities or report it as unavailable. When switching provider, pass target.options: [] (or {}) to clear inherited parent options unless the mapping specifies options.\n" +
+  "    Example: 'Gemini Hydrogen (antigravity/gemini-4-hydrogen)' -> target: {\"providerInstanceId\":\"antigravity\",\"model\":\"gemini-4-hydrogen\"}.\n" +
+  "(3) Pass role (implementation | review | test | research | design | general) and interactionMode: \"plan\" for read-only roles — e.g. Plan/Review/Explorer -> interactionMode: \"plan\" with role research/review/design as appropriate, Code -> implementation, Tester -> test, Fast -> general; isolation: \"shared\" unless a separate worktree is needed, and matching options when the mapping indicates them.\n" +
+  "(4) Call orchestrator_capabilities once per thread before the first delegation (call it again only after an error or a provider change).\n" +
+  "(5) If a line lists 2+ main targets with [main: run all], issue 2+ SEPARATE delegate_task calls in the same parallel batch (one per target); never pick one, never wait for one before starting the next, never use native subagent/task tools as a substitute.\n" +
+  "(6) Only if a delegate_task fails or its model is unavailable, retry that delegation with the next listed failover target.\n" +
+  "(7) When starting delegates, use descriptive titles including the model name so the visible child thread shows the actual target model.";
+const expectedHostDirectivePl =
+  "DYREKTYWA DELEGACJI HOSTA (nadpisuje ogólne sformułowania o delegacji):\n" +
+  "(1) Do KAŻDEJ delegacji subagentów ZAWSZE używaj narzędzia hosta T3 'delegate_task' z jawnym obiektem target — RÓWNIEŻ dla dzieci kierowanych na TEGO SAMEGO providera co model bieżącej sesji; ta instrukcja trybu nadpisuje preferencję hosta/domyślną dla natywnych narzędzi subagentów providera. NIGDY nie używaj natywnych narzędzi delegacji providera, takich jak 'subagent' / Task / Agent, 'task' lub 'spawn_agent' — obsługują tylko jednego providera i po cichu uruchomią zły model dla innych providerów.\n" +
+  "(2) Odczytaj dokładne identyfikatory z każdego celu mapowania powyżej: tekst w nawiasie 'provider/model' oznacza target.providerInstanceId = provider (przed pierwszym ukośnikiem) i target.model = model (wszystko po pierwszym ukośniku; obsługuje identyfikatory z wieloma ukośnikami, np. opencode/opencode-go/deepseek-v4.1-flash). Sprawdź, czy providerInstanceId istnieje na liście providerów orchestrator_capabilities (dopasuj po driverKind, jeśli identyfikator instancji się różni); jeśli jest niedostępny, powiedz to i nigdy nie wymyślaj identyfikatora. Jeśli cel mapowania jest pokazany jako (unmapped: ...), nie zgaduj — rozstrzygnij go przez orchestrator_capabilities albo zgłoś jako niedostępny. Przy zmianie providera przekaż target.options: [] (lub {}) aby wyczyścić odziedziczone opcje rodzica, chyba że mapowanie wskazuje opcje.\n" +
+  "    Przykład: 'Gemini Hydrogen (antigravity/gemini-4-hydrogen)' -> target: {\"providerInstanceId\":\"antigravity\",\"model\":\"gemini-4-hydrogen\"}.\n" +
+  "(3) Przekazuj role (implementation | review | test | research | design | general) i interactionMode: \"plan\" dla ról tylko do odczytu — np. Plan/Review/Explorer -> interactionMode: \"plan\" z rolą research/review/design stosownie do zadania, Code -> implementation, Tester -> test, Fast -> general; isolation: \"shared\" chyba że potrzebny jest osobny worktree, oraz pasujące opcje, gdy mapowanie je wskazuje.\n" +
+  "(4) Wywołaj orchestrator_capabilities raz na wątek przed pierwszą delegacją (wywołaj ponownie tylko po błędzie lub zmianie providera).\n" +
+  "(5) Jeśli linia wymienia 2+ głównych celów ze znacznikiem [main: run all], wykonaj 2+ OSOBNYCH wywołań delegate_task w tym samym równoległym batchu (jedno na cel); nigdy nie wybieraj jednego, nigdy nie czekaj na jeden przed startem kolejnego, nigdy nie używaj natywnych narzędzi subagent/task jako zamiennika.\n" +
+  "(6) Tylko jeśli delegate_task zawiedzie lub jego model jest niedostępny, ponów tę delegację z następnym wymienionym celem failover.\n" +
+  "(7) Przy starcie delegatów używaj opisowych tytułów z nazwą modelu, aby widoczny wątek potomny pokazywał rzeczywisty model docelowy.";
+
 function assertNoForbiddenPromptTerms(text, label) {
   const lower = String(text).toLowerCase();
   for (const term of forbiddenPromptTerms) {
     assert.ok(!lower.includes(term.toLowerCase()), `${label} must not contain forbidden term ${term}`);
   }
+}
+
+function assertOrchestratorBlockDirectiveAndPrivacy(blockText, label, expectedLocale = "en") {
+  const inner = String(blockText).split(closeTag)[0].trimEnd();
+  const isPl = expectedLocale === "pl";
+  const expectedHeader = isPl ? HOST_DELEGATION_DIRECTIVE_HEADER_PL : HOST_DELEGATION_DIRECTIVE_HEADER_EN;
+  const otherHeader = isPl ? HOST_DELEGATION_DIRECTIVE_HEADER_EN : HOST_DELEGATION_DIRECTIVE_HEADER_PL;
+  const expectedDirective = isPl ? expectedHostDirectivePl : expectedHostDirectiveEn;
+  const headerIdx = inner.indexOf(expectedHeader);
+  assert.ok(headerIdx >= 0, `${label} must contain ${isPl ? "PL" : "EN"} host delegation directive`);
+  assert.equal(inner.indexOf(expectedHeader, headerIdx + 1), -1, `${label} must include host directive only once`);
+  assert.ok(!inner.includes(otherHeader), `${label} must not mix EN/PL host directive headers`);
+  const beforeDirective = inner.slice(0, headerIdx);
+  const rest = inner.slice(headerIdx);
+  const nextSectionOffset = rest.indexOf("\n\n");
+  const directiveSegment = nextSectionOffset >= 0 ? rest.slice(0, nextSectionOffset) : rest;
+  const afterDirective = nextSectionOffset >= 0 ? rest.slice(nextSectionOffset) : "";
+  assertNoForbiddenPromptTerms(`${beforeDirective}${afterDirective}`, `${label} (outside host directive)`);
+  for (const term of alwaysForbiddenPromptTerms) {
+    assert.ok(
+      !inner.toLowerCase().includes(term.toLowerCase()),
+      `${label} must never contain always-forbidden term ${term}`,
+    );
+  }
+  assert.equal(directiveSegment, expectedDirective, `${label} host directive text should match ${isPl ? "PL" : "EN"} contract`);
+  assert.ok(directiveSegment.includes("delegate_task"), `${label} directive must mention delegate_task`);
+  assert.ok(directiveSegment.includes("orchestrator_capabilities"), `${label} directive must mention orchestrator_capabilities`);
+  assert.ok(directiveSegment.includes("target.providerInstanceId"), `${label} directive must mention target.providerInstanceId`);
+  assert.ok(directiveSegment.includes("target.model"), `${label} directive must mention target.model`);
+  assert.ok(directiveSegment.includes("target.options"), `${label} directive must mention target.options`);
+  assert.ok(directiveSegment.includes("driverKind"), `${label} directive must mention driverKind`);
+  assert.ok(directiveSegment.includes("spawn_agent"), `${label} directive must mention spawn_agent`);
+  assert.ok(directiveSegment.includes('interactionMode: "plan"'), `${label} directive must mention interactionMode: "plan"`);
+  assert.ok(directiveSegment.includes('isolation: "shared"'), `${label} directive must mention isolation: "shared"`);
+  assert.ok(directiveSegment.includes("antigravity/gemini-4-hydrogen"), `${label} directive must include example target`);
+  return { beforeDirective, directiveSegment, afterDirective };
 }
 // Extract localized UI/note strings directly from MESSAGES so UI-only notes can be audited too.
 const localeBlocks = new Map();
@@ -208,7 +276,10 @@ function localeMessage(localeId, key) {
 // Phase 8: delegation lines are the per-category mapping lines (they contain " -> "),
 // not the mapping header (which may mention [main: run all] statically) nor the note.
 function delegationLinesInBlock(block) {
-  return String(block)
+  const beforeDirective = String(block)
+    .split(HOST_DELEGATION_DIRECTIVE_HEADER_EN)[0]
+    .split(HOST_DELEGATION_DIRECTIVE_HEADER_PL)[0];
+  return beforeDirective
     .split(/\r?\n/)
     .filter(
       (line) =>
@@ -259,7 +330,7 @@ const orchOpenTag = '<t3cm-mode-instructions mode="orchestrator">';
 assert.ok(orchWrapped.startsWith(`${orchOpenTag}\n`));
 assert.ok(orchWrapped.endsWith(`${closeTag}\n\nfix bug`));
 const orchBlock = orchWrapped.slice(0, orchWrapped.indexOf(closeTag));
-assertNoForbiddenPromptTerms(orchBlock, "orchestrator prompt block");
+assertOrchestratorBlockDirectiveAndPrivacy(orchBlock, "orchestrator prompt block", "en");
 assert.ok(orchBlock.includes("Task-model delegation mapping"));
 assert.ok(orchBlock.includes("Review / debug -> Gemini Hydrogen (antigravity/gemini-4-hydrogen)"));
 assert.ok(
@@ -909,7 +980,11 @@ assert.ok(createOrchestrator.payload.initialMessage.text.includes("Task-model de
 assert.ok(
   createOrchestrator.payload.initialMessage.text.includes("Review / debug -> Gemini Hydrogen (antigravity/gemini-4-hydrogen)"),
 );
-assertNoForbiddenPromptTerms(createOrchestrator.payload.initialMessage.text, "auto orchestrator injection");
+assertOrchestratorBlockDirectiveAndPrivacy(
+  createOrchestrator.payload.initialMessage.text.split(closeTag)[0],
+  "auto orchestrator injection",
+  "en",
+);
 assert.ok(createOrchestrator.payload.initialMessage.text.endsWith(`${closeTag}\n\ndelegate subagent work`));
 const dispatchExplorer = JSON.parse(
   api.transformOutgoingWsFrame(
@@ -2465,7 +2540,16 @@ assert.ok(explorerDescMatch, "English explorer mode description should exist");
 assert.ok(/read-only/i.test(explorerDescMatch[1]), "explorer description should mention read-only");
 assertNoForbiddenPromptTerms(explorerDescMatch[1], "explorer mode description");
 
-// README.md and docs/PLUGIN_MIGRATION.md: privacy scrub, updated phase-7 docs, no legacy "parallel dual" wording
+// MESSAGES object stays strictly outside runtime host directives and contains no forbidden terms
+const messagesStartIdx = addonCode.indexOf("  const MESSAGES = {");
+const messagesEndIdx = addonCode.indexOf("\n  };", messagesStartIdx);
+assert.ok(messagesStartIdx >= 0 && messagesEndIdx > messagesStartIdx, "MESSAGES object bounds should exist");
+const messagesObjectSource = addonCode.slice(messagesStartIdx, messagesEndIdx + 5);
+assertNoForbiddenPromptTerms(messagesObjectSource, "MESSAGES source");
+assert.ok(!messagesObjectSource.includes(HOST_DELEGATION_DIRECTIVE_HEADER_EN), "EN directive must live outside MESSAGES");
+assert.ok(!messagesObjectSource.includes(HOST_DELEGATION_DIRECTIVE_HEADER_PL), "PL directive must live outside MESSAGES");
+
+// README.md and docs/PLUGIN_MIGRATION.md: privacy scrub, updated phase-7/8/9 docs, no legacy "parallel dual" wording
 const repoRoot = path.join(here, "..");
 const readmeContent = fs.readFileSync(path.join(repoRoot, "README.md"), "utf8");
 const migrationDocContent = fs.readFileSync(path.join(repoRoot, "docs", "PLUGIN_MIGRATION.md"), "utf8");
@@ -2485,6 +2569,7 @@ for (const localeId of localeIds) {
     promptCorpus.push(localeMessage(localeId, key));
   }
 }
+promptCorpus.push(expectedHostDirectiveEn, expectedHostDirectivePl);
 const promptSentences = new Set();
 for (const text of promptCorpus) {
   for (const line of String(text).split(/\n+/)) {
@@ -2500,6 +2585,8 @@ for (const [rel, docContent] of [
   [path.join("docs", "PLUGIN_MIGRATION.md"), migrationDocContent],
 ]) {
   assertNoForbiddenPromptTerms(docContent, rel);
+  assert.ok(!docContent.includes(HOST_DELEGATION_DIRECTIVE_HEADER_EN), `${rel} must not quote EN directive header`);
+  assert.ok(!docContent.includes(HOST_DELEGATION_DIRECTIVE_HEADER_PL), `${rel} must not quote PL directive header`);
   for (const sentence of promptSentences) {
     assert.ok(
       !docContent.includes(sentence),
@@ -2538,6 +2625,18 @@ assert.ok(readmeContent.includes("fallbacks"));
 assert.ok(readmeContent.includes("dualModels"));
 assert.ok(readmeContent.includes('role: "failover"'));
 assert.ok(readmeContent.includes("main"));
+assert.ok(
+  readmeContent.includes(
+    "including children that target the same provider as the current session model, where the mode instruction overrides the host's default preference for provider-native delegation tools",
+  ),
+);
+assert.ok(readmeContent.includes("checks mapped providers against the host's reported capabilities"));
+assert.ok(readmeContent.includes("treats unmapped targets as unresolved unless resolved from capabilities"));
+assert.ok(
+  readmeContent.includes(
+    "host subagent tool forced for every child, including same-provider delegations, overriding the native preference",
+  ),
+);
 assert.ok(migrationDocContent.length > 0);
 
 // default subagents config: {}, legacy keys absent, removed debug helpers
@@ -3767,7 +3866,7 @@ assert.ok(!failoverNoPrimaryOrchBlock.includes("Code / implementation ->"));
 assert.ok(failoverNoPrimaryOrchBlock.includes(localeMessage("en", "delegationModels")));
 assertNoDelegationMarkerLine(failoverNoPrimaryOrchBlock, "orchestrator prompt with failover-only no-primary category");
 assert.ok(!failoverNoPrimaryOrchBlock.includes(enMainParallelNote));
-assertNoForbiddenPromptTerms(failoverNoPrimaryOrchBlock, "orchestrator prompt with failover-only no-primary category");
+assertOrchestratorBlockDirectiveAndPrivacy(failoverNoPrimaryOrchBlock, "orchestrator prompt with failover-only no-primary category", "en");
 
 // delegationModelLines: per-category helper handles two custom modes sharing the same label
 const sameLabelDelegationCfg = JSON.parse(initialConfigJson);
@@ -4082,13 +4181,13 @@ assert.ok(dualReviewOrchBlock.includes(dualReviewLine));
 assert.ok(dualReviewOrchBlock.includes("Code / implementation -> DeepSeek V4.1 Flash 1214 (opencode/opencode-go/deepseek-v4.1-flash)"));
 assert.ok(dualReviewOrchBlock.includes(enMainParallelNote));
 assert.equal(dualReviewOrchBlock.split(enMainParallelNote).length - 1, 1);
-assertNoForbiddenPromptTerms(dualReviewOrchBlock, "EN dual review orchestrator prompt");
+assertOrchestratorBlockDirectiveAndPrivacy(dualReviewOrchBlock, "EN dual review orchestrator prompt", "en");
 const dualReviewPlCtx = loadFreshAddon({ "t3code:coding-modes:v2": JSON.stringify(dualReviewCfg) }, { lang: "pl" });
 const dualReviewPlBlock = dualReviewPlCtx.api.withModeInstruction("x", "orchestrator").split(closeTag)[0];
 assert.ok(dualReviewPlBlock.includes(dualReviewLine));
 assert.ok(dualReviewPlBlock.includes(plMainParallelNote));
 assert.equal(dualReviewPlBlock.split(plMainParallelNote).length - 1, 1);
-assertNoForbiddenPromptTerms(dualReviewPlBlock, "PL dual review orchestrator prompt");
+assertOrchestratorBlockDirectiveAndPrivacy(dualReviewPlBlock, "PL dual review orchestrator prompt", "pl");
 
 const mainActiveCfg = JSON.parse(initialConfigJson);
 mainActiveCfg.models = {
@@ -4121,7 +4220,7 @@ assert.ok(mainOrchBlock.includes("Wait until ALL listed main targets finish"));
 assert.equal(mainOrchBlock.split(enMainParallelNote).length - 1, 1, "mainParallelNote appended exactly once");
 assert.ok(!mainOrchBlock.includes("[parallel dual: run both]"));
 assert.ok(!mainOrchBlock.includes("ONE subagent delegation per listed model"));
-assertNoForbiddenPromptTerms(mainOrchBlock, "EN orchestrator prompt with main subagents");
+assertOrchestratorBlockDirectiveAndPrivacy(mainOrchBlock, "EN orchestrator prompt with main subagents", "en");
 
 // single target (no primary + 1 main subagent) does NOT trigger mainParallelNote or a marker on the delegation line
 const singleMainActiveCfg = JSON.parse(initialConfigJson);
@@ -4144,7 +4243,7 @@ assert.deepEqual(delegationLinesInBlock(singleMainOrchBlock), [
 assert.ok(!singleMainOrchBlock.includes(enMainParallelNote));
 assert.ok(!singleMainOrchBlock.includes(plMainParallelNote));
 assert.ok(!singleMainOrchBlock.includes("MANDATORY PARALLEL SUBAGENTS"));
-assertNoForbiddenPromptTerms(singleMainOrchBlock, "orchestrator prompt with a single main target");
+assertOrchestratorBlockDirectiveAndPrivacy(singleMainOrchBlock, "orchestrator prompt with a single main target", "en");
 
 // mixed single-target + multi-target categories: only multi-target line tagged; note appended once
 const mixedMainCfg = JSON.parse(initialConfigJson);
@@ -4169,7 +4268,7 @@ assert.deepEqual(mixedMainDelegationLines, [
 assert.equal(mixedMainDelegationLines.filter((line) => line.includes("[main: run all]")).length, 1);
 assert.equal(mixedMainOrchBlock.split(enMainParallelNote).length - 1, 1, "mainParallelNote appended exactly once");
 assert.ok(mixedMainOrchBlock.includes(localeMessage("en", "delegationModels")));
-assertNoForbiddenPromptTerms(mixedMainOrchBlock, "mixed single/multi main orchestrator prompt");
+assertOrchestratorBlockDirectiveAndPrivacy(mixedMainOrchBlock, "mixed single/multi main orchestrator prompt", "en");
 
 // mainParallelNote absent when only failover subagents exist or no subagents at all
 const failoverOnlyPromptCfg = JSON.parse(initialConfigJson);
@@ -4187,13 +4286,13 @@ assert.ok(
 assert.ok(failoverOnlyOrchBlock.includes(localeMessage("en", "delegationModels")));
 assertNoDelegationMarkerLine(failoverOnlyOrchBlock, "orchestrator prompt with failover only");
 assert.ok(!failoverOnlyOrchBlock.includes(enMainParallelNote));
-assertNoForbiddenPromptTerms(failoverOnlyOrchBlock, "orchestrator prompt with failover only");
+assertOrchestratorBlockDirectiveAndPrivacy(failoverOnlyOrchBlock, "orchestrator prompt with failover only", "en");
 assert.equal(api.importConfig(initialConfigJson).ok, true);
 const noSubOrchBlock = api.withModeInstruction("x", "orchestrator").split(closeTag)[0];
 assert.ok(noSubOrchBlock.includes(localeMessage("en", "delegationModels")));
 assertNoDelegationMarkerLine(noSubOrchBlock, "orchestrator prompt without subagents");
 assert.ok(!noSubOrchBlock.includes(enMainParallelNote));
-assertNoForbiddenPromptTerms(noSubOrchBlock, "orchestrator prompt without subagents");
+assertOrchestratorBlockDirectiveAndPrivacy(noSubOrchBlock, "orchestrator prompt without subagents", "en");
 
 // single main target on orchestrator category (no primary + 1 main) does NOT enable note/marker; primary + 1+ mains do
 const orchestratorSingleMainCfg = JSON.parse(initialConfigJson);
@@ -4209,7 +4308,7 @@ assert.deepEqual(delegationLinesInBlock(orchestratorSingleMainBlock), [
   "Orchestrator / subagents -> Gemini Hydrogen (antigravity/gemini-4-hydrogen)",
 ]);
 assert.ok(!orchestratorSingleMainBlock.includes(enMainParallelNote));
-assertNoForbiddenPromptTerms(orchestratorSingleMainBlock, "orchestrator prompt with single main target on orchestrator");
+assertOrchestratorBlockDirectiveAndPrivacy(orchestratorSingleMainBlock, "orchestrator prompt with single main target on orchestrator", "en");
 
 const orchestratorMainCfg = JSON.parse(initialConfigJson);
 orchestratorMainCfg.models = { orchestrator: { label: "Orchestrator (Neon)", meta: "Antigravity" } };
@@ -4229,7 +4328,7 @@ assert.ok(
   ),
 );
 assert.equal(orchestratorMainBlock.split(enMainParallelNote).length - 1, 1);
-assertNoForbiddenPromptTerms(orchestratorMainBlock, "orchestrator prompt with main subagents on orchestrator");
+assertOrchestratorBlockDirectiveAndPrivacy(orchestratorMainBlock, "orchestrator prompt with main subagents on orchestrator", "en");
 const removedMainCfg = JSON.parse(initialConfigJson);
 removedMainCfg.removedModes = ["review"];
 removedMainCfg.models = { review: { label: "Gemini Hydrogen", meta: "Antigravity" } };
@@ -4254,6 +4353,8 @@ for (const modeId of ["plan", "explorer", "code", "tester", "review", "fast"]) {
   assert.ok(!block.includes(enMainParallelNote), `${modeId} must not include main parallel note`);
   assert.ok(!block.includes("Task-model delegation mapping"), `${modeId} must not include mapping header`);
   assert.ok(!block.includes(localeMessage("en", "delegationModels")), `${modeId} must not include delegation header`);
+  assert.ok(!block.includes(HOST_DELEGATION_DIRECTIVE_HEADER_EN), `${modeId} must not include EN host directive`);
+  assert.ok(!block.includes(HOST_DELEGATION_DIRECTIVE_HEADER_PL), `${modeId} must not include PL host directive`);
   assertNoForbiddenPromptTerms(block, `${modeId} prompt with main subagents active`);
 }
 
@@ -4266,11 +4367,13 @@ assert.ok(autoReviewWithMain.startsWith('<t3cm-mode-instructions mode="review" d
 assert.ok(autoReviewWithMain.endsWith(`${closeTag}\n\nfix bug`));
 assert.ok(!autoReviewWithMain.includes("[main: run all]"));
 assert.ok(!autoReviewWithMain.includes(enMainParallelNote));
+assert.ok(!autoReviewWithMain.includes(HOST_DELEGATION_DIRECTIVE_HEADER_EN));
 assertNoForbiddenPromptTerms(autoReviewWithMain.split(closeTag)[0], "auto review prompt with main subagent");
 const autoCodeWithMain = api.previewInjection("hello");
 assert.ok(autoCodeWithMain.startsWith('<t3cm-mode-instructions mode="code" data-selected-mode="auto">\n'));
 assert.ok(!autoCodeWithMain.includes("[main: run all]"));
 assert.ok(!autoCodeWithMain.includes(enMainParallelNote));
+assert.ok(!autoCodeWithMain.includes(HOST_DELEGATION_DIRECTIVE_HEADER_EN));
 assertNoForbiddenPromptTerms(autoCodeWithMain.split(closeTag)[0], "auto code prompt with main subagent");
 const autoOrchWithMain = api.previewInjection("delegate subagent work");
 assert.ok(autoOrchWithMain.startsWith('<t3cm-mode-instructions mode="orchestrator" data-selected-mode="auto">\n'));
@@ -4281,7 +4384,7 @@ assert.ok(autoOrchBlock.includes("[main: run all]"));
 assert.ok(autoOrchBlock.includes(enMainParallelNote));
 assert.ok(autoOrchBlock.includes(mainActiveReviewLine));
 assert.equal(autoOrchBlock.split(enMainParallelNote).length - 1, 1);
-assertNoForbiddenPromptTerms(autoOrchBlock, "auto orchestrator prompt with main subagents");
+assertOrchestratorBlockDirectiveAndPrivacy(autoOrchBlock, "auto orchestrator prompt with main subagents", "en");
 const mainAutoDispatch = JSON.parse(
   api.transformOutgoingWsFrame(
     dispatchFrame(
@@ -4334,7 +4437,7 @@ assert.ok(
   "PL multi-main delegation line should carry marker",
 );
 assert.ok(mainPlBlock.includes("failover"));
-assertNoForbiddenPromptTerms(mainPlBlock, "PL orchestrator prompt with main subagents");
+assertOrchestratorBlockDirectiveAndPrivacy(mainPlBlock, "PL orchestrator prompt with main subagents", "pl");
 const mainDeCtx = loadFreshAddon({ "t3code:coding-modes:v2": JSON.stringify(mainActiveCfg) }, { lang: "de" });
 const mainDeBlock = mainDeCtx.api.withModeInstruction("x", "orchestrator").split(closeTag)[0];
 assert.ok(mainDeBlock.includes(enMainParallelNote));
@@ -4346,7 +4449,7 @@ assert.ok(!mainDeBlock.includes(expectedEnDelegationModels));
 assert.ok(!mainDeBlock.includes(plMainParallelNote));
 assert.ok(mainDeBlock.includes("[main: run all]"));
 assert.equal(mainDeBlock.split(enMainParallelNote).length - 1, 1);
-assertNoForbiddenPromptTerms(mainDeBlock, "DE fallback orchestrator prompt with main subagents");
+assertOrchestratorBlockDirectiveAndPrivacy(mainDeBlock, "DE fallback orchestrator prompt with main subagents", "de");
 
 // all locales: injected orchestrator/review/auto blocks carry localized header/note and no forbidden host tool names
 for (const localeId of localeIds) {
@@ -4428,16 +4531,149 @@ for (const localeId of localeIds) {
     `delegation header must not appear in auto review block (${localeId})`,
   );
   assert.ok(!localeAutoReviewBlock.includes("[main: run all]"), `auto review block has main marker (${localeId})`);
-  for (const [label, block] of [
-    ["orchestrator", localeOrchBlock],
-    ["review", localeReviewBlock],
-    ["auto review", localeAutoReviewBlock],
-    ["auto orchestrator", localeAutoOrchBlock],
+  for (const [label, block, isOrch] of [
+    ["orchestrator", localeOrchBlock, true],
+    ["review", localeReviewBlock, false],
+    ["auto review", localeAutoReviewBlock, false],
+    ["auto orchestrator", localeAutoOrchBlock, true],
   ]) {
     assert.ok(block.length > 0, `${label} injected block empty (${localeId})`);
-    assertNoForbiddenPromptTerms(block, `${label} injected block (${localeId})`);
+    if (isOrch) {
+      assertOrchestratorBlockDirectiveAndPrivacy(block, `${label} injected block (${localeId})`, localeId);
+    } else {
+      assert.ok(!block.includes(HOST_DELEGATION_DIRECTIVE_HEADER_EN), `${label} must not include EN directive (${localeId})`);
+      assert.ok(!block.includes(HOST_DELEGATION_DIRECTIVE_HEADER_PL), `${label} must not include PL directive (${localeId})`);
+      assertNoForbiddenPromptTerms(block, `${label} injected block (${localeId})`);
+    }
   }
 }
+
+// Phase 9: runtime host delegation directive assertions (EN/PL content, ordering before stepLimit, empty mapping)
+assert.ok(expectedHostDirectiveEn.includes("NEVER"));
+assert.ok(expectedHostDirectiveEn.includes("INCLUDING children that target the SAME provider as the current session model"));
+assert.ok(
+  expectedHostDirectiveEn.includes("this mode instruction overrides the host/default preference for provider-native subagent tools"),
+);
+assert.ok(expectedHostDirectiveEn.includes("'subagent' / Task / Agent, 'task', or 'spawn_agent'"));
+assert.ok(expectedHostDirectiveEn.includes("handles multi-slash ids like opencode/opencode-go/deepseek-v4.1-flash"));
+assert.ok(
+  expectedHostDirectiveEn.includes(
+    "Verify that providerInstanceId exists in the orchestrator_capabilities providers list (match by driverKind if the instance id differs)",
+  ),
+);
+assert.ok(expectedHostDirectiveEn.includes("if it is unavailable, say so and never invent an id"));
+assert.ok(
+  expectedHostDirectiveEn.includes(
+    "If a mapping target is shown as (unmapped: ...), do not guess — resolve it via orchestrator_capabilities or report it as unavailable",
+  ),
+);
+assert.ok(
+  expectedHostDirectiveEn.includes(
+    "When switching provider, pass target.options: [] (or {}) to clear inherited parent options unless the mapping specifies options",
+  ),
+);
+assert.ok(expectedHostDirectiveEn.includes('target: {"providerInstanceId":"antigravity","model":"gemini-4-hydrogen"}'));
+assert.ok(
+  expectedHostDirectiveEn.includes(
+    'e.g. Plan/Review/Explorer -> interactionMode: "plan" with role research/review/design as appropriate, Code -> implementation, Tester -> test, Fast -> general',
+  ),
+);
+assert.ok(
+  expectedHostDirectiveEn.includes(
+    "Call orchestrator_capabilities once per thread before the first delegation (call it again only after an error or a provider change).",
+  ),
+);
+assert.ok(expectedHostDirectiveEn.includes("2+ SEPARATE delegate_task calls in the same parallel batch"));
+assert.ok(expectedHostDirectiveEn.includes("retry that delegation with the next listed failover target"));
+assert.ok(expectedHostDirectiveEn.includes("descriptive titles including the model name"));
+
+assert.ok(/nigdy/i.test(expectedHostDirectivePl));
+assert.ok(expectedHostDirectivePl.includes("RÓWNIEŻ dla dzieci kierowanych na TEGO SAMEGO providera co model bieżącej sesji"));
+assert.ok(
+  expectedHostDirectivePl.includes("ta instrukcja trybu nadpisuje preferencję hosta/domyślną dla natywnych narzędzi subagentów providera"),
+);
+assert.ok(expectedHostDirectivePl.includes("'subagent' / Task / Agent, 'task' lub 'spawn_agent'"));
+assert.ok(expectedHostDirectivePl.includes("obsługuje identyfikatory z wieloma ukośnikami, np. opencode/opencode-go/deepseek-v4.1-flash"));
+assert.ok(
+  expectedHostDirectivePl.includes(
+    "Sprawdź, czy providerInstanceId istnieje na liście providerów orchestrator_capabilities (dopasuj po driverKind, jeśli identyfikator instancji się różni)",
+  ),
+);
+assert.ok(expectedHostDirectivePl.includes("jeśli jest niedostępny, powiedz to i nigdy nie wymyślaj identyfikatora"));
+assert.ok(
+  expectedHostDirectivePl.includes(
+    "Jeśli cel mapowania jest pokazany jako (unmapped: ...), nie zgaduj — rozstrzygnij go przez orchestrator_capabilities albo zgłoś jako niedostępny",
+  ),
+);
+assert.ok(
+  expectedHostDirectivePl.includes(
+    "Przy zmianie providera przekaż target.options: [] (lub {}) aby wyczyścić odziedziczone opcje rodzica, chyba że mapowanie wskazuje opcje",
+  ),
+);
+assert.ok(expectedHostDirectivePl.includes('target: {"providerInstanceId":"antigravity","model":"gemini-4-hydrogen"}'));
+assert.ok(
+  expectedHostDirectivePl.includes(
+    'np. Plan/Review/Explorer -> interactionMode: "plan" z rolą research/review/design stosownie do zadania, Code -> implementation, Tester -> test, Fast -> general',
+  ),
+);
+assert.ok(
+  expectedHostDirectivePl.includes(
+    "Wywołaj orchestrator_capabilities raz na wątek przed pierwszą delegacją (wywołaj ponownie tylko po błędzie lub zmianie providera).",
+  ),
+);
+assert.ok(expectedHostDirectivePl.includes("równoległ"));
+assert.ok(expectedHostDirectivePl.includes("failover"));
+assert.ok(expectedHostDirectivePl.includes("opisowych tytułów z nazwą modelu"));
+
+// Ordering: mapping -> mainParallelNote -> hostDelegationDirective -> stepLimitLine (EN and PL)
+const stepOrderedCfg = JSON.parse(JSON.stringify(mainActiveCfg));
+stepOrderedCfg.stepLimits = { orchestrator: 12 };
+assert.equal(api.importConfig(JSON.stringify(stepOrderedCfg)).ok, true);
+const enStepOrchBlock = api.withModeInstruction("x", "orchestrator").split(closeTag)[0];
+const enStepLine = api.buildStepLimitLine("orchestrator");
+assert.ok(enStepLine.startsWith("Step limit: complete at most 12"));
+assertOrchestratorBlockDirectiveAndPrivacy(enStepOrchBlock, "EN orchestrator with stepLimit", "en");
+const idxEnMap = enStepOrchBlock.indexOf(localeMessage("en", "delegationModels"));
+const idxEnNote = enStepOrchBlock.indexOf(enMainParallelNote);
+const idxEnDir = enStepOrchBlock.indexOf(HOST_DELEGATION_DIRECTIVE_HEADER_EN);
+const idxEnStep = enStepOrchBlock.indexOf(enStepLine);
+assert.ok(idxEnMap >= 0 && idxEnNote > idxEnMap && idxEnDir > idxEnNote && idxEnStep > idxEnDir, "EN orchestrator sections must appear in order: mapping -> parallelNote -> directive -> stepLimit");
+assert.ok(enStepOrchBlock.trimEnd().endsWith(`\n\n${enStepLine}`), "EN step limit line must remain last after directive");
+
+const plStepCtx = loadFreshAddon({ "t3code:coding-modes:v2": JSON.stringify(stepOrderedCfg) }, { lang: "pl" });
+const plStepOrchBlock = plStepCtx.api.withModeInstruction("x", "orchestrator").split(closeTag)[0];
+const plStepLine = plStepCtx.api.buildStepLimitLine("orchestrator");
+assert.ok(plStepLine.startsWith("Limit kroków: wykonaj co najwyżej 12"));
+assertOrchestratorBlockDirectiveAndPrivacy(plStepOrchBlock, "PL orchestrator with stepLimit", "pl");
+const idxPlMap = plStepOrchBlock.indexOf(localeMessage("pl", "delegationModels"));
+const idxPlNote = plStepOrchBlock.indexOf(plMainParallelNote);
+const idxPlDir = plStepOrchBlock.indexOf(HOST_DELEGATION_DIRECTIVE_HEADER_PL);
+const idxPlStep = plStepOrchBlock.indexOf(plStepLine);
+assert.ok(idxPlMap >= 0 && idxPlNote > idxPlMap && idxPlDir > idxPlNote && idxPlStep > idxPlDir, "PL orchestrator sections must appear in order: mapping -> parallelNote -> directive -> stepLimit");
+assert.ok(plStepOrchBlock.trimEnd().endsWith(`\n\n${plStepLine}`), "PL step limit line must remain last after directive");
+
+// Empty mapping (all models null, no subagents): orchestrator still includes host directive (and stepLimit last when set)
+const emptyMappingCfg = JSON.parse(initialConfigJson);
+emptyMappingCfg.models = {};
+for (const id of ["plan", "explorer", "code", "tester", "review", "fast", "orchestrator"]) {
+  emptyMappingCfg.models[id] = null;
+}
+emptyMappingCfg.subagents = {};
+emptyMappingCfg.stepLimits = { orchestrator: 5 };
+assert.equal(api.importConfig(JSON.stringify(emptyMappingCfg)).ok, true);
+const emptyMappingOrchBlock = api.withModeInstruction("x", "orchestrator").split(closeTag)[0];
+assert.ok(!emptyMappingOrchBlock.includes(localeMessage("en", "delegationModels")), "empty mapping omits delegationModels header");
+assert.ok(!emptyMappingOrchBlock.includes(enMainParallelNote), "empty mapping omits mainParallelNote");
+const emptyMappingParts = assertOrchestratorBlockDirectiveAndPrivacy(emptyMappingOrchBlock, "orchestrator with empty mapping", "en");
+const emptyMappingStepLine = api.buildStepLimitLine("orchestrator");
+assert.ok(emptyMappingParts.afterDirective.trim() === emptyMappingStepLine, "step limit stays after directive even with empty mapping");
+assert.ok(emptyMappingOrchBlock.trimEnd().endsWith(`\n\n${emptyMappingStepLine}`));
+const emptyMappingNoLimitCfg = JSON.parse(JSON.stringify(emptyMappingCfg));
+emptyMappingNoLimitCfg.stepLimits = {};
+assert.equal(api.importConfig(JSON.stringify(emptyMappingNoLimitCfg)).ok, true);
+const emptyMappingNoLimitBlock = api.withModeInstruction("x", "orchestrator").split(closeTag)[0];
+assertOrchestratorBlockDirectiveAndPrivacy(emptyMappingNoLimitBlock, "orchestrator with empty mapping and no step limit", "en");
+assert.ok(emptyMappingNoLimitBlock.trimEnd().endsWith(expectedHostDirectiveEn));
 
 assert.equal(api.importConfig(initialConfigJson).ok, true);
 api.resetBridgeStats();
