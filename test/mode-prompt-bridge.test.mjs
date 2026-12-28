@@ -205,6 +205,26 @@ function localeMessage(localeId, key) {
   if (localeId !== "en") return localeMessage("en", key);
   return "";
 }
+// Phase 8: delegation lines are the per-category mapping lines (they contain " -> "),
+// not the mapping header (which may mention [main: run all] statically) nor the note.
+function delegationLinesInBlock(block) {
+  return String(block)
+    .split(/\r?\n/)
+    .filter(
+      (line) =>
+        /^\S.* -> /.test(line) &&
+        !line.startsWith("MANDATORY PARALLEL SUBAGENTS") &&
+        !line.startsWith("OBOWIĄZKOWA RÓWNOLEGŁA DELEGACJA SUBAGENTÓW"),
+    );
+}
+function assertNoDelegationMarkerLine(block, label) {
+  const tagged = delegationLinesInBlock(block).filter((line) => line.includes("[main: run all]"));
+  assert.equal(
+    tagged.length,
+    0,
+    `${label} must not tag any delegation line with [main: run all]: ${tagged.join(" | ")}`,
+  );
+}
 
 // withModeInstruction (manual non-auto mode)
 const manualMode = "code";
@@ -246,12 +266,16 @@ assert.ok(
   orchBlock.includes("Code / implementation -> DeepSeek V4.1 Flash 1214 (opencode/opencode-go/deepseek-v4.1-flash)"),
 );
 assert.ok(!orchBlock.includes("Plan / analysis ->"));
-assert.ok(!orchBlock.includes("[main: run all]"));
+assert.ok(orchBlock.includes(localeMessage("en", "delegationModels")));
+assert.ok(orchBlock.includes("[main: run all]"), "EN delegation header should mention the parallel marker");
+assertNoDelegationMarkerLine(orchBlock, "orchestrator prompt without subagents");
 assert.ok(!orchBlock.includes(localeMessage("en", "mainParallelNote")));
 const codeWrapped = api.withModeInstruction("fix bug", "code");
 const codeBlock = codeWrapped.slice(0, codeWrapped.indexOf(closeTag));
 assert.ok(!codeBlock.includes("Review / debug -> Gemini Hydrogen"));
 assert.ok(!codeBlock.includes("Task-model delegation mapping"));
+assert.ok(!codeBlock.includes("[main: run all]"));
+assert.ok(!codeBlock.includes(localeMessage("en", "mainParallelNote")));
 
 // all 11 locales keep non-empty generic orchestrator prompts (no host tool names)
 const localeIds = api.getLocaleIds();
@@ -2222,45 +2246,147 @@ for (const localeId of localeIds) {
   }
 }
 
-// mainParallelNote wording: generic, mentions [main: run all], no tool/MCP/field names, localized EN/PL
+// mainParallelNote wording: generic, imperative Phase 8 parallel wording, mentions [main: run all],
+// includes explicit count clause, no tool/MCP/field names, localized EN/PL, other locales fall back to EN
 const enMainParallelNote = localeMessage("en", "mainParallelNote");
 const plMainParallelNote = localeMessage("pl", "mainParallelNote");
 const expectedEnMainParallelNote =
-  "For delegation lines marked [main: run all], start ONE subagent delegation per listed model on that line in parallel (same role/task) as visible child threads, wait for all, compare findings (agreements, disagreements, file:line) and present a synthesized verdict stating which model found what; if a delegation fails, retry with the next listed failover model if any and note the failure; never run main subagents sequentially.";
+  "MANDATORY PARALLEL SUBAGENTS — when a delegation line lists TWO OR MORE models separated by ' + ' and is tagged [main: run all], you MUST launch a SEPARATE subagent delegation for EACH listed model AT THE SAME TIME, in the same turn/parallel batch, so every listed model runs concurrently as its own visible child thread. If a line lists N models, issue N separate subagent delegations in that same parallel batch (e.g. 3 models -> 3 concurrent calls/child threads). Example: for a line 'Review / debug -> Model A (...) + Model B (...) [main: run all]' start one subagent delegation for Model A AND one for Model B in parallel (two child threads), not one call for both and not one after another. Never choose only one of the listed main targets; never wait for the first result before starting the next; never run listed main targets sequentially. Wait until ALL listed main targets finish, compare their findings (agreements, disagreements, file:line), and present one synthesized verdict that states which model found what. Only if a delegation fails, retry with the next listed failover model if any and note the failure. A line without [main: run all] is a normal single-target delegation.";
 const expectedPlMainParallelNote =
-  "Dla linii delegacji oznaczonych [main: run all] uruchom JEDNĄ delegację subagenta dla każdego wymienionego modelu w linii równolegle (ta sama rola/zadanie) jako widoczne wątki potomne, poczekaj na wszystkie, porównaj ustalenia (zgodności, rozbieżności, plik:linia) i przedstaw zsyntetyzowany werdykt wskazujący, co znalazł każdy model; jeśli delegacja zawiedzie, ponów próbę z kolejnym wymienionym modelem failover, jeśli istnieje, i odnotuj awarię; nigdy nie uruchamiaj głównych subagentów sekwencyjnie.";
+  "OBOWIĄZKOWA RÓWNOLEGŁA DELEGACJA SUBAGENTÓW — gdy linia delegacji wymienia DWA LUB WIĘCEJ modeli połączonych ' + ' i ma znacznik [main: run all], MUSISZ uruchomić OSOBNĄ delegację subagenta dla KAŻDEGO z wymienionych modeli JEDNOCZEŚNIE, w tej samej turze/równoległym batchu, aby każdy model działał współbieżnie jako własny widoczny wątek potomny. Jeśli linia wymienia N modeli, uruchom N osobnych delegacji subagentów w tym samym równoległym batchu (np. 3 modele -> 3 współbieżne wywołania/wątki potomne). Przykład: dla linii 'Review / debug -> Model A (...) + Model B (...) [main: run all]' uruchom jedną delegację dla Model A ORAZ jedną dla Model B równolegle (dwa wątki potomne), nie jedno wywołanie dla obu i nie jedno po drugim. Nigdy nie wybieraj tylko jednego z wymienionych celów głównych; nigdy nie czekaj na pierwszy wynik przed startem kolejnego; nigdy nie uruchamiaj wymienionych celów głównych sekwencyjnie. Poczekaj aż WSZYSTKIE wymienione cele główne zakończą pracę, porównaj ustalenia (zgodności, rozbieżności, plik:linia) i przedstaw jeden zsyntetyzowany werdykt wskazujący, co znalazł każdy model. Tylko gdy delegacja zawiedzie, ponów z kolejnym wymienionym modelem failover (jeśli jest) i odnotuj awarię. Linia bez [main: run all] to zwykła delegacja do jednego celu.";
 assert.equal(enMainParallelNote, expectedEnMainParallelNote);
 assert.equal(plMainParallelNote, expectedPlMainParallelNote);
 assert.ok(enMainParallelNote.includes("[main: run all]"));
-assert.ok(enMainParallelNote.includes("ONE subagent delegation per listed model on that line in parallel"));
-assert.ok(enMainParallelNote.includes("(same role/task) as visible child threads"));
-assert.ok(enMainParallelNote.includes("wait for all"));
-assert.ok(enMainParallelNote.includes("compare findings (agreements, disagreements, file:line)"));
+assert.ok(enMainParallelNote.includes("MANDATORY PARALLEL SUBAGENTS"));
+assert.ok(enMainParallelNote.includes("TWO OR MORE"));
+assert.ok(enMainParallelNote.includes("SEPARATE subagent delegation for EACH listed model"));
+assert.ok(enMainParallelNote.includes("AT THE SAME TIME"));
+assert.ok(enMainParallelNote.includes("in the same turn/parallel batch"));
+assert.ok(enMainParallelNote.includes("its own visible child thread"));
+assert.ok(enMainParallelNote.includes("If a line lists N models"));
+assert.ok(enMainParallelNote.includes("issue N separate subagent delegations in that same parallel batch"));
+assert.ok(enMainParallelNote.includes("e.g. 3 models -> 3 concurrent calls/child threads"));
+assert.ok(enMainParallelNote.includes("Never choose only one of the listed main targets"));
+assert.ok(enMainParallelNote.includes("never wait for the first result before starting the next"));
+assert.ok(enMainParallelNote.includes("never run listed main targets sequentially"));
+assert.ok(enMainParallelNote.includes("Wait until ALL listed main targets finish"));
+assert.ok(enMainParallelNote.includes("compare their findings (agreements, disagreements, file:line)"));
 assert.ok(enMainParallelNote.includes("synthesized verdict"));
-assert.ok(enMainParallelNote.includes("next listed failover model"));
-assert.ok(enMainParallelNote.includes("never run main subagents sequentially"));
-assert.ok(!enMainParallelNote.includes("listed main model"));
+assert.ok(enMainParallelNote.includes("retry with the next listed failover model"));
+assert.ok(enMainParallelNote.includes("A line without [main: run all] is a normal single-target delegation."));
+assert.ok(!enMainParallelNote.includes("ONE subagent delegation per listed model"));
+assert.ok(!enMainParallelNote.includes("start ONE subagent delegation"));
+assert.ok(!enMainParallelNote.includes("listed main subagents"));
+assert.ok(!enMainParallelNote.includes("listed main models"));
+assert.ok(!enMainParallelNote.includes("main subagents"));
 assert.ok(!/\bmcp\b/i.test(enMainParallelNote));
 assert.ok(!/\btool\b/i.test(enMainParallelNote));
 assert.ok(!/\bfield\b/i.test(enMainParallelNote));
 assert.ok(!enMainParallelNote.includes("[parallel dual: run both]"));
 assert.ok(plMainParallelNote.includes("[main: run all]"));
-assert.ok(plMainParallelNote.includes("JEDNĄ delegację subagenta"));
-assert.ok(plMainParallelNote.includes("dla każdego wymienionego modelu w linii równolegle"));
-assert.ok(plMainParallelNote.includes("(ta sama rola/zadanie) jako widoczne wątki potomne"));
-assert.ok(plMainParallelNote.includes("plik:linia"));
+assert.ok(plMainParallelNote.includes("OBOWIĄZKOWA RÓWNOLEGŁA DELEGACJA SUBAGENTÓW"));
+assert.ok(plMainParallelNote.includes("DWA LUB WIĘCEJ"));
+assert.ok(plMainParallelNote.includes("OSOBNĄ delegację subagenta dla KAŻDEGO z wymienionych modeli"));
+assert.ok(plMainParallelNote.includes("JEDNOCZEŚNIE"));
+assert.ok(plMainParallelNote.includes("w tej samej turze/równoległym batchu"));
+assert.ok(plMainParallelNote.includes("widoczny wątek potomny"));
+assert.ok(plMainParallelNote.includes("Jeśli linia wymienia N modeli"));
+assert.ok(plMainParallelNote.includes("uruchom N osobnych delegacji subagentów w tym samym równoległym batchu"));
+assert.ok(plMainParallelNote.includes("np. 3 modele -> 3 współbieżne wywołania/wątki potomne"));
+assert.ok(plMainParallelNote.includes("Nigdy nie wybieraj tylko jednego z wymienionych celów głównych"));
+assert.ok(plMainParallelNote.includes("nigdy nie czekaj na pierwszy wynik przed startem kolejnego"));
+assert.ok(plMainParallelNote.includes("nigdy nie uruchamiaj wymienionych celów głównych sekwencyjnie"));
+assert.ok(plMainParallelNote.includes("Poczekaj aż WSZYSTKIE wymienione cele główne zakończą pracę"));
+assert.ok(plMainParallelNote.includes("porównaj ustalenia (zgodności, rozbieżności, plik:linia)"));
+assert.ok(plMainParallelNote.includes("zsyntetyzowany werdykt"));
 assert.ok(plMainParallelNote.includes("kolejnym wymienionym modelem failover"));
+assert.ok(plMainParallelNote.includes("Linia bez [main: run all] to zwykła delegacja do jednego celu."));
+assert.ok(plMainParallelNote.includes("plik:linia"));
 assert.ok(plMainParallelNote.includes("równolegle"));
 assert.ok(plMainParallelNote.includes("sekwencyjnie"));
+assert.ok(!plMainParallelNote.includes("JEDNĄ delegację subagenta"));
+assert.ok(!/jedną delegację subagenta/i.test(plMainParallelNote));
 assert.ok(!plMainParallelNote.includes("wymienionego głównego modelu"));
+assert.ok(!plMainParallelNote.includes("wymienionych modeli main"));
+assert.ok(!plMainParallelNote.includes("głównych subagentów"));
+assert.ok(!plMainParallelNote.includes("wymienione subagenty"));
 assert.ok(!/\bmcp\b/i.test(plMainParallelNote));
 assert.ok(!/\btool\b/i.test(plMainParallelNote));
 assert.ok(plMainParallelNote !== enMainParallelNote);
 assert.ok(addonCode.includes('const PARALLEL_MAIN_MARKER = "[main: run all]";'));
+
+// subagentMainHint EN/PL updated: Main model is a delegation target and main targets (2+) run in parallel
+const enSubagentMainHint = localeMessage("en", "subagentMainHint");
+const plSubagentMainHint = localeMessage("pl", "subagentMainHint");
+assert.equal(
+  enSubagentMainHint,
+  "main — delegation target; the Main model plus main-role subagents — two or more main targets run in parallel on delegation.",
+);
+assert.ok(enSubagentMainHint.includes("main targets"));
+assert.ok(enSubagentMainHint.includes("main-role subagents"));
+assert.ok(!enSubagentMainHint.includes("main subagents"));
+assert.equal(
+  plSubagentMainHint,
+  "main — cel delegacji; model główny i główni subagenci — dwa lub więcej celów głównych działa równolegle przy delegacji.",
+);
+assert.ok(plSubagentMainHint.includes("celów głównych"));
+assert.ok(plSubagentMainHint.includes("model główny i główni subagenci"));
+assert.equal(
+  localeMessage("de", "subagentMainHint"),
+  enSubagentMainHint,
+);
+
+// delegation mapping headers: EN/PL updated for Phase 8; other 9 locales keep old headers without marker
+const expectedEnDelegationModels =
+  "Task-model delegation mapping (use the matching provider and model for each task). Lines tagged [main: run all] list two or more main targets (the Main model and/or main subagents) that must ALL be launched concurrently as separate subagent delegations; lines without the tag are ordinary single-target delegation:";
+const expectedPlDelegationModels =
+  "Mapowanie modeli zadań (użyj zgodnego dostawcy i modelu dla każdego zadania). Linie ze znacznikiem [main: run all] wymieniają dwa lub więcej celów głównych (model główny i/lub główni subagenci), które należy uruchomić JEDNOCZEŚNIE jako osobne delegacje subagentów; linie bez znacznika to zwykła delegacja do jednego celu:";
+assert.equal(localeMessage("en", "delegationModels"), expectedEnDelegationModels);
+assert.equal(localeMessage("pl", "delegationModels"), expectedPlDelegationModels);
+assert.ok(expectedEnDelegationModels.includes("[main: run all]"));
+assert.ok(expectedEnDelegationModels.includes("main targets"));
+assert.ok(expectedEnDelegationModels.includes("Main model and/or main subagents"));
+assert.ok(expectedEnDelegationModels.includes("two or more main targets (the Main model and/or main subagents)"));
+assert.ok(expectedEnDelegationModels.includes("must ALL be launched concurrently"));
+assert.ok(expectedEnDelegationModels.includes("separate subagent delegations"));
+assert.ok(expectedEnDelegationModels.includes("ordinary single-target delegation"));
+assert.ok(!expectedEnDelegationModels.includes("two or more main subagents"));
+assert.ok(expectedPlDelegationModels.includes("[main: run all]"));
+assert.ok(expectedPlDelegationModels.includes("celów głównych"));
+assert.ok(expectedPlDelegationModels.includes("model główny i/lub główni subagenci"));
+assert.ok(expectedPlDelegationModels.includes("dwa lub więcej celów głównych (model główny i/lub główni subagenci)"));
+assert.ok(expectedPlDelegationModels.includes("JEDNOCZEŚNIE"));
+assert.ok(expectedPlDelegationModels.includes("osobne delegacje subagentów"));
+assert.ok(expectedPlDelegationModels.includes("zwykła delegacja do jednego celu"));
+assert.ok(!expectedPlDelegationModels.includes("dwóch lub więcej głównych subagentów"));
+const unchangedDelegationHeaders = {
+  de: "Aufgabenmodell-Zuordnung (verwende für jede Aufgabe den passenden Anbieter und das passende Modell):",
+  es: "Mapeo de modelos de tareas (usa el proveedor y el modelo correspondientes para cada tarea):",
+  fr: "Mappage des modèles de tâches (utilisez le fournisseur et le modèle correspondants pour chaque tâche) :",
+  ja: "タスク別モデルマッピング（各タスクに適したプロバイダーとモデルを使用）：",
+  ko: "작업별 모델 매핑(각 작업에 맞는 제공자와 모델을 사용):",
+  "pt-BR": "Mapeamento de modelos de tarefas (use o provedor e o modelo correspondentes para cada tarefa):",
+  ru: "Маппинг моделей задач (используй соответствующего провайдера и модель для каждой задачи):",
+  sv: "Uppgiftsmodellmappning (använd matchande leverantör och modell för varje uppgift):",
+  zh: "任务模型映射（为每项任务使用匹配的提供商和模型）：",
+};
+assert.equal(Object.keys(unchangedDelegationHeaders).length, 9);
+for (const [localeId, expectedHeader] of Object.entries(unchangedDelegationHeaders)) {
+  const header = localeMessage(localeId, "delegationModels");
+  assert.equal(header, expectedHeader, `delegationModels header should stay unchanged (${localeId})`);
+  assert.ok(!header.includes("[main: run all]"), `non-EN/PL header must not mention marker (${localeId})`);
+  assert.ok(header !== expectedEnDelegationModels, `non-EN/PL header must not adopt EN Phase 8 copy (${localeId})`);
+}
 for (const localeId of localeIds) {
   const note = localeMessage(localeId, "mainParallelNote");
   assert.ok(note.includes("[main: run all]"), `main marker missing in mainParallelNote (${localeId})`);
   assert.ok(!note.includes("[parallel dual: run both]"), `legacy dual marker in mainParallelNote (${localeId})`);
+  if (localeId === "en") assert.equal(note, expectedEnMainParallelNote);
+  else if (localeId === "pl") assert.equal(note, expectedPlMainParallelNote);
+  else {
+    assert.equal(note, expectedEnMainParallelNote, `mainParallelNote should fall back to EN (${localeId})`);
+    assert.ok(note !== expectedPlMainParallelNote, `mainParallelNote must not fall back to PL (${localeId})`);
+  }
 }
 
 // subagentRequiresMain: dedicated EN/PL copy, other locales fall back to EN, no forbidden prompt terms
@@ -2387,6 +2513,26 @@ for (const [rel, docContent] of [
 assert.ok(readmeContent.includes("Main model"));
 assert.ok(readmeContent.includes("Subagents"));
 assert.ok(readmeContent.includes("[main: run all]"));
+// Phase 8 README invariants: Main model counts as main target; 1 target = ordinary without marker;
+// 2+ main targets = separate parallel delegation + dual review example; helpers mainTargets/runAllMainEnabled documented
+assert.ok(readmeContent.includes("ordinary single-target delegation line without the parallel marker"));
+assert.ok(readmeContent.includes("Lines without the marker are ordinary single-target delegation."));
+assert.ok(readmeContent.includes("two or more main targets"));
+assert.ok(readmeContent.includes("separate delegation per main target"));
+assert.ok(readmeContent.includes("a single main target produces an ordinary single-target delegation line without the parallel marker"));
+assert.ok(readmeContent.includes("Main model Gemini Hydrogen plus a `main` subagent DeepSeek"));
+assert.ok(
+  readmeContent.includes(
+    "Review / debug -> Gemini Hydrogen (antigravity/gemini-4-hydrogen) + DeepSeek V4.1 Flash 1214 (opencode/opencode-go/deepseek-v4.1-flash) [main: run all]",
+  ),
+);
+assert.ok(readmeContent.includes("mainTargets(categoryId)"));
+assert.ok(readmeContent.includes("runAllMainEnabled(categoryId)"));
+assert.ok(readmeContent.includes("EN and PL mapping headers describe the marker wording"));
+assert.ok(readmeContent.includes("other 9 locales keep their previous header and receive the EN `mainParallelNote` fallback"));
+assert.ok(!readmeContent.includes("when any category has at least one `main` subagent"));
+assert.ok(!readmeContent.includes("exactly one `main` subagent"));
+assert.ok(readmeContent.includes("for example the Main model plus one `main` subagent, or two or more `main` subagents"));
 assert.ok(readmeContent.includes("secondModels"));
 assert.ok(readmeContent.includes("fallbacks"));
 assert.ok(readmeContent.includes("dualModels"));
@@ -2407,6 +2553,8 @@ assert.equal(api.secondModelFor, undefined);
 assert.equal(api.dualModelEnabled, undefined);
 assert.ok(!addonCode.includes("function secondModelFor"));
 assert.ok(!addonCode.includes("function dualModelEnabled"));
+assert.equal(typeof api.mainTargets, "function");
+assert.ok(addonCode.includes("mainTargets,"));
 for (const categoryId of ["review", "code", "auto", "unknown"]) {
   assert.deepEqual(plain(api.subagentEntriesFor(categoryId)), []);
   assert.deepEqual(plain(api.mainSubagents(categoryId)), []);
@@ -2415,6 +2563,10 @@ for (const categoryId of ["review", "code", "auto", "unknown"]) {
   assert.equal(api.runAllMainEnabled(categoryId), false);
   assert.deepEqual(plain(api.fallbackListFor(categoryId)), []);
 }
+assert.deepEqual(plain(api.mainTargets("review")), [{ label: "Gemini Hydrogen", meta: "Antigravity" }]);
+assert.deepEqual(plain(api.mainTargets("code")), [{ label: "DeepSeek V4.1 Flash 1214", meta: "OpenCode Go" }]);
+assert.deepEqual(plain(api.mainTargets("auto")), []);
+assert.deepEqual(plain(api.mainTargets("unknown")), []);
 
 // deleteMode and DOM-bound subagent UI/picker operations (source-level invariants)
 function topLevelFunctionSource(name) {
@@ -2571,25 +2723,105 @@ for (const marker of [
 ]) {
   assert.ok(roleKeydownBody.includes(marker), `handleSubagentRoleKeydown missing marker ${marker}`);
 }
+const cleanModelLabelBody = topLevelFunctionSource("cleanModelLabel");
+assert.ok(cleanModelLabelBody.includes("stripShortcutNoise(label)"));
+assert.ok(cleanModelLabelBody.includes('.replace(/\\[\\s*main\\s*:\\s*run\\s+all\\s*\\]/gi, " ")'));
+assert.ok(cleanModelLabelBody.includes('.replace(/\\s{2,}/g, " ")'));
+assert.ok(!cleanModelLabelBody.includes(".split(PARALLEL_MAIN_MARKER)"));
+const mainTargetKeyBody = topLevelFunctionSource("mainTargetKey");
+assert.ok(mainTargetKeyBody.includes("function mainTargetKey(entry)"));
+assert.ok(mainTargetKeyBody.includes('if (!entry || typeof entry.label !== "string") return "";'));
+assert.ok(mainTargetKeyBody.includes("const label = cleanModelLabel(entry.label).toLowerCase();"));
+assert.ok(mainTargetKeyBody.includes('if (!label) return "";'));
+assert.ok(mainTargetKeyBody.includes("const meta = cleanModelMeta(entry.meta).toLowerCase();"));
+assert.ok(mainTargetKeyBody.includes("return `${label}|${meta}`;"));
+const formatTargetBody = topLevelFunctionSource("formatDelegationTarget");
+assert.ok(formatTargetBody.includes("const label = cleanModelLabel("));
+assert.ok(formatTargetBody.includes('if (!label) return "";'));
+assert.ok(!formatTargetBody.includes("|| entry.label"));
+const mainTargetsBody = topLevelFunctionSource("mainTargets");
+assert.ok(mainTargetsBody.includes("function mainTargets(categoryId)"));
+assert.ok(mainTargetsBody.includes("const key = mainTargetKey(entry);"));
+assert.ok(mainTargetsBody.includes("if (!key || seen.has(key)) return;"));
+assert.ok(mainTargetsBody.includes("const primary = models[categoryId];"));
+assert.ok(mainTargetsBody.includes('if (primary && typeof primary.label === "string" && cleanModelLabel(primary.label)) add(primary);'));
+assert.ok(mainTargetsBody.includes("for (const entry of mainSubagents(categoryId)) add(entry);"));
 const delegationLineForBody = topLevelFunctionSource("delegationModelLineFor");
 assert.ok(delegationLineForBody.includes("function delegationModelLineFor(categoryId)"));
-assert.ok(delegationLineForBody.includes("const primary = models[categoryId];"));
-assert.ok(delegationLineForBody.includes("const mains = mainSubagents(categoryId);"));
-assert.ok(delegationLineForBody.includes("const fails = failoverSubagents(categoryId);"));
-assert.ok(delegationLineForBody.includes("if (!hasPrimary && !mains.length) return null;"));
+assert.ok(delegationLineForBody.includes("const targets = mainTargets(categoryId);"));
+assert.ok(delegationLineForBody.includes("if (!targets.length) return null;"));
+assert.ok(delegationLineForBody.includes("if (targetParts.length >= 2) line += ` ${PARALLEL_MAIN_MARKER}`;"));
+assert.ok(delegationLineForBody.includes("const key = mainTargetKey(entry);"));
+assert.ok(delegationLineForBody.includes("if (!key || targetKeys.has(key)) continue;"));
+assert.ok(delegationLineForBody.includes("if (!part || seenParts.has(part)) continue;"));
+assert.ok(!delegationLineForBody.includes("modelEntryKey("));
+assert.ok(!delegationLineForBody.includes("if (mains.length) line += "));
 const delegationLinesBody = topLevelFunctionSource("delegationModelLines");
 assert.ok(delegationLinesBody.includes("const line = delegationModelLineFor(categoryId);"));
+const getEffectivePromptBody = topLevelFunctionSource("getEffectivePrompt");
+assert.ok(getEffectivePromptBody.includes("activeCategoryIds().some((id) => runAllMainEnabled(id))"));
+assert.ok(getEffectivePromptBody.includes('parts.push(L("mainParallelNote"));'));
+assert.ok(!getEffectivePromptBody.includes("mainTargets(id).length >= 2"));
 const updateDelegationBody = topLevelFunctionSource("updateDelegationUi");
+assert.ok(renderSubagentsBody.includes("const cleanedEntryLabel = cleanModelLabel(entry.label);"));
+assert.ok(renderSubagentsBody.includes('const entryLabel = cleanedEntryLabel || "—";'));
+assert.ok(renderSubagentsBody.includes("const entryMeta = cleanModelMeta(entry.meta);"));
+assert.ok(renderSubagentsBody.includes("cleanedEntryLabel ? modelLabel({ label: cleanedEntryLabel, meta: entryMeta }) : entryLabel"));
+assert.ok(!renderSubagentsBody.includes("|| entry.label"));
+assert.ok(updateDelegationBody.includes("const cleaned = cleanModelLabel(entry.label);"));
+assert.ok(updateDelegationBody.includes('const label = cleaned || "—";'));
+assert.ok(updateDelegationBody.includes("const meta = cleanModelMeta(entry.meta);"));
+assert.ok(updateDelegationBody.includes("return `${label} (${delegateTargetText({ ...entry, label: cleaned, meta }, meta)})`;"));
+assert.ok(updateDelegationBody.includes('primary ? formatEntryText(primary) : "—"'));
+assert.ok(!updateDelegationBody.includes("|| entry.label"));
+assert.ok(!updateDelegationBody.includes("cleanModelLabel(entry.label) ||"));
+assert.ok(updateDelegationBody.includes("const targets = mainTargets(categoryId);"));
 assert.ok(updateDelegationBody.includes('const line = delegationModelLineFor(categoryId) || "";'));
 assert.ok(updateDelegationBody.includes("const requiresMain = !hasPrimary && !mains.length && fails.length > 0;"));
+assert.ok(updateDelegationBody.includes("const parallelMain = targets.length >= 2;"));
+assert.ok(!updateDelegationBody.includes("const parallelMain = line.includes(PARALLEL_MAIN_MARKER);"));
+assert.ok(
+  updateDelegationBody.includes(
+    "rows.push({ categoryId, primary: hasPrimary ? primary : null, mains, fails, targets, line, requiresMain, parallelMain });",
+  ),
+);
+assert.ok(
+  updateDelegationBody.includes(
+    "const { categoryId, primary, mains, fails, targets, line, requiresMain, parallelMain } = rowData;",
+  ),
+);
+assert.ok(updateDelegationBody.includes('(warning ? " is-warning" : "") +'));
+assert.ok(updateDelegationBody.includes('(parallelMain ? " is-main" : "")'));
+assert.ok(!updateDelegationBody.includes('(mains.length ? " is-main" : "")'));
+assert.ok(updateDelegationBody.includes("parallelMain\n                    ? h("));
+assert.ok(!updateDelegationBody.includes("mains.length\n                    ? h("));
+assert.ok(updateDelegationBody.includes('"t3cm-delegation-main-badge"'));
+assert.ok(updateDelegationBody.includes('L("subagentMainBadge", { count: targets.length })'));
 assert.ok(updateDelegationBody.includes("const warning = unmapped || requiresMain;"));
 assert.ok(updateDelegationBody.includes('"t3cm-hint t3cm-delegation-warning"'));
 assert.ok(updateDelegationBody.includes('L("subagentRequiresMain")'));
 assert.ok(!updateDelegationBody.includes("startsWith"));
+const refreshUiBody = topLevelFunctionSource("refreshUi");
+assert.ok(refreshUiBody.includes("const targets = mainTargets(categoryId);"));
+assert.ok(refreshUiBody.includes('row.classList.toggle("is-main-enabled", targets.length >= 2);'));
+assert.ok(!refreshUiBody.includes('row.classList.toggle("is-main-enabled", mains.length > 0);'));
+assert.ok(refreshUiBody.includes("mainBadge.hidden = mains.length === 0;"));
+assert.ok(refreshUiBody.includes('setTextIfChanged(mainBadge, L("subagentMainBadge", { count: mains.length }));'));
+assert.ok(refreshUiBody.includes("failoverBadge.hidden = fails.length === 0;"));
+const runAllMainEnabledBody = topLevelFunctionSource("runAllMainEnabled");
+assert.ok(runAllMainEnabledBody.includes("return mainTargets(categoryId).length >= 2;"));
+assert.ok(!runAllMainEnabledBody.includes("mainSubagents(categoryId).length > 0"));
 
-// CSS invariants: picking highlight, desktop >=24px, mobile >=44px, dead slot meta class removed
+// CSS invariants: picking highlight, neutral non-parallel card main badge, desktop >=24px, mobile >=44px, dead slot meta class removed
 assert.ok(!addonCode.includes("t3cm-slot-meta"));
 assert.ok(!addonCss.includes("t3cm-slot-meta"));
+assert.ok(
+  /\.t3cm-model-row:not\(\.is-main-enabled\)\s+\.t3cm-main-badge\s*\{[^}]*color:\s*var\(--muted-foreground\);/.test(
+    addonCss,
+  ),
+);
+assert.ok(/\.t3cm-model-row\.is-main-enabled\s*\{[^}]*border-color:/.test(addonCss));
+assert.ok(/\.t3cm-delegation-main-badge\s*\{/.test(addonCss));
 assert.ok(/\.t3cm-model-btn\.is-picking\s*\{[^}]*border-color:\s*var\(--primary\);/.test(addonCss));
 assert.ok(/\.t3cm-subagent-model-btn\.is-picking\s*\{[^}]*border-color:\s*var\(--primary\);/.test(addonCss));
 assert.ok(/\.t3cm-subagent-add\.is-picking\s*\{[^}]*border-color:\s*var\(--primary\);/.test(addonCss));
@@ -3080,7 +3312,8 @@ assert.deepEqual(plain(loadedPrimaryFilter.api.getConfig().subagents.review), [
   { label: "Gemini Neon", meta: "Other", role: "main" },
 ]);
 
-// helpers: subagentEntriesFor/mainSubagents/failoverSubagents preserve order, role normalization, fallbackListFor only failover
+// helpers: subagentEntriesFor/mainSubagents/failoverSubagents preserve order, role normalization,
+// mainTargets returns [primary, ...mains] deduped, runAllMainEnabled requires >=2 mainTargets, fallbackListFor only failover
 const helperCfg = JSON.parse(initialConfigJson);
 helperCfg.models = { review: { label: "Rev", meta: "Prov A" } };
 helperCfg.subagents = {
@@ -3102,6 +3335,11 @@ assert.deepEqual(plain(api.mainSubagents("review")), [
   { label: "M1", meta: "B", role: "main" },
   { label: "M2", meta: "D", role: "main" },
 ]);
+assert.deepEqual(plain(api.mainTargets("review")), [
+  { label: "Rev", meta: "Prov A" },
+  { label: "M1", meta: "B", role: "main" },
+  { label: "M2", meta: "D", role: "main" },
+]);
 assert.deepEqual(plain(api.failoverSubagents("review")), [
   { label: "F1", meta: "C", role: "failover" },
   { label: "F2", meta: "E", role: "failover" },
@@ -3114,14 +3352,19 @@ assert.deepEqual(plain(api.fallbackListFor("review")), [
 ]);
 assert.equal(api.subagentsEnabled("code"), false);
 assert.equal(api.runAllMainEnabled("code"), false);
+assert.deepEqual(plain(api.mainTargets("code")), []);
 assert.deepEqual(plain(api.fallbackListFor("code")), []);
 assert.equal(api.subagentsEnabled("auto"), false);
+assert.equal(api.runAllMainEnabled("auto"), false);
 assert.equal(api.runAllMainEnabled("unknown"), false);
 assert.deepEqual(plain(api.subagentEntriesFor("auto")), []);
 assert.deepEqual(plain(api.subagentEntriesFor(undefined)), []);
 assert.deepEqual(plain(api.mainSubagents("unknown")), []);
+assert.deepEqual(plain(api.mainTargets("unknown")), []);
+assert.deepEqual(plain(api.mainTargets(undefined)), []);
 assert.deepEqual(plain(api.failoverSubagents("unknown")), []);
 
+// mainTargets & runAllMainEnabled: primary + failover only -> 1 target (false)
 const onlyFailoverCfg = JSON.parse(initialConfigJson);
 onlyFailoverCfg.models = { review: { label: "Rev", meta: "Prov A" } };
 onlyFailoverCfg.subagents = { review: [{ label: "F1", meta: "C", role: "failover" }] };
@@ -3129,9 +3372,11 @@ assert.equal(api.importConfig(JSON.stringify(onlyFailoverCfg)).ok, true);
 assert.equal(api.subagentsEnabled("review"), true);
 assert.equal(api.runAllMainEnabled("review"), false);
 assert.deepEqual(plain(api.mainSubagents("review")), []);
+assert.deepEqual(plain(api.mainTargets("review")), [{ label: "Rev", meta: "Prov A" }]);
 assert.deepEqual(plain(api.failoverSubagents("review")), [{ label: "F1", meta: "C", role: "failover" }]);
 assert.deepEqual(plain(api.fallbackListFor("review")), [{ label: "F1", meta: "C" }]);
 
+// mainTargets & runAllMainEnabled: primary + 1 main subagent -> 2 targets, primary first (true); mainSubagents excludes primary
 const onlyMainCfg = JSON.parse(initialConfigJson);
 onlyMainCfg.models = { review: { label: "Rev", meta: "Prov A" } };
 onlyMainCfg.subagents = { review: [{ label: "M1", meta: "B", role: "main" }] };
@@ -3139,8 +3384,64 @@ assert.equal(api.importConfig(JSON.stringify(onlyMainCfg)).ok, true);
 assert.equal(api.subagentsEnabled("review"), true);
 assert.equal(api.runAllMainEnabled("review"), true);
 assert.deepEqual(plain(api.mainSubagents("review")), [{ label: "M1", meta: "B", role: "main" }]);
+assert.deepEqual(plain(api.mainTargets("review")), [
+  { label: "Rev", meta: "Prov A" },
+  { label: "M1", meta: "B", role: "main" },
+]);
 assert.deepEqual(plain(api.failoverSubagents("review")), []);
 assert.deepEqual(plain(api.fallbackListFor("review")), []);
+
+// mainTargets & runAllMainEnabled: no primary + 0/1/2 mains, primary-equal dedupe, duplicate mains dedupe, marker-only primary ignored
+const noPrimaryMainsCfg = JSON.parse(initialConfigJson);
+noPrimaryMainsCfg.models = {
+  review: null,
+  code: null,
+  plan: null,
+  explorer: { label: "Rev", meta: "A · B" },
+  fast: { label: "[main: run all]", meta: "Antigravity" },
+};
+noPrimaryMainsCfg.subagents = {
+  review: [{ label: "M1", meta: "B", role: "main" }],
+  code: [
+    { label: "M1", meta: "B", role: "main" },
+    { label: "M2", meta: "D", role: "main" },
+  ],
+  plan: [{ label: "F1", meta: "C", role: "failover" }],
+  explorer: [
+    { label: "rev", meta: "A·B", role: "main" },
+    { label: "M1", meta: "X · Y", role: "main" },
+    { label: "m1", meta: "x·y", role: "main" },
+    { label: "M2", meta: "Z", role: "main" },
+  ],
+  fast: [{ label: "M1", meta: "B", role: "main" }],
+};
+assert.equal(api.importConfig(JSON.stringify(noPrimaryMainsCfg)).ok, true);
+assert.deepEqual(plain(api.mainTargets("review")), [{ label: "M1", meta: "B", role: "main" }]);
+assert.equal(api.runAllMainEnabled("review"), false);
+assert.deepEqual(plain(api.mainSubagents("review")), [{ label: "M1", meta: "B", role: "main" }]);
+assert.deepEqual(plain(api.mainTargets("code")), [
+  { label: "M1", meta: "B", role: "main" },
+  { label: "M2", meta: "D", role: "main" },
+]);
+assert.equal(api.runAllMainEnabled("code"), true);
+assert.deepEqual(plain(api.mainTargets("plan")), []);
+assert.equal(api.runAllMainEnabled("plan"), false);
+assert.deepEqual(plain(api.mainTargets("explorer")), [
+  { label: "Rev", meta: "A · B" },
+  { label: "M1", meta: "X · Y", role: "main" },
+  { label: "M2", meta: "Z", role: "main" },
+]);
+assert.equal(api.runAllMainEnabled("explorer"), true);
+assert.deepEqual(plain(api.mainTargets("fast")), [{ label: "M1", meta: "B", role: "main" }]);
+assert.equal(api.runAllMainEnabled("fast"), false);
+
+// mainTargets non-orchestrator mode setting unaffected by runAllMainEnabled
+const nonOrchCfg = JSON.parse(JSON.stringify(onlyMainCfg));
+nonOrchCfg.mode = "code";
+assert.equal(api.importConfig(JSON.stringify(nonOrchCfg)).ok, true);
+assert.equal(api.runAllMainEnabled("review"), true);
+assert.ok(!api.withModeInstruction("hello", "code").includes("[main: run all]"));
+assert.ok(!api.withModeInstruction("hello", "review").includes("[main: run all]"));
 
 const roleCaseCfg = JSON.parse(initialConfigJson);
 roleCaseCfg.models = { review: { label: "Rev", meta: "Prov A" } };
@@ -3463,7 +3764,9 @@ assert.deepEqual(delegationLinesFor(failoverNoPrimaryCfg), [
 ]);
 const failoverNoPrimaryOrchBlock = api.withModeInstruction("x", "orchestrator").split(closeTag)[0];
 assert.ok(!failoverNoPrimaryOrchBlock.includes("Code / implementation ->"));
-assert.ok(!failoverNoPrimaryOrchBlock.includes("[main: run all]"));
+assert.ok(failoverNoPrimaryOrchBlock.includes(localeMessage("en", "delegationModels")));
+assertNoDelegationMarkerLine(failoverNoPrimaryOrchBlock, "orchestrator prompt with failover-only no-primary category");
+assert.ok(!failoverNoPrimaryOrchBlock.includes(enMainParallelNote));
 assertNoForbiddenPromptTerms(failoverNoPrimaryOrchBlock, "orchestrator prompt with failover-only no-primary category");
 
 // delegationModelLines: per-category helper handles two custom modes sharing the same label
@@ -3480,11 +3783,11 @@ sameLabelDelegationCfg.subagents = {
   "custom-audit-a": [{ label: "DeepSeek V4.1 Flash 1214", meta: "OpenCode Go", role: "main" }],
 };
 assert.deepEqual(delegationLinesFor(sameLabelDelegationCfg), [
-  "Audit -> DeepSeek V4.1 Flash 1214 (opencode/opencode-go/deepseek-v4.1-flash) [main: run all]",
+  "Audit -> Gemini Hydrogen (antigravity/gemini-4-hydrogen) + DeepSeek V4.1 Flash 1214 (opencode/opencode-go/deepseek-v4.1-flash) [main: run all]",
   "Audit -> Gemini Carbon (antigravity/gemini-4-carbon)",
 ]);
 
-// delegationModelLines: one main subagent -> that model + marker, primary not listed
+// delegationModelLines: primary + 1 main subagent -> BOTH targets joined with ' + ' + marker (dual review example)
 const oneMainLineCfg = JSON.parse(initialConfigJson);
 oneMainLineCfg.models = { review: { label: "Gemini Hydrogen", meta: "Antigravity" } };
 oneMainLineCfg.subagents = {
@@ -3492,12 +3795,32 @@ oneMainLineCfg.subagents = {
 };
 const oneMainLines = delegationLinesFor(oneMainLineCfg);
 assert.deepEqual(oneMainLines, [
-  "Review / debug -> DeepSeek V4.1 Flash 1214 (opencode/opencode-go/deepseek-v4.1-flash) [main: run all]",
+  "Review / debug -> Gemini Hydrogen (antigravity/gemini-4-hydrogen) + DeepSeek V4.1 Flash 1214 (opencode/opencode-go/deepseek-v4.1-flash) [main: run all]",
 ]);
-assert.ok(!oneMainLines[0].includes("Gemini Hydrogen"));
+assert.ok(oneMainLines[0].includes("Gemini Hydrogen"));
+assert.ok(oneMainLines[0].includes("DeepSeek V4.1 Flash 1214"));
+assert.ok(oneMainLines[0].includes(" + "));
+assert.ok(oneMainLines[0].endsWith("[main: run all]"));
 assert.ok(!oneMainLines[0].includes("; failover:"));
 
-// delegationModelLines: multiple main subagents joined with ' + ' + marker
+// delegationModelLines: primary + 1 main subagent + failover -> both main targets + marker + failover suffix
+const oneMainFailoverCfg = JSON.parse(initialConfigJson);
+oneMainFailoverCfg.models = { review: { label: "Gemini Hydrogen", meta: "Antigravity" } };
+oneMainFailoverCfg.subagents = {
+  review: [
+    { label: "DeepSeek V4.1 Flash 1214", meta: "OpenCode Go", role: "main" },
+    { label: "Gemini Carbon", meta: "Antigravity", role: "failover" },
+  ],
+};
+const oneMainFailoverLines = delegationLinesFor(oneMainFailoverCfg);
+assert.deepEqual(oneMainFailoverLines, [
+  "Review / debug -> Gemini Hydrogen (antigravity/gemini-4-hydrogen) + DeepSeek V4.1 Flash 1214 (opencode/opencode-go/deepseek-v4.1-flash) [main: run all]; failover: Gemini Carbon (antigravity/gemini-4-carbon)",
+]);
+assert.ok(oneMainFailoverLines[0].includes("Gemini Hydrogen"));
+assert.ok(oneMainFailoverLines[0].includes("[main: run all]"));
+assert.ok(oneMainFailoverLines[0].includes("; failover: Gemini Carbon (antigravity/gemini-4-carbon)"));
+
+// delegationModelLines: primary + 2 main subagents -> 3 targets joined with ' + ' + marker
 const multiMainLineCfg = JSON.parse(initialConfigJson);
 multiMainLineCfg.models = { review: { label: "Gemini Hydrogen", meta: "Antigravity" } };
 multiMainLineCfg.subagents = {
@@ -3508,12 +3831,12 @@ multiMainLineCfg.subagents = {
 };
 const multiMainLines = delegationLinesFor(multiMainLineCfg);
 assert.deepEqual(multiMainLines, [
-  "Review / debug -> DeepSeek V4.1 Flash 1214 (opencode/opencode-go/deepseek-v4.1-flash) + Gemini Carbon (antigravity/gemini-4-carbon) [main: run all]",
+  "Review / debug -> Gemini Hydrogen (antigravity/gemini-4-hydrogen) + DeepSeek V4.1 Flash 1214 (opencode/opencode-go/deepseek-v4.1-flash) + Gemini Carbon (antigravity/gemini-4-carbon) [main: run all]",
 ]);
 assert.ok(multiMainLines[0].includes(" + "));
 assert.ok(multiMainLines[0].endsWith("[main: run all]"));
 
-// delegationModelLines: main + failover preserves role ordering; interleaved array order is normalized per role
+// delegationModelLines: primary + interleaved mains + failovers -> primary first then mains + marker + failovers
 const mixedRolesLineCfg = JSON.parse(initialConfigJson);
 mixedRolesLineCfg.models = { review: { label: "Gemini Hydrogen", meta: "Antigravity" } };
 mixedRolesLineCfg.subagents = {
@@ -3525,7 +3848,7 @@ mixedRolesLineCfg.subagents = {
   ],
 };
 assert.deepEqual(delegationLinesFor(mixedRolesLineCfg), [
-  "Review / debug -> DeepSeek V4.1 Flash 1214 (opencode/opencode-go/deepseek-v4.1-flash) + Claude Haiku 5.5 (opencode/opencode-go/claude-haiku-5-5) [main: run all]; failover: Gemini Carbon (antigravity/gemini-4-carbon), Gemini Neon (antigravity/gemini-4-neon)",
+  "Review / debug -> Gemini Hydrogen (antigravity/gemini-4-hydrogen) + DeepSeek V4.1 Flash 1214 (opencode/opencode-go/deepseek-v4.1-flash) + Claude Haiku 5.5 (opencode/opencode-go/claude-haiku-5-5) [main: run all]; failover: Gemini Carbon (antigravity/gemini-4-carbon), Gemini Neon (antigravity/gemini-4-neon)",
 ]);
 
 // delegationModelLines: three failovers all listed in order
@@ -3552,7 +3875,7 @@ unresolvedSubLineCfg.subagents = {
   ],
 };
 assert.deepEqual(delegationLinesFor(unresolvedSubLineCfg), [
-  "Review / debug -> Mystery Main (unmapped: Unknown Provider) [main: run all]; failover: Mystery Fail (unmapped: Unknown Provider)",
+  "Review / debug -> Gemini Hydrogen (antigravity/gemini-4-hydrogen) + Mystery Main (unmapped: Unknown Provider) [main: run all]; failover: Mystery Fail (unmapped: Unknown Provider)",
 ]);
 const noisySubLineCfg = JSON.parse(initialConfigJson);
 noisySubLineCfg.models = { review: { label: "Gemini Hydrogen", meta: "Antigravity" } };
@@ -3561,7 +3884,7 @@ noisySubLineCfg.subagents = {
 };
 const noisySubLines = delegationLinesFor(noisySubLineCfg);
 assert.deepEqual(noisySubLines, [
-  "Review / debug -> Gemini Neon (antigravity/gemini-4-neon) [main: run all]",
+  "Review / debug -> Gemini Hydrogen (antigravity/gemini-4-hydrogen) + Gemini Neon (antigravity/gemini-4-neon) [main: run all]",
 ]);
 assert.ok(!noisySubLines.some((line) => line.includes("Ctrl+")));
 
@@ -3582,25 +3905,191 @@ mixedLinesCfg.subagents = {
 };
 const mixedLines = delegationLinesFor(mixedLinesCfg);
 assert.deepEqual(mixedLines, [
-  "Plan / analysis -> DeepSeek V4.1 Flash 1214 (opencode/opencode-go/deepseek-v4.1-flash) [main: run all]",
+  "Plan / analysis -> Gemini Neon (antigravity/gemini-4-neon) + DeepSeek V4.1 Flash 1214 (opencode/opencode-go/deepseek-v4.1-flash) [main: run all]",
   "Code / implementation -> DeepSeek V4.1 Flash 1214 (opencode/opencode-go/deepseek-v4.1-flash); failover: Gemini Hydrogen (antigravity/gemini-4-hydrogen)",
-  "Review / debug -> Mystery Second (unmapped: Unknown Provider) [main: run all]",
+  "Review / debug -> Gemini Hydrogen (antigravity/gemini-4-hydrogen) + Mystery Second (unmapped: Unknown Provider) [main: run all]",
   "Fast / simple -> Claude Haiku 5.5 (opencode/opencode-go/claude-haiku-5-5)",
 ]);
 assert.ok(!mixedLines.some((line) => line.startsWith("Tester")));
 assert.ok(!mixedLines.some((line) => line.startsWith("Code / implementation") && line.includes("[main: run all]")));
+assert.ok(!mixedLines.some((line) => line.startsWith("Fast / simple") && line.includes("[main: run all]")));
 assert.ok(!mixedLines.some((line) => line.includes("[parallel dual: run both]")));
 
+// delegationModelLines: no primary + 1 main -> single target, no marker; no primary + 2 mains -> marker
 const mainOnlyNoPrimaryCfg = JSON.parse(initialConfigJson);
-mainOnlyNoPrimaryCfg.models = { review: null };
+mainOnlyNoPrimaryCfg.models = { review: null, code: null };
 mainOnlyNoPrimaryCfg.subagents = {
   review: [{ label: "DeepSeek V4.1 Flash 1214", meta: "OpenCode Go", role: "main" }],
+  code: [
+    { label: "DeepSeek V4.1 Flash 1214", meta: "OpenCode Go", role: "main" },
+    { label: "Gemini Carbon", meta: "Antigravity", role: "main" },
+  ],
 };
-assert.deepEqual(delegationLinesFor(mainOnlyNoPrimaryCfg), [
-  "Review / debug -> DeepSeek V4.1 Flash 1214 (opencode/opencode-go/deepseek-v4.1-flash) [main: run all]",
+const noPrimaryLines = delegationLinesFor(mainOnlyNoPrimaryCfg);
+assert.deepEqual(noPrimaryLines, [
+  "Code / implementation -> DeepSeek V4.1 Flash 1214 (opencode/opencode-go/deepseek-v4.1-flash) + Gemini Carbon (antigravity/gemini-4-carbon) [main: run all]",
+  "Review / debug -> DeepSeek V4.1 Flash 1214 (opencode/opencode-go/deepseek-v4.1-flash)",
 ]);
+assert.ok(!noPrimaryLines[1].includes("[main: run all]"));
 
-// mainParallelNote: appended to orchestrator prompt when ANY active category has main subagents
+// delegationModelLines: failover matching formatted main target is skipped without mutating stored subagents
+const dupFailoverLineCfg = JSON.parse(initialConfigJson);
+dupFailoverLineCfg.models = { review: { label: "Gemini Hydrogen", meta: "Antigravity" } };
+dupFailoverLineCfg.subagents = {
+  review: [
+    { label: "DeepSeek V4.1 Flash 1214", meta: "OpenCode Go", role: "main" },
+    { label: "Gemini Hydrogen · Ctrl+1", meta: "Antigravity", role: "failover" },
+    { label: "DeepSeek V4.1 Flash 1214 [main: run all]", meta: "OpenCode Go", role: "failover" },
+    { label: "Gemini Carbon", meta: "Antigravity", role: "failover" },
+  ],
+};
+assert.deepEqual(delegationLinesFor(dupFailoverLineCfg), [
+  "Review / debug -> Gemini Hydrogen (antigravity/gemini-4-hydrogen) + DeepSeek V4.1 Flash 1214 (opencode/opencode-go/deepseek-v4.1-flash) [main: run all]; failover: Gemini Carbon (antigravity/gemini-4-carbon)",
+]);
+assert.equal(api.subagentEntriesFor("review").length, 4, "stored subagent list must remain unmutated");
+
+// delegationModelLines: anti-spoof strips [main: run all] from labels and skips marker-only labels
+const spoofCfg = JSON.parse(initialConfigJson);
+spoofCfg.models = {
+  review: { label: "Gemini Neon [main: run all]", meta: "Antigravity" },
+  code: { label: "[main: run all]", meta: "Antigravity" },
+  plan: { label: "Mystery [main: run all]", meta: "Unknown Provider" },
+  fast: null,
+};
+spoofCfg.subagents = {
+  code: [{ label: "DeepSeek V4.1 Flash 1214", meta: "OpenCode Go", role: "main" }],
+  fast: [{ label: "DeepSeek V4.1 Flash 1214 [main: run all]", meta: "OpenCode Go", role: "main" }],
+};
+const spoofLines = delegationLinesFor(spoofCfg);
+assert.deepEqual(spoofLines, [
+  "Plan / analysis -> Mystery (unmapped: Unknown Provider)",
+  "Code / implementation -> DeepSeek V4.1 Flash 1214 (opencode/opencode-go/deepseek-v4.1-flash)",
+  "Review / debug -> Gemini Neon (antigravity/gemini-4-neon)",
+  "Fast / simple -> DeepSeek V4.1 Flash 1214 (opencode/opencode-go/deepseek-v4.1-flash)",
+]);
+assert.ok(!spoofLines.some((line) => line.includes("[main: run all]")));
+assert.ok(!api.withModeInstruction("x", "orchestrator").split(closeTag)[0].includes(enMainParallelNote));
+
+// marker variants in labels: case/whitespace-insensitive [main: run all] stripped, deduped via mainTargetKey, marker-only ignored
+const markerVariantCfg = JSON.parse(initialConfigJson);
+markerVariantCfg.models = {
+  review: { label: "Gemini Hydrogen", meta: "Antigravity" },
+  code: { label: "[ MAIN : run  all ]", meta: "Antigravity" },
+  plan: { label: "Gemini Hydrogen [ MAIN : run  all ]", meta: "Antigravity · Antigravity" },
+  explorer: { label: "Gemini Neon [main:run all]", meta: "Antigravity" },
+  fast: { label: "Gemini Carbon", meta: "Antigravity" },
+};
+markerVariantCfg.subagents = {
+  review: [{ label: "Gemini Hydrogen [ MAIN : run  all ]", meta: "antigravity", role: "main" }],
+  code: [
+    { label: "[main: run all]", meta: "Antigravity", role: "main" },
+    { label: "DeepSeek V4.1 Flash 1214", meta: "OpenCode Go", role: "main" },
+  ],
+  plan: [
+    { label: "gemini hydrogen", meta: "antigravity", role: "main" },
+    { label: "DeepSeek V4.1 Flash 1214", meta: "OpenCode Go", role: "main" },
+  ],
+  explorer: [{ label: "Gemini Neon [ Main : RUN   ALL ]", meta: "Antigravity", role: "main" }],
+  fast: [
+    { label: "DeepSeek V4.1 Flash 1214", meta: "OpenCode Go", role: "main" },
+    { label: "Gemini Hydrogen [ MAIN : run  all ]", meta: "Antigravity", role: "failover" },
+    { label: "DeepSeek V4.1 Flash 1214 [main: run all] · Ctrl+3", meta: "OpenCode Go · OpenCode Go", role: "failover" },
+    { label: "gemini carbon · Ctrl+2", meta: "antigravity", role: "failover" },
+    { label: "Gemini Neon", meta: "Antigravity", role: "failover" },
+  ],
+};
+assert.equal(api.importConfig(JSON.stringify(markerVariantCfg)).ok, true);
+assert.equal(api.mainTargets("review").length, 1);
+assert.deepEqual(plain(api.mainTargets("review")), [{ label: "Gemini Hydrogen", meta: "Antigravity" }]);
+assert.equal(api.runAllMainEnabled("review"), false);
+assert.equal(api.mainTargets("code").length, 1);
+assert.deepEqual(plain(api.mainTargets("code")), [
+  { label: "DeepSeek V4.1 Flash 1214", meta: "OpenCode Go", role: "main" },
+]);
+assert.equal(api.runAllMainEnabled("code"), false);
+assert.equal(api.mainTargets("plan").length, 2);
+assert.deepEqual(plain(api.mainTargets("plan")), [
+  { label: "Gemini Hydrogen [ MAIN : run  all ]", meta: "Antigravity · Antigravity" },
+  { label: "DeepSeek V4.1 Flash 1214", meta: "OpenCode Go", role: "main" },
+]);
+assert.equal(api.runAllMainEnabled("plan"), true);
+assert.equal(api.mainTargets("explorer").length, 1);
+assert.equal(api.runAllMainEnabled("explorer"), false);
+assert.equal(api.mainTargets("fast").length, 2);
+assert.equal(api.runAllMainEnabled("fast"), true);
+assert.deepEqual(delegationLinesFor(markerVariantCfg), [
+  "Plan / analysis -> Gemini Hydrogen (antigravity/gemini-4-hydrogen) + DeepSeek V4.1 Flash 1214 (opencode/opencode-go/deepseek-v4.1-flash) [main: run all]",
+  "Explorer / read-only -> Gemini Neon (antigravity/gemini-4-neon)",
+  "Code / implementation -> DeepSeek V4.1 Flash 1214 (opencode/opencode-go/deepseek-v4.1-flash)",
+  "Review / debug -> Gemini Hydrogen (antigravity/gemini-4-hydrogen)",
+  "Fast / simple -> Gemini Carbon (antigravity/gemini-4-carbon) + DeepSeek V4.1 Flash 1214 (opencode/opencode-go/deepseek-v4.1-flash) [main: run all]; failover: Gemini Hydrogen (antigravity/gemini-4-hydrogen), Gemini Neon (antigravity/gemini-4-neon)",
+]);
+assert.equal(api.subagentEntriesFor("fast").length, 5, "failover dedupe via mainTargetKey must not mutate stored subagents");
+
+// single-category marker variants only (primary + marker-variant duplicate subagent) => no marker line, no mainParallelNote
+const singleDedupeMarkerCfg = JSON.parse(initialConfigJson);
+singleDedupeMarkerCfg.models = { review: { label: "Gemini Hydrogen", meta: "Antigravity" } };
+singleDedupeMarkerCfg.subagents = {
+  review: [
+    { label: "Gemini Hydrogen [main: run all]", meta: "Antigravity", role: "main" },
+    { label: "Gemini Hydrogen [ MAIN : run  all ]", meta: "Antigravity · Antigravity", role: "main" },
+    { label: "[ MAIN : run  all ]", meta: "Antigravity", role: "main" },
+  ],
+};
+assert.equal(api.importConfig(JSON.stringify(singleDedupeMarkerCfg)).ok, true);
+assert.equal(api.mainTargets("review").length, 1);
+assert.equal(api.runAllMainEnabled("review"), false);
+assert.deepEqual(delegationLinesFor(singleDedupeMarkerCfg), [
+  "Review / debug -> Gemini Hydrogen (antigravity/gemini-4-hydrogen)",
+]);
+const singleDedupeOrchBlock = api.withModeInstruction("x", "orchestrator").split(closeTag)[0];
+assertNoDelegationMarkerLine(singleDedupeOrchBlock, "marker-variant duplicate main subagent deduped to 1 target");
+assert.ok(!singleDedupeOrchBlock.includes(enMainParallelNote));
+
+// primary with marker suffix + normalized meta/case subagent => deduped to 1 target (no marker/note)
+const primaryMarkerDedupeCfg = JSON.parse(initialConfigJson);
+primaryMarkerDedupeCfg.models = {
+  review: { label: "Gemini Hydrogen [ MAIN : run  all ]", meta: "Antigravity · Antigravity" },
+};
+primaryMarkerDedupeCfg.subagents = {
+  review: [{ label: "gemini hydrogen", meta: "antigravity", role: "main" }],
+};
+assert.equal(api.importConfig(JSON.stringify(primaryMarkerDedupeCfg)).ok, true);
+assert.equal(api.mainTargets("review").length, 1);
+assert.equal(api.runAllMainEnabled("review"), false);
+assert.deepEqual(delegationLinesFor(primaryMarkerDedupeCfg), [
+  "Review / debug -> Gemini Hydrogen (antigravity/gemini-4-hydrogen)",
+]);
+const primaryMarkerDedupeBlock = api.withModeInstruction("x", "orchestrator").split(closeTag)[0];
+assertNoDelegationMarkerLine(primaryMarkerDedupeBlock, "primary with marker suffix matching main subagent");
+assert.ok(!primaryMarkerDedupeBlock.includes(enMainParallelNote));
+
+// mainParallelNote: appended to orchestrator prompt when ANY active category has two or more main targets
+// (including dual review: Review Main = Gemini Hydrogen + 1 main subagent DeepSeek)
+const dualReviewCfg = JSON.parse(initialConfigJson);
+dualReviewCfg.models = {
+  review: { label: "Gemini Hydrogen", meta: "Antigravity" },
+  code: { label: "DeepSeek V4.1 Flash 1214", meta: "OpenCode Go" },
+};
+dualReviewCfg.subagents = {
+  review: [{ label: "DeepSeek V4.1 Flash 1214", meta: "OpenCode Go", role: "main" }],
+};
+const dualReviewLine =
+  "Review / debug -> Gemini Hydrogen (antigravity/gemini-4-hydrogen) + DeepSeek V4.1 Flash 1214 (opencode/opencode-go/deepseek-v4.1-flash) [main: run all]";
+assert.equal(api.importConfig(JSON.stringify(dualReviewCfg)).ok, true);
+const dualReviewOrchBlock = api.withModeInstruction("x", "orchestrator").split(closeTag)[0];
+assert.ok(dualReviewOrchBlock.includes(dualReviewLine));
+assert.ok(dualReviewOrchBlock.includes("Code / implementation -> DeepSeek V4.1 Flash 1214 (opencode/opencode-go/deepseek-v4.1-flash)"));
+assert.ok(dualReviewOrchBlock.includes(enMainParallelNote));
+assert.equal(dualReviewOrchBlock.split(enMainParallelNote).length - 1, 1);
+assertNoForbiddenPromptTerms(dualReviewOrchBlock, "EN dual review orchestrator prompt");
+const dualReviewPlCtx = loadFreshAddon({ "t3code:coding-modes:v2": JSON.stringify(dualReviewCfg) }, { lang: "pl" });
+const dualReviewPlBlock = dualReviewPlCtx.api.withModeInstruction("x", "orchestrator").split(closeTag)[0];
+assert.ok(dualReviewPlBlock.includes(dualReviewLine));
+assert.ok(dualReviewPlBlock.includes(plMainParallelNote));
+assert.equal(dualReviewPlBlock.split(plMainParallelNote).length - 1, 1);
+assertNoForbiddenPromptTerms(dualReviewPlBlock, "PL dual review orchestrator prompt");
+
 const mainActiveCfg = JSON.parse(initialConfigJson);
 mainActiveCfg.models = {
   review: { label: "Gemini Hydrogen", meta: "Antigravity" },
@@ -3610,23 +4099,77 @@ mainActiveCfg.models = {
 mainActiveCfg.subagents = {
   review: [
     { label: "DeepSeek V4.1 Flash 1214", meta: "OpenCode Go", role: "main" },
-    { label: "Gemini Carbon", meta: "Antigravity", role: "failover" },
+    { label: "Gemini Carbon", meta: "Antigravity", role: "main" },
+    { label: "Gemini Neon", meta: "Antigravity", role: "failover" },
   ],
 };
+const mainActiveReviewLine =
+  "Review / debug -> Gemini Hydrogen (antigravity/gemini-4-hydrogen) + DeepSeek V4.1 Flash 1214 (opencode/opencode-go/deepseek-v4.1-flash) + Gemini Carbon (antigravity/gemini-4-carbon) [main: run all]; failover: Gemini Neon (antigravity/gemini-4-neon)";
 assert.equal(api.importConfig(JSON.stringify(mainActiveCfg)).ok, true);
 const mainOrchBlock = api.withModeInstruction("x", "orchestrator").split(closeTag)[0];
 assert.ok(mainOrchBlock.includes("Task-model delegation mapping"));
-assert.ok(
-  mainOrchBlock.includes(
-    "Review / debug -> DeepSeek V4.1 Flash 1214 (opencode/opencode-go/deepseek-v4.1-flash) [main: run all]; failover: Gemini Carbon (antigravity/gemini-4-carbon)",
-  ),
-);
+assert.ok(mainOrchBlock.includes(mainActiveReviewLine));
 assert.ok(mainOrchBlock.includes("[main: run all]"));
 assert.ok(mainOrchBlock.includes("; failover: "));
 assert.ok(mainOrchBlock.includes(enMainParallelNote));
-assert.ok(mainOrchBlock.includes("never run main subagents sequentially"));
+assert.ok(mainOrchBlock.includes("MANDATORY PARALLEL SUBAGENTS"));
+assert.ok(mainOrchBlock.includes("TWO OR MORE"));
+assert.ok(mainOrchBlock.includes("If a line lists N models"));
+assert.ok(mainOrchBlock.includes("AT THE SAME TIME"));
+assert.ok(mainOrchBlock.includes("never run listed main targets sequentially"));
+assert.ok(mainOrchBlock.includes("Wait until ALL listed main targets finish"));
+assert.equal(mainOrchBlock.split(enMainParallelNote).length - 1, 1, "mainParallelNote appended exactly once");
 assert.ok(!mainOrchBlock.includes("[parallel dual: run both]"));
+assert.ok(!mainOrchBlock.includes("ONE subagent delegation per listed model"));
 assertNoForbiddenPromptTerms(mainOrchBlock, "EN orchestrator prompt with main subagents");
+
+// single target (no primary + 1 main subagent) does NOT trigger mainParallelNote or a marker on the delegation line
+const singleMainActiveCfg = JSON.parse(initialConfigJson);
+singleMainActiveCfg.models = {
+  review: null,
+  code: { label: "DeepSeek V4.1 Flash 1214", meta: "OpenCode Go" },
+};
+singleMainActiveCfg.subagents = {
+  review: [{ label: "Claude Haiku 5.5", meta: "OpenCode Go", role: "main" }],
+};
+assert.equal(api.importConfig(JSON.stringify(singleMainActiveCfg)).ok, true);
+const singleMainOrchBlock = api.withModeInstruction("x", "orchestrator").split(closeTag)[0];
+assert.ok(singleMainOrchBlock.includes(localeMessage("en", "delegationModels")));
+assert.ok(singleMainOrchBlock.includes("[main: run all]"), "EN header still mentions marker statically");
+assertNoDelegationMarkerLine(singleMainOrchBlock, "orchestrator prompt with a single main target");
+assert.deepEqual(delegationLinesInBlock(singleMainOrchBlock), [
+  "Code / implementation -> DeepSeek V4.1 Flash 1214 (opencode/opencode-go/deepseek-v4.1-flash)",
+  "Review / debug -> Claude Haiku 5.5 (opencode/opencode-go/claude-haiku-5-5)",
+]);
+assert.ok(!singleMainOrchBlock.includes(enMainParallelNote));
+assert.ok(!singleMainOrchBlock.includes(plMainParallelNote));
+assert.ok(!singleMainOrchBlock.includes("MANDATORY PARALLEL SUBAGENTS"));
+assertNoForbiddenPromptTerms(singleMainOrchBlock, "orchestrator prompt with a single main target");
+
+// mixed single-target + multi-target categories: only multi-target line tagged; note appended once
+const mixedMainCfg = JSON.parse(initialConfigJson);
+mixedMainCfg.models = {
+  review: null,
+  code: { label: "DeepSeek V4.1 Flash 1214", meta: "OpenCode Go" },
+};
+mixedMainCfg.subagents = {
+  review: [{ label: "Claude Haiku 5.5", meta: "OpenCode Go", role: "main" }],
+  code: [
+    { label: "Gemini Neon", meta: "Antigravity", role: "main" },
+    { label: "Gemini Carbon", meta: "Antigravity", role: "main" },
+  ],
+};
+assert.equal(api.importConfig(JSON.stringify(mixedMainCfg)).ok, true);
+const mixedMainOrchBlock = api.withModeInstruction("x", "orchestrator").split(closeTag)[0];
+const mixedMainDelegationLines = delegationLinesInBlock(mixedMainOrchBlock);
+assert.deepEqual(mixedMainDelegationLines, [
+  "Code / implementation -> DeepSeek V4.1 Flash 1214 (opencode/opencode-go/deepseek-v4.1-flash) + Gemini Neon (antigravity/gemini-4-neon) + Gemini Carbon (antigravity/gemini-4-carbon) [main: run all]",
+  "Review / debug -> Claude Haiku 5.5 (opencode/opencode-go/claude-haiku-5-5)",
+]);
+assert.equal(mixedMainDelegationLines.filter((line) => line.includes("[main: run all]")).length, 1);
+assert.equal(mixedMainOrchBlock.split(enMainParallelNote).length - 1, 1, "mainParallelNote appended exactly once");
+assert.ok(mixedMainOrchBlock.includes(localeMessage("en", "delegationModels")));
+assertNoForbiddenPromptTerms(mixedMainOrchBlock, "mixed single/multi main orchestrator prompt");
 
 // mainParallelNote absent when only failover subagents exist or no subagents at all
 const failoverOnlyPromptCfg = JSON.parse(initialConfigJson);
@@ -3641,20 +4184,40 @@ assert.ok(
     "Review / debug -> Gemini Hydrogen (antigravity/gemini-4-hydrogen); failover: DeepSeek V4.1 Flash 1214 (opencode/opencode-go/deepseek-v4.1-flash)",
   ),
 );
-assert.ok(!failoverOnlyOrchBlock.includes("[main: run all]"));
+assert.ok(failoverOnlyOrchBlock.includes(localeMessage("en", "delegationModels")));
+assertNoDelegationMarkerLine(failoverOnlyOrchBlock, "orchestrator prompt with failover only");
 assert.ok(!failoverOnlyOrchBlock.includes(enMainParallelNote));
 assertNoForbiddenPromptTerms(failoverOnlyOrchBlock, "orchestrator prompt with failover only");
 assert.equal(api.importConfig(initialConfigJson).ok, true);
 const noSubOrchBlock = api.withModeInstruction("x", "orchestrator").split(closeTag)[0];
-assert.ok(!noSubOrchBlock.includes("[main: run all]"));
+assert.ok(noSubOrchBlock.includes(localeMessage("en", "delegationModels")));
+assertNoDelegationMarkerLine(noSubOrchBlock, "orchestrator prompt without subagents");
 assert.ok(!noSubOrchBlock.includes(enMainParallelNote));
 assertNoForbiddenPromptTerms(noSubOrchBlock, "orchestrator prompt without subagents");
 
-// main subagents on the orchestrator category itself also enable the note; removed categories do not
+// single main target on orchestrator category (no primary + 1 main) does NOT enable note/marker; primary + 1+ mains do
+const orchestratorSingleMainCfg = JSON.parse(initialConfigJson);
+orchestratorSingleMainCfg.models = { orchestrator: null };
+orchestratorSingleMainCfg.subagents = {
+  orchestrator: [{ label: "Gemini Hydrogen", meta: "Antigravity", role: "main" }],
+};
+assert.equal(api.importConfig(JSON.stringify(orchestratorSingleMainCfg)).ok, true);
+const orchestratorSingleMainBlock = api.withModeInstruction("x", "orchestrator").split(closeTag)[0];
+assert.ok(orchestratorSingleMainBlock.includes(localeMessage("en", "delegationModels")));
+assertNoDelegationMarkerLine(orchestratorSingleMainBlock, "orchestrator single target on orchestrator category");
+assert.deepEqual(delegationLinesInBlock(orchestratorSingleMainBlock), [
+  "Orchestrator / subagents -> Gemini Hydrogen (antigravity/gemini-4-hydrogen)",
+]);
+assert.ok(!orchestratorSingleMainBlock.includes(enMainParallelNote));
+assertNoForbiddenPromptTerms(orchestratorSingleMainBlock, "orchestrator prompt with single main target on orchestrator");
+
 const orchestratorMainCfg = JSON.parse(initialConfigJson);
 orchestratorMainCfg.models = { orchestrator: { label: "Orchestrator (Neon)", meta: "Antigravity" } };
 orchestratorMainCfg.subagents = {
-  orchestrator: [{ label: "Gemini Hydrogen", meta: "Antigravity", role: "main" }],
+  orchestrator: [
+    { label: "Gemini Hydrogen", meta: "Antigravity", role: "main" },
+    { label: "Gemini Carbon", meta: "Antigravity", role: "main" },
+  ],
 };
 assert.equal(api.importConfig(JSON.stringify(orchestratorMainCfg)).ok, true);
 const orchestratorMainBlock = api.withModeInstruction("x", "orchestrator").split(closeTag)[0];
@@ -3662,20 +4225,24 @@ assert.ok(orchestratorMainBlock.includes("[main: run all]"));
 assert.ok(orchestratorMainBlock.includes(enMainParallelNote));
 assert.ok(
   orchestratorMainBlock.includes(
-    "Orchestrator / subagents -> Gemini Hydrogen (antigravity/gemini-4-hydrogen) [main: run all]",
+    "Orchestrator / subagents -> Orchestrator (Neon) (antigravity/gemini-pro-orchestrator-neon) + Gemini Hydrogen (antigravity/gemini-4-hydrogen) + Gemini Carbon (antigravity/gemini-4-carbon) [main: run all]",
   ),
 );
-assertNoForbiddenPromptTerms(orchestratorMainBlock, "orchestrator prompt with main subagent on orchestrator");
+assert.equal(orchestratorMainBlock.split(enMainParallelNote).length - 1, 1);
+assertNoForbiddenPromptTerms(orchestratorMainBlock, "orchestrator prompt with main subagents on orchestrator");
 const removedMainCfg = JSON.parse(initialConfigJson);
 removedMainCfg.removedModes = ["review"];
 removedMainCfg.models = { review: { label: "Gemini Hydrogen", meta: "Antigravity" } };
 removedMainCfg.subagents = {
-  review: [{ label: "Gemini Carbon", meta: "Antigravity", role: "main" }],
+  review: [
+    { label: "Gemini Carbon", meta: "Antigravity", role: "main" },
+    { label: "Gemini Neon", meta: "Antigravity", role: "main" },
+  ],
 };
 assert.equal(api.importConfig(JSON.stringify(removedMainCfg)).ok, true);
 assert.deepEqual(plain(api.getConfig().subagents), {});
 const removedMainBlock = api.withModeInstruction("x", "orchestrator").split(closeTag)[0];
-assert.ok(!removedMainBlock.includes("[main: run all]"));
+assertNoDelegationMarkerLine(removedMainBlock, "orchestrator prompt with removed category mains");
 assert.ok(!removedMainBlock.includes(enMainParallelNote));
 
 // non-orchestrator modes never receive the delegation mapping or mainParallelNote
@@ -3686,6 +4253,7 @@ for (const modeId of ["plan", "explorer", "code", "tester", "review", "fast"]) {
   assert.ok(!block.includes("[main: run all]"), `${modeId} must not include main marker`);
   assert.ok(!block.includes(enMainParallelNote), `${modeId} must not include main parallel note`);
   assert.ok(!block.includes("Task-model delegation mapping"), `${modeId} must not include mapping header`);
+  assert.ok(!block.includes(localeMessage("en", "delegationModels")), `${modeId} must not include delegation header`);
   assertNoForbiddenPromptTerms(block, `${modeId} prompt with main subagents active`);
 }
 
@@ -3711,11 +4279,8 @@ const autoOrchBlock = autoOrchWithMain.split(closeTag)[0];
 assert.ok(autoOrchBlock.includes("Task-model delegation mapping"));
 assert.ok(autoOrchBlock.includes("[main: run all]"));
 assert.ok(autoOrchBlock.includes(enMainParallelNote));
-assert.ok(
-  autoOrchBlock.includes(
-    "Review / debug -> DeepSeek V4.1 Flash 1214 (opencode/opencode-go/deepseek-v4.1-flash) [main: run all]; failover: Gemini Carbon (antigravity/gemini-4-carbon)",
-  ),
-);
+assert.ok(autoOrchBlock.includes(mainActiveReviewLine));
+assert.equal(autoOrchBlock.split(enMainParallelNote).length - 1, 1);
 assertNoForbiddenPromptTerms(autoOrchBlock, "auto orchestrator prompt with main subagents");
 const mainAutoDispatch = JSON.parse(
   api.transformOutgoingWsFrame(
@@ -3735,18 +4300,39 @@ const mainAutoDispatch = JSON.parse(
 assert.ok(mainAutoDispatch.payload.text.startsWith('<t3cm-mode-instructions mode="orchestrator" data-selected-mode="auto">\n'));
 assert.ok(mainAutoDispatch.payload.text.endsWith(`${closeTag}\n\ndelegate subagent work`));
 assert.ok(mainAutoDispatch.payload.text.includes("[main: run all]"));
+assert.ok(mainAutoDispatch.payload.text.includes(mainActiveReviewLine));
 assert.ok(mainAutoDispatch.payload.text.includes(enMainParallelNote));
 
-// PL localization of mainParallelNote and header; DE/other locales fall back to EN
+// PL localization of mainParallelNote and header; DE/other locales fall back to EN for note but keep old headers
 const mainPlCtx = loadFreshAddon({ "t3code:coding-modes:v2": JSON.stringify(mainActiveCfg) }, { lang: "pl" });
 const mainPlBlock = mainPlCtx.api.withModeInstruction("x", "orchestrator").split(closeTag)[0];
 assert.ok(mainPlBlock.includes(plMainParallelNote));
 assert.ok(mainPlBlock.includes(localeMessage("pl", "delegationModels")));
+assert.ok(mainPlBlock.includes(expectedPlDelegationModels));
 assert.ok(mainPlBlock.includes("[main: run all]"));
-assert.ok(mainPlBlock.includes("JEDNĄ delegację subagenta"));
+assert.ok(mainPlBlock.includes("OBOWIĄZKOWA RÓWNOLEGŁA DELEGACJA SUBAGENTÓW"));
+assert.ok(mainPlBlock.includes("DWA LUB WIĘCEJ"));
+assert.ok(mainPlBlock.includes("JEDNOCZEŚNIE"));
+assert.ok(mainPlBlock.includes("Nigdy nie wybieraj tylko jednego z wymienionych celów głównych"));
+assert.ok(mainPlBlock.includes("nigdy nie uruchamiaj wymienionych celów głównych sekwencyjnie"));
+assert.ok(mainPlBlock.includes("Poczekaj aż WSZYSTKIE wymienione cele główne zakończą pracę"));
+assert.ok(mainPlBlock.includes("OSOBNĄ delegację subagenta"));
+assert.ok(mainPlBlock.includes("w tej samej turze/równoległym batchu"));
+assert.ok(mainPlBlock.includes("widoczny wątek potomny"));
+assert.ok(mainPlBlock.includes("plik:linia"));
+assert.ok(mainPlBlock.includes("zsyntetyzowany werdykt"));
 assert.ok(mainPlBlock.includes("równolegle"));
 assert.ok(mainPlBlock.includes("sekwencyjnie"));
+assert.ok(mainPlBlock.includes("kolejnym wymienionym modelem failover"));
+assert.ok(mainPlBlock.includes("Linia bez [main: run all] to zwykła delegacja do jednego celu."));
+assert.ok(!mainPlBlock.includes("JEDNĄ delegację subagenta"));
 assert.ok(!mainPlBlock.includes(enMainParallelNote));
+assert.ok(!mainPlBlock.includes(expectedEnDelegationModels));
+assert.equal(mainPlBlock.split(plMainParallelNote).length - 1, 1);
+assert.ok(
+  delegationLinesInBlock(mainPlBlock).some((line) => line.includes("[main: run all]")),
+  "PL multi-main delegation line should carry marker",
+);
 assert.ok(mainPlBlock.includes("failover"));
 assertNoForbiddenPromptTerms(mainPlBlock, "PL orchestrator prompt with main subagents");
 const mainDeCtx = loadFreshAddon({ "t3code:coding-modes:v2": JSON.stringify(mainActiveCfg) }, { lang: "de" });
@@ -3754,6 +4340,12 @@ const mainDeBlock = mainDeCtx.api.withModeInstruction("x", "orchestrator").split
 assert.ok(mainDeBlock.includes(enMainParallelNote));
 assert.ok(mainDeBlock.includes(localeMessage("de", "mainParallelNote")));
 assert.equal(localeMessage("de", "mainParallelNote"), enMainParallelNote);
+assert.ok(mainDeBlock.includes(unchangedDelegationHeaders.de));
+assert.ok(!unchangedDelegationHeaders.de.includes("[main: run all]"));
+assert.ok(!mainDeBlock.includes(expectedEnDelegationModels));
+assert.ok(!mainDeBlock.includes(plMainParallelNote));
+assert.ok(mainDeBlock.includes("[main: run all]"));
+assert.equal(mainDeBlock.split(enMainParallelNote).length - 1, 1);
 assertNoForbiddenPromptTerms(mainDeBlock, "DE fallback orchestrator prompt with main subagents");
 
 // all locales: injected orchestrator/review/auto blocks carry localized header/note and no forbidden host tool names
@@ -3769,8 +4361,25 @@ for (const localeId of localeIds) {
   const localeAutoOrchBlock = localeApi.previewInjection("delegate subagent work").split(closeTag)[0];
   const header = localeMessage(localeId, "delegationModels");
   const note = localeMessage(localeId, "mainParallelNote");
+  const expectedHeader =
+    localeId === "en"
+      ? expectedEnDelegationModels
+      : localeId === "pl"
+        ? expectedPlDelegationModels
+        : unchangedDelegationHeaders[localeId];
+  assert.equal(header, expectedHeader, `delegation header should match locale expectation (${localeId})`);
+  assert.equal(
+    note,
+    localeId === "pl" ? expectedPlMainParallelNote : expectedEnMainParallelNote,
+    `main parallel note should match locale expectation (${localeId})`,
+  );
   assert.ok(header.length > 0, `delegation header empty (${localeId})`);
   assert.ok(note.length > 0, `main parallel note empty (${localeId})`);
+  if (localeId === "en" || localeId === "pl") {
+    assert.ok(header.includes("[main: run all]"), `EN/PL delegation header must mention marker (${localeId})`);
+  } else {
+    assert.ok(!header.includes("[main: run all]"), `unchanged non-EN/PL header must not mention marker (${localeId})`);
+  }
   assert.ok(!/\bmcp\b/i.test(note), `main parallel note mentions MCP (${localeId})`);
   assert.ok(!/\btool\b/i.test(note), `main parallel note mentions tool (${localeId})`);
   assert.ok(!/\bfield\b/i.test(note), `main parallel note mentions field (${localeId})`);
@@ -3782,14 +4391,28 @@ for (const localeId of localeIds) {
     localeOrchBlock.includes(note),
     `main parallel note missing in orchestrator block (${localeId})`,
   );
+  assert.equal(
+    localeOrchBlock.split(note).length - 1,
+    1,
+    `main parallel note should appear exactly once (${localeId})`,
+  );
   assert.ok(
     localeOrchBlock.includes(localeMessage(localeId, "constraintDelegateReadOnly")),
     `read-only delegation constraint missing in orchestrator block (${localeId})`,
   );
   assert.ok(localeOrchBlock.includes("[main: run all]"), `main marker missing in orchestrator block (${localeId})`);
+  assert.ok(
+    delegationLinesInBlock(localeOrchBlock).some((line) => line.includes("[main: run all]")),
+    `multi-main delegation line missing marker in orchestrator block (${localeId})`,
+  );
   assert.ok(localeAutoOrchBlock.includes(note), `main parallel note missing in auto orchestrator block (${localeId})`);
   assert.ok(localeAutoOrchBlock.includes(header), `delegation header missing in auto orchestrator block (${localeId})`);
   assert.ok(localeAutoOrchBlock.includes("[main: run all]"), `main marker missing in auto orchestrator block (${localeId})`);
+  assert.equal(
+    localeAutoOrchBlock.split(note).length - 1,
+    1,
+    `main parallel note should appear exactly once in auto orchestrator block (${localeId})`,
+  );
   assert.ok(
     !localeReviewBlock.includes(note),
     `main parallel note must not appear in review block (${localeId})`,

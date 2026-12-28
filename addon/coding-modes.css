@@ -1543,6 +1543,12 @@
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
+.t3cm-model-row:not(.is-main-enabled) .t3cm-main-badge {
+  border-color: color-mix(in oklab, var(--muted-foreground) 32%, var(--border));
+  background: color-mix(in oklab, var(--muted) 55%, transparent);
+  color: var(--muted-foreground);
+}
+
 .t3cm-failover-badge {
   border-color: color-mix(in oklab, var(--t3cm-warn-strong) 42%, var(--border));
   background: color-mix(in oklab, var(--t3cm-warn-strong) 12%, transparent);

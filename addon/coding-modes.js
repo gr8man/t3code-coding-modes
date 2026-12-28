@@ -70,7 +70,7 @@
       accessHint: "RO and MCP constraints are appended to the prompt when inserted.",
       constraintReadOnly: "Read-only mode: do not modify files or run state-changing commands; only read, analyze, and plan.",
       constraintDelegateReadOnly: "Delegate every subagent in read-only mode unless the user explicitly asks for implementation.",
-      delegationModels: "Task-model delegation mapping (use the matching provider and model for each task):",
+      delegationModels: "Task-model delegation mapping (use the matching provider and model for each task). Lines tagged [main: run all] list two or more main targets (the Main model and/or main subagents) that must ALL be launched concurrently as separate subagent delegations; lines without the tag are ordinary single-target delegation:",
       constraintMcpAllow: "You may use MCP servers and tools.",
       constraintMcpOff: "Do not use MCP servers or tools.",
       bridgeStatusOk: "Prompt bridge active (WebSocket + HTTP)",
@@ -117,7 +117,7 @@
       subagentRoleMain: "main",
       subagentRoleFailover: "failover",
       subagentRoleAria: "Subagent role",
-      subagentMainHint: "main — runs in parallel on delegation.",
+      subagentMainHint: "main — delegation target; the Main model plus main-role subagents — two or more main targets run in parallel on delegation.",
       subagentFailoverHint: "failover — used only when a model fails or is unavailable.",
       subagentsEmpty: "No subagents yet — the main model is used for delegation.",
       subagentsMaxReached: "Subagent limit reached (max 8).",
@@ -147,7 +147,7 @@
       delegationCrossUnknown: "Assign both Review and Code models to check cross-model review.",
       delegationEmpty: "No mapped task models yet.",
       delegationSubagentsLabel: "Subagents",
-      mainParallelNote: "For delegation lines marked [main: run all], start ONE subagent delegation per listed model on that line in parallel (same role/task) as visible child threads, wait for all, compare findings (agreements, disagreements, file:line) and present a synthesized verdict stating which model found what; if a delegation fails, retry with the next listed failover model if any and note the failure; never run main subagents sequentially.",
+      mainParallelNote: "MANDATORY PARALLEL SUBAGENTS — when a delegation line lists TWO OR MORE models separated by ' + ' and is tagged [main: run all], you MUST launch a SEPARATE subagent delegation for EACH listed model AT THE SAME TIME, in the same turn/parallel batch, so every listed model runs concurrently as its own visible child thread. If a line lists N models, issue N separate subagent delegations in that same parallel batch (e.g. 3 models -> 3 concurrent calls/child threads). Example: for a line 'Review / debug -> Model A (...) + Model B (...) [main: run all]' start one subagent delegation for Model A AND one for Model B in parallel (two child threads), not one call for both and not one after another. Never choose only one of the listed main targets; never wait for the first result before starting the next; never run listed main targets sequentially. Wait until ALL listed main targets finish, compare their findings (agreements, disagreements, file:line), and present one synthesized verdict that states which model found what. Only if a delegation fails, retry with the next listed failover model if any and note the failure. A line without [main: run all] is a normal single-target delegation.",
       diffVsDefault: "Diff vs default",
       diffNoChanges: "Current prompt matches the default.",
       copyEffective: "Copy effective prompt",
@@ -236,7 +236,7 @@
       accessHint: "Ograniczenia RO i MCP są dopisywane do prompta przy wstawianiu.",
       constraintReadOnly: "Tryb tylko do odczytu (RO): nie modyfikuj plików ani nie uruchamiaj komend zmieniających stan; tylko czytaj, analizuj i planuj.",
       constraintDelegateReadOnly: "Każdego subagenta deleguj w trybie tylko do odczytu, chyba że użytkownik wyraźnie poprosi o implementację.",
-      delegationModels: "Mapowanie modeli zadań (użyj zgodnego dostawcy i modelu dla każdego zadania):",
+      delegationModels: "Mapowanie modeli zadań (użyj zgodnego dostawcy i modelu dla każdego zadania). Linie ze znacznikiem [main: run all] wymieniają dwa lub więcej celów głównych (model główny i/lub główni subagenci), które należy uruchomić JEDNOCZEŚNIE jako osobne delegacje subagentów; linie bez znacznika to zwykła delegacja do jednego celu:",
       constraintMcpAllow: "Możesz korzystać z serwerów i narzędzi MCP.",
       constraintMcpOff: "Nie korzystaj z serwerów ani narzędzi MCP.",
       bridgeStatusOk: "Most promptów aktywny (WebSocket + HTTP)",
@@ -283,7 +283,7 @@
       subagentRoleMain: "main",
       subagentRoleFailover: "failover",
       subagentRoleAria: "Rola subagenta",
-      subagentMainHint: "main — uruchamiany równolegle przy delegacji.",
+      subagentMainHint: "main — cel delegacji; model główny i główni subagenci — dwa lub więcej celów głównych działa równolegle przy delegacji.",
       subagentFailoverHint: "failover — używany tylko przy awarii lub niedostępności modelu.",
       subagentsEmpty: "Brak subagentów — do delegacji używany jest model główny.",
       subagentsMaxReached: "Osiągnięto limit subagentów (maks. 8).",
@@ -313,7 +313,7 @@
       delegationCrossUnknown: "Przypisz modele Review i Kod, aby sprawdzić cross-model review.",
       delegationEmpty: "Brak zmapowanych modeli zadań.",
       delegationSubagentsLabel: "Subagenci",
-      mainParallelNote: "Dla linii delegacji oznaczonych [main: run all] uruchom JEDNĄ delegację subagenta dla każdego wymienionego modelu w linii równolegle (ta sama rola/zadanie) jako widoczne wątki potomne, poczekaj na wszystkie, porównaj ustalenia (zgodności, rozbieżności, plik:linia) i przedstaw zsyntetyzowany werdykt wskazujący, co znalazł każdy model; jeśli delegacja zawiedzie, ponów próbę z kolejnym wymienionym modelem failover, jeśli istnieje, i odnotuj awarię; nigdy nie uruchamiaj głównych subagentów sekwencyjnie.",
+      mainParallelNote: "OBOWIĄZKOWA RÓWNOLEGŁA DELEGACJA SUBAGENTÓW — gdy linia delegacji wymienia DWA LUB WIĘCEJ modeli połączonych ' + ' i ma znacznik [main: run all], MUSISZ uruchomić OSOBNĄ delegację subagenta dla KAŻDEGO z wymienionych modeli JEDNOCZEŚNIE, w tej samej turze/równoległym batchu, aby każdy model działał współbieżnie jako własny widoczny wątek potomny. Jeśli linia wymienia N modeli, uruchom N osobnych delegacji subagentów w tym samym równoległym batchu (np. 3 modele -> 3 współbieżne wywołania/wątki potomne). Przykład: dla linii 'Review / debug -> Model A (...) + Model B (...) [main: run all]' uruchom jedną delegację dla Model A ORAZ jedną dla Model B równolegle (dwa wątki potomne), nie jedno wywołanie dla obu i nie jedno po drugim. Nigdy nie wybieraj tylko jednego z wymienionych celów głównych; nigdy nie czekaj na pierwszy wynik przed startem kolejnego; nigdy nie uruchamiaj wymienionych celów głównych sekwencyjnie. Poczekaj aż WSZYSTKIE wymienione cele główne zakończą pracę, porównaj ustalenia (zgodności, rozbieżności, plik:linia) i przedstaw jeden zsyntetyzowany werdykt wskazujący, co znalazł każdy model. Tylko gdy delegacja zawiedzie, ponów z kolejnym wymienionym modelem failover (jeśli jest) i odnotuj awarię. Linia bez [main: run all] to zwykła delegacja do jednego celu.",
       diffVsDefault: "Diff względem domyślnego",
       diffNoChanges: "Obecny prompt jest zgodny z domyślnym.",
       copyEffective: "Kopiuj efektywny prompt",
@@ -1613,6 +1613,8 @@
 
   function cleanModelLabel(label) {
     return stripShortcutNoise(label)
+      .replace(/\[\s*main\s*:\s*run\s+all\s*\]/gi, " ")
+      .replace(/\s{2,}/g, " ")
       .replace(/^[,;·|]+|[,;·|]+$/g, "")
       .trim();
   }
@@ -1637,6 +1639,14 @@
       out.push(part);
     }
     return out.join(" · ");
+  }
+
+  function mainTargetKey(entry) {
+    if (!entry || typeof entry.label !== "string") return "";
+    const label = cleanModelLabel(entry.label).toLowerCase();
+    if (!label) return "";
+    const meta = cleanModelMeta(entry.meta).toLowerCase();
+    return `${label}|${meta}`;
   }
 
   function slugifyModelLabel(label) {
@@ -1690,26 +1700,39 @@
   }
 
   function formatDelegationTarget(entry) {
-    const rawLabel = typeof entry.label === "string" ? entry.label : "";
-    const label = cleanModelLabel(rawLabel) || rawLabel.trim();
+    const label = cleanModelLabel(typeof entry.label === "string" ? entry.label : "");
     if (!label) return "";
     const meta = cleanModelMeta(entry.meta);
     return `${label} (${delegateTargetText({ ...entry, label, meta }, meta)})`;
   }
 
   function delegationModelLineFor(categoryId) {
-    const models = config && config.models && typeof config.models === "object" ? config.models : {};
-    const primary = models[categoryId];
-    const hasPrimary = Boolean(primary && typeof primary.label === "string" && cleanModelLabel(primary.label));
-    const mains = mainSubagents(categoryId);
-    const fails = failoverSubagents(categoryId);
-    if (!hasPrimary && !mains.length) return null;
-    const targets = mains.length ? mains : [primary];
-    const targetParts = targets.map(formatDelegationTarget).filter(Boolean);
+    const targets = mainTargets(categoryId);
+    if (!targets.length) return null;
+    const targetParts = [];
+    const targetKeys = new Set();
+    const seenParts = new Set();
+    for (const entry of targets) {
+      const key = mainTargetKey(entry);
+      if (!key || targetKeys.has(key)) continue;
+      const part = formatDelegationTarget(entry);
+      if (!part || seenParts.has(part)) continue;
+      seenParts.add(part);
+      targetParts.push(part);
+      targetKeys.add(key);
+    }
     if (!targetParts.length) return null;
     let line = `${categoryLabel(categoryId)} -> ${targetParts.join(" + ")}`;
-    if (mains.length) line += ` ${PARALLEL_MAIN_MARKER}`;
-    const failParts = fails.map(formatDelegationTarget).filter(Boolean);
+    if (targetParts.length >= 2) line += ` ${PARALLEL_MAIN_MARKER}`;
+    const failParts = [];
+    for (const entry of failoverSubagents(categoryId)) {
+      const key = mainTargetKey(entry);
+      if (!key || targetKeys.has(key)) continue;
+      const part = formatDelegationTarget(entry);
+      if (!part || seenParts.has(part)) continue;
+      seenParts.add(part);
+      failParts.push(part);
+    }
     if (failParts.length) line += `; failover: ${failParts.join(", ")}`;
     return line;
   }
@@ -1903,6 +1926,23 @@
     return subagentEntriesFor(categoryId).filter((entry) => entry.role === "main");
   }
 
+  function mainTargets(categoryId) {
+    const out = [];
+    const seen = new Set();
+    const add = (entry) => {
+      if (!entry || typeof entry.label !== "string") return;
+      const key = mainTargetKey(entry);
+      if (!key || seen.has(key)) return;
+      seen.add(key);
+      out.push(entry);
+    };
+    const models = config && config.models && typeof config.models === "object" ? config.models : {};
+    const primary = models[categoryId];
+    if (primary && typeof primary.label === "string" && cleanModelLabel(primary.label)) add(primary);
+    for (const entry of mainSubagents(categoryId)) add(entry);
+    return out;
+  }
+
   function failoverSubagents(categoryId) {
     return subagentEntriesFor(categoryId).filter((entry) => entry.role === "failover");
   }
@@ -1912,7 +1952,7 @@
   }
 
   function runAllMainEnabled(categoryId) {
-    return mainSubagents(categoryId).length > 0;
+    return mainTargets(categoryId).length >= 2;
   }
 
   function setSubagentsFor(categoryId, list) {
@@ -5390,9 +5430,10 @@
     for (let i = 0; i < list.length; i += 1) {
       const entry = list[i];
       const role = entry.role === "failover" ? "failover" : "main";
-      const entryLabel = cleanModelLabel(entry.label) || entry.label;
+      const cleanedEntryLabel = cleanModelLabel(entry.label);
+      const entryLabel = cleanedEntryLabel || "—";
       const entryMeta = cleanModelMeta(entry.meta);
-      const target = inferDelegateTarget({ ...entry, label: entryLabel, meta: entryMeta });
+      const target = inferDelegateTarget({ ...entry, label: cleanedEntryLabel, meta: entryMeta });
       const targetText = target.resolved
         ? `${target.providerInstanceId}/${target.model}`
         : `${L("modelsTargetUnmapped")}${target.model ? `: ${target.model}` : ""}`;
@@ -5427,7 +5468,11 @@
                   } catch {}
                 },
               },
-              h("span", { class: "t3cm-model-btn-label" }, modelLabel(entry)),
+              h(
+                "span",
+                { class: "t3cm-model-btn-label" },
+                cleanedEntryLabel ? modelLabel({ label: cleanedEntryLabel, meta: entryMeta }) : entryLabel,
+              ),
               h("span", { class: "t3cm-chevron", html: ICONS.chevron }),
             ),
             h("button", {
@@ -5561,9 +5606,10 @@
     if (list) {
       const lines = delegationModelLines();
       const formatEntryText = (entry) => {
-        const label = cleanModelLabel(entry.label) || entry.label;
+        const cleaned = cleanModelLabel(entry.label);
+        const label = cleaned || "—";
         const meta = cleanModelMeta(entry.meta);
-        return `${label} (${delegateTargetText({ ...entry, label, meta }, meta)})`;
+        return `${label} (${delegateTargetText({ ...entry, label: cleaned, meta }, meta)})`;
       };
       const rows = [];
       for (const categoryId of activeCategoryIds()) {
@@ -5571,10 +5617,12 @@
         const hasPrimary = Boolean(primary && typeof primary.label === "string" && cleanModelLabel(primary.label));
         const mains = mainSubagents(categoryId);
         const fails = failoverSubagents(categoryId);
+        const targets = mainTargets(categoryId);
         if (!hasPrimary && !mains.length && !fails.length) continue;
         const line = delegationModelLineFor(categoryId) || "";
         const requiresMain = !hasPrimary && !mains.length && fails.length > 0;
-        rows.push({ categoryId, primary: hasPrimary ? primary : null, mains, fails, line, requiresMain });
+        const parallelMain = targets.length >= 2;
+        rows.push({ categoryId, primary: hasPrimary ? primary : null, mains, fails, targets, line, requiresMain, parallelMain });
       }
       const rowsSignature = activeCategoryIds()
         .map((categoryId) => {
@@ -5594,7 +5642,7 @@
           list.appendChild(h("div", { class: "t3cm-hint" }, L("delegationEmpty")));
         } else {
           for (const rowData of rows) {
-            const { categoryId, primary, mains, fails, line, requiresMain } = rowData;
+            const { categoryId, primary, mains, fails, targets, line, requiresMain, parallelMain } = rowData;
             const unmapped = line.includes("(unmapped");
             const warning = unmapped || requiresMain;
             const subagentRows = [...mains, ...fails];
@@ -5605,18 +5653,18 @@
                   class:
                     "t3cm-delegation-row" +
                     (warning ? " is-warning" : "") +
-                    (mains.length ? " is-main" : ""),
+                    (parallelMain ? " is-main" : ""),
                   title: line,
                 },
                 h(
                   "div",
                   { class: "t3cm-delegation-head" },
                   h("span", { class: "t3cm-delegation-role" }, categoryLabel(categoryId)),
-                  mains.length
+                  parallelMain
                     ? h(
                         "span",
                         { class: "t3cm-delegation-main-badge" },
-                        L("subagentMainBadge", { count: mains.length }),
+                        L("subagentMainBadge", { count: targets.length }),
                       )
                     : null,
                 ),
@@ -5704,9 +5752,10 @@
         const current = config.models[categoryId];
         const mains = mainSubagents(categoryId);
         const fails = failoverSubagents(categoryId);
+        const targets = mainTargets(categoryId);
         const row = panelEl.querySelector(`[data-t3cm-model-row="${categoryId}"]`);
         if (row) {
-          row.classList.toggle("is-main-enabled", mains.length > 0);
+          row.classList.toggle("is-main-enabled", targets.length >= 2);
           const badge = row.querySelector("[data-t3cm-provider-badge]");
           const targetEl = row.querySelector("[data-t3cm-model-target]");
           if (!current) {
@@ -6055,6 +6104,7 @@
     delegationModelLines,
     subagentEntriesFor,
     mainSubagents,
+    mainTargets,
     failoverSubagents,
     subagentsEnabled,
     runAllMainEnabled,
