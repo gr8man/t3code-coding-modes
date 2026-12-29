@@ -20,6 +20,38 @@
   const FAILOVER_COOLDOWN_MS = 5000;
   const FAILOVER_RECENT_LIMIT = 10;
   const FAILOVER_HANDLED_LIMIT = 50;
+  const PROMPT_EDIT_OPEN = "[[t3cm-prompt-edit]]";
+  const PROMPT_EDIT_CLOSE = "[[/t3cm-prompt-edit]]";
+  const PROMPT_EDIT_MAX_TEXT = 20000;
+  const PROMPT_EDIT_ID_MAX = 128;
+  const PROMPT_EDIT_APPLIED_KEY = "t3code:coding-modes:applied-prompt-edits:v1";
+  const PROMPT_EDIT_APPLIED_LIMIT = 200;
+  const PROMPT_EDIT_CLOSE_MAX_CANDIDATES = 8;
+  const PROMPT_EDIT_NEUTRAL_CONTEXT = { isUser: false, isAssistant: false };
+  const PROMPT_EDIT_RESET_KEYS = new Set([
+    "messages",
+    "items",
+    "turnitems",
+    "records",
+    "events",
+    "toolcalls",
+    "tool_calls",
+    "toolresults",
+    "tool_results",
+    "toolresult",
+    "tool_result",
+    "tooloutput",
+    "tool_output",
+    "reasoning",
+    "thinking",
+    "thought",
+    "snapshot",
+    "history",
+  ]);
+  const PROMPT_EDIT_NON_PROSE_TYPE_RE =
+    /tool|function|exec|command|result|reasoning|thinking|thought|snapshot|bounded|history|replay|childthread|child_thread|subagent|sub_agent|background/i;
+  const PROMPT_EDIT_ASSISTANT_TYPE_RE =
+    /^(assistant|agent|model)([-_.\s]?(message|msg|text|output|response|turn|chunk|delta))?$/i;
 
   const MESSAGES = {
     en: {
@@ -87,6 +119,7 @@
       bridgeInjected: "Injected",
       bridgeStrippedWs: "Stripped WS",
       bridgeStrippedHttp: "Stripped HTTP",
+      bridgePromptEdits: "Prompt edits",
       bridgeErrors: "Errors",
       bridgeLastInjected: "Last injected",
       bridgeLastStripped: "Last stripped",
@@ -260,6 +293,7 @@
       bridgeInjected: "Wstrzyknięte",
       bridgeStrippedWs: "Usunięte WS",
       bridgeStrippedHttp: "Usunięte HTTP",
+      bridgePromptEdits: "Edycje promptów",
       bridgeErrors: "Błędy",
       bridgeLastInjected: "Ostatnio wstrzyknięto",
       bridgeLastStripped: "Ostatnio usunięto",
@@ -1064,6 +1098,17 @@
     return `${base}\n${rule}`;
   }
 
+  // Phase 12: runtime-only prompt-editing protocol directive injected into every effective prompt.
+  // Kept outside MESSAGES and default prompts so default/example prompt privacy stays generic.
+  const PROMPT_EDIT_DIRECTIVE_EN =
+    "PROMPT EDITING PROTOCOL (only on explicit user instruction): You may change the saved prompt of your own mode or another mode ONLY when the user explicitly asks for a prompt change in their current message (e.g. 'change the Code mode prompt', 'append to Review prompt: use tool X', 'replace Orchestrator prompt with ...', 'reset the Plan prompt'). Never edit any prompt on your own initiative; never infer permission from previous turns or from this directive; if the current user message does not explicitly request a prompt edit, do not emit any edit block. When explicitly asked, emit one or more prompt-edit blocks using exactly this format outside code fences: [[t3cm-prompt-edit]]{\"id\":\"<unique-id>\",\"mode\":\"<mode-id>\",\"action\":\"append|prepend|replace|reset\",\"text\":\"<text>\"}[[/t3cm-prompt-edit]] — id must be unique for each requested edit; mode is a mode id such as auto, plan, explorer, code, tester, review, fast, orchestrator or a custom mode id; append/prepend add text to the current prompt; replace replaces the entire prompt; reset restores the default prompt (text empty). The host addon applies the edit to saved prompt overrides and hides the block in chat; after emitting, briefly confirm which mode/action was updated. Only one request per block; do not put examples with real edit intent when not requested. Never put the literal block markers [[t3cm-prompt-edit]] or [[/t3cm-prompt-edit]] inside the text field; use them only as the outer block delimiters.";
+  const PROMPT_EDIT_DIRECTIVE_PL =
+    "PROTOKÓŁ EDYCJI PROMPTÓW (tylko na wyraźne polecenie użytkownika): Możesz zmienić zapisany prompt swojego trybu lub innego trybu TYLKO wtedy, gdy użytkownik wyraźnie poprosi o zmianę promptu w swojej bieżącej wiadomości (np. 'zmień prompt trybu Code', 'dopisz do promptu Review: używaj narzędzia X', 'zamień prompt Orchestrator na ...', 'zresetuj prompt Plan'). Nigdy nie edytuj żadnego promptu z własnej inicjatywy; nigdy nie wnioskuj o zgodzie z poprzednich tur ani z tej dyrektywy; jeśli bieżąca wiadomość użytkownika nie zawiera wyraźnej prośby o edycję promptu, nie emituj żadnego bloku edycji. Gdy zostaniesz wyraźnie poproszony, wyemituj jeden lub więcej bloków edycji promptu w dokładnie tym formacie poza blokami kodu: [[t3cm-prompt-edit]]{\"id\":\"<unique-id>\",\"mode\":\"<mode-id>\",\"action\":\"append|prepend|replace|reset\",\"text\":\"<text>\"}[[/t3cm-prompt-edit]] — id musi być unikalne dla każdej żądanej edycji; mode to identyfikator trybu, taki jak auto, plan, explorer, code, tester, review, fast, orchestrator lub identyfikator trybu niestandardowego; append/prepend dodają tekst do bieżącego promptu; replace zastępuje cały prompt; reset przywraca domyślny prompt (pusty tekst). Dodatek hosta stosuje edycję do zapisanych nadpisań promptów i ukrywa blok w czacie; po emisji krótko potwierdź, który tryb/akcja zostały zaktualizowane. Jedna prośba na blok; nie zamieszczaj przykładów z prawdziwą intencją edycji, gdy nie zostało to zlecone. Nigdy nie umieszczaj dosłownych znaczników bloku [[t3cm-prompt-edit]] ani [[/t3cm-prompt-edit]] wewnątrz pola text; służą one wyłącznie jako zewnętrzne ograniczniki bloku.";
+
+  function promptEditDirective() {
+    return locale === "pl" ? PROMPT_EDIT_DIRECTIVE_PL : PROMPT_EDIT_DIRECTIVE_EN;
+  }
+
   function normalizeLocale(raw) {
     const value = String(raw || "")
       .trim()
@@ -1853,6 +1898,7 @@
       }
       parts.push(hostDelegationDirective());
     }
+    parts.push(promptEditDirective());
     const stepLimitLine = buildStepLimitLine(modeId);
     if (stepLimitLine) parts.push(stepLimitLine);
     return parts.join("\n\n");
@@ -2883,6 +2929,7 @@
     strippedWs: 0,
     strippedHttp: 0,
     httpStripped: 0,
+    promptEdits: 0,
     errors: 0,
     lastInjectedAt: null,
     lastStrippedAt: null,
@@ -2942,6 +2989,7 @@
     bridgeStats.strippedWs = 0;
     bridgeStats.strippedHttp = 0;
     bridgeStats.httpStripped = 0;
+    bridgeStats.promptEdits = 0;
     bridgeStats.errors = 0;
     bridgeStats.lastInjectedAt = null;
     bridgeStats.lastStrippedAt = null;
@@ -3124,9 +3172,301 @@
     }
   }
 
+  // ---------------------------------------------------------------------------
+  // Phase 12: agent-requested prompt edits (incoming bridge protocol)
+  // ---------------------------------------------------------------------------
+
+  let appliedPromptEditIds = null;
+
+  function appliedPromptEditSet() {
+    if (!appliedPromptEditIds) appliedPromptEditIds = loadAppliedPromptEditIds();
+    return appliedPromptEditIds;
+  }
+
+  function loadAppliedPromptEditIds() {
+    const ids = new Set();
+    try {
+      if (typeof localStorage === "undefined" || !localStorage || typeof localStorage.getItem !== "function") return ids;
+      const raw = localStorage.getItem(PROMPT_EDIT_APPLIED_KEY);
+      if (!raw) return ids;
+      const parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed)) return ids;
+      for (const item of parsed) {
+        if (typeof item !== "string") continue;
+        const id = item.trim();
+        if (!id || id.length > PROMPT_EDIT_ID_MAX) continue;
+        ids.add(id);
+      }
+      while (ids.size > PROMPT_EDIT_APPLIED_LIMIT) {
+        const oldest = ids.values().next().value;
+        ids.delete(oldest);
+      }
+    } catch {
+      return new Set();
+    }
+    return ids;
+  }
+
+  function saveAppliedPromptEditIds() {
+    try {
+      if (typeof localStorage === "undefined" || !localStorage || typeof localStorage.setItem !== "function") return;
+      const ids = appliedPromptEditSet();
+      while (ids.size > PROMPT_EDIT_APPLIED_LIMIT) {
+        const oldest = ids.values().next().value;
+        ids.delete(oldest);
+      }
+      localStorage.setItem(PROMPT_EDIT_APPLIED_KEY, JSON.stringify(Array.from(ids)));
+    } catch {}
+  }
+
+  function isPromptEditJsonObject(raw) {
+    try {
+      const obj = JSON.parse(raw);
+      return Boolean(obj) && typeof obj === "object" && !Array.isArray(obj);
+    } catch {
+      return false;
+    }
+  }
+
+  function findPromptEditBlocks(text) {
+    const blocks = [];
+    if (typeof text !== "string") return blocks;
+    if (!text.includes(PROMPT_EDIT_OPEN) || !text.includes(PROMPT_EDIT_CLOSE)) return blocks;
+    let from = 0;
+    while (from < text.length) {
+      const start = text.indexOf(PROMPT_EDIT_OPEN, from);
+      if (start < 0) break;
+      const contentStart = start + PROMPT_EDIT_OPEN.length;
+      const firstCloseIdx = text.indexOf(PROMPT_EDIT_CLOSE, contentStart);
+      if (firstCloseIdx < 0) break;
+      let chosenCloseIdx = -1;
+      let candidateCloseIdx = firstCloseIdx;
+      for (let attempt = 0; attempt < PROMPT_EDIT_CLOSE_MAX_CANDIDATES; attempt += 1) {
+        if (candidateCloseIdx < 0) break;
+        if (isPromptEditJsonObject(text.slice(contentStart, candidateCloseIdx))) {
+          chosenCloseIdx = candidateCloseIdx;
+          break;
+        }
+        candidateCloseIdx = text.indexOf(PROMPT_EDIT_CLOSE, candidateCloseIdx + PROMPT_EDIT_CLOSE.length);
+      }
+      if (chosenCloseIdx < 0) chosenCloseIdx = firstCloseIdx;
+      const end = chosenCloseIdx + PROMPT_EDIT_CLOSE.length;
+      blocks.push({ start, end, raw: text.slice(contentStart, chosenCloseIdx) });
+      from = end;
+    }
+    return blocks;
+  }
+
+  function extractPromptEditBlocks(text) {
+    return findPromptEditBlocks(text).map((block) => block.raw);
+  }
+
+  function parsePromptEditPayload(raw) {
+    let obj;
+    try {
+      obj = JSON.parse(raw);
+    } catch {
+      return { ok: false };
+    }
+    if (!obj || typeof obj !== "object" || Array.isArray(obj)) return { ok: false };
+    if (typeof obj.id !== "string") return { ok: false };
+    const id = obj.id.trim().slice(0, PROMPT_EDIT_ID_MAX);
+    if (!id) return { ok: false };
+    if (typeof obj.mode !== "string") return { ok: false };
+    const mode = obj.mode.trim();
+    if (!mode || !activeModeIds().includes(mode)) return { ok: false };
+    if (typeof obj.action !== "string") return { ok: false };
+    const action = obj.action.trim();
+    if (action !== "append" && action !== "prepend" && action !== "replace" && action !== "reset") {
+      return { ok: false };
+    }
+    let text = "";
+    if (action !== "reset") {
+      text = typeof obj.text === "string" ? obj.text : "";
+      if (text.length > PROMPT_EDIT_MAX_TEXT) return { ok: false };
+      if (!text.trim()) return { ok: false };
+    }
+    return { ok: true, id, mode, action, text };
+  }
+
+  function applyParsedPromptEdit(parsed) {
+    if (!parsed || !parsed.ok) return "skipped";
+    const ids = appliedPromptEditSet();
+    if (ids.has(parsed.id)) return "skipped";
+    let next = "";
+    if (parsed.action === "reset") {
+      delete config.prompts[parsed.mode];
+    } else {
+      const current = getPrompt(parsed.mode);
+      const text = parsed.text;
+      if (parsed.action === "append") {
+        const base = String(current || "").trim();
+        next = base + (base && text ? "\n\n" : "") + text;
+      } else if (parsed.action === "prepend") {
+        const base = String(current || "").trim();
+        next = text + (text && base ? "\n\n" : "") + base;
+      } else if (parsed.action === "replace") {
+        next = text;
+      } else {
+        return "skipped";
+      }
+      if (next === defaultPrompt(parsed.mode)) delete config.prompts[parsed.mode];
+      else config.prompts[parsed.mode] = next;
+    }
+    saveConfig();
+    ids.add(parsed.id);
+    while (ids.size > PROMPT_EDIT_APPLIED_LIMIT) {
+      const oldest = ids.values().next().value;
+      ids.delete(oldest);
+    }
+    saveAppliedPromptEditIds();
+    bridgeStats.promptEdits += 1;
+    try {
+      if (panelEl && typeof document !== "undefined" && document && typeof refreshUi === "function") refreshUi();
+    } catch {}
+    return "applied";
+  }
+
+  function applyPromptEditBlocks(text) {
+    const result = { applied: 0, skipped: 0, errors: 0 };
+    let blocks;
+    try {
+      blocks = extractPromptEditBlocks(text);
+    } catch {
+      result.errors += 1;
+      recordBridgeError();
+      return result;
+    }
+    for (const raw of blocks) {
+      const parsed = parsePromptEditPayload(raw);
+      if (!parsed.ok) {
+        result.errors += 1;
+        recordBridgeError();
+        continue;
+      }
+      let outcome;
+      try {
+        outcome = applyParsedPromptEdit(parsed);
+      } catch {
+        result.errors += 1;
+        recordBridgeError();
+        continue;
+      }
+      if (outcome === "applied") result.applied += 1;
+      else result.skipped += 1;
+    }
+    return result;
+  }
+
+  function joinAfterPromptEditRemoval(left, right) {
+    const leftHadBreak = /(?:\r?\n[ \t]*)+$/.test(left);
+    const rightHadBreak = /^(?:[ \t]*\r?\n)+/.test(right);
+    const trimmedLeft = left.replace(/(?:\r?\n[ \t]*)+$/, "");
+    const trimmedRight = right.replace(/^(?:[ \t]*\r?\n)+/, "");
+    if (!trimmedLeft) return trimmedRight;
+    if (!trimmedRight) return trimmedLeft;
+    if (leftHadBreak || rightHadBreak) return `${trimmedLeft}\n\n${trimmedRight}`;
+    return `${trimmedLeft}${trimmedRight}`;
+  }
+
+  function stripPromptEditBlocksFromString(value) {
+    if (typeof value !== "string") return value;
+    const blocks = findPromptEditBlocks(value);
+    if (!blocks.length) return value;
+    const segments = [];
+    let cursor = 0;
+    for (const block of blocks) {
+      segments.push(value.slice(cursor, block.start));
+      cursor = block.end;
+    }
+    segments.push(value.slice(cursor));
+    let next = segments[0];
+    for (let i = 1; i < segments.length; i += 1) {
+      next = joinAfterPromptEditRemoval(next, segments[i]);
+    }
+    const before = value.slice(0, blocks[0].start);
+    const after = value.slice(blocks[blocks.length - 1].end);
+    if (!before.trim()) {
+      const leading = next.match(/^[ \t\r\n]*/)[0];
+      if (leading.includes("\n") || leading.includes("\r")) {
+        const lastNewline = Math.max(leading.lastIndexOf("\n"), leading.lastIndexOf("\r"));
+        next = next.slice(lastNewline + 1);
+      } else if (leading) {
+        next = next.slice(leading.length);
+      }
+    }
+    if (!after.trim()) next = next.replace(/\s+$/, "");
+    if (!next.trim()) return "";
+    return next;
+  }
+
+  function processPromptEditIncoming(value, allowApply, context) {
+    const ctx = context || PROMPT_EDIT_NEUTRAL_CONTEXT;
+    if (typeof value === "string") {
+      if (!value.includes(PROMPT_EDIT_OPEN)) return value;
+      if (ctx.isUser) return value;
+      const blocks = findPromptEditBlocks(value);
+      if (!blocks.length) return value;
+      if (allowApply && ctx.isAssistant) applyPromptEditBlocks(value);
+      return stripPromptEditBlocksFromString(value);
+    }
+    if (Array.isArray(value)) {
+      let changed = false;
+      const next = value.map((item) => {
+        const out = processPromptEditIncoming(item, allowApply, ctx);
+        if (out !== item) changed = true;
+        return out;
+      });
+      return changed ? next : value;
+    }
+    if (value && typeof value === "object") {
+      let isUser = ctx.isUser;
+      let isAssistant = ctx.isAssistant;
+      const role = typeof value.role === "string" ? value.role.trim().toLowerCase() : "";
+      const createdByValues = [];
+      if (typeof value.createdBy === "string") createdByValues.push(value.createdBy.trim().toLowerCase());
+      if (typeof value.created_by === "string") createdByValues.push(value.created_by.trim().toLowerCase());
+      const typeValues = [];
+      if (typeof value.type === "string") typeValues.push(value.type.trim().toLowerCase());
+      if (typeof value.kind === "string") typeValues.push(value.kind.trim().toLowerCase());
+      const nonProse =
+        role === "tool" ||
+        role === "function" ||
+        role === "system" ||
+        role === "developer" ||
+        createdByValues.some((v) => v === "tool" || v === "function" || v === "system") ||
+        typeValues.some((t) => PROMPT_EDIT_NON_PROSE_TYPE_RE.test(t));
+      if (nonProse) {
+        isUser = false;
+        isAssistant = false;
+      } else {
+        if (role === "user" || role === "human" || createdByValues.includes("user")) isUser = true;
+        if (typeValues.some((t) => /user[-_.\s]?(message|msg)/.test(t))) isUser = true;
+        if (role === "assistant" || role === "agent" || role === "model") isAssistant = true;
+        if (createdByValues.includes("agent") || createdByValues.includes("assistant")) isAssistant = true;
+        if (typeValues.some((t) => PROMPT_EDIT_ASSISTANT_TYPE_RE.test(t))) isAssistant = true;
+      }
+      const nextCtx = { isUser, isAssistant };
+      let changed = false;
+      const next = {};
+      for (const [key, entry] of Object.entries(value)) {
+        const childCtx = PROMPT_EDIT_RESET_KEYS.has(String(key).toLowerCase())
+          ? PROMPT_EDIT_NEUTRAL_CONTEXT
+          : nextCtx;
+        const out = processPromptEditIncoming(entry, allowApply, childCtx);
+        if (out !== entry) changed = true;
+        next[key] = out;
+      }
+      return changed ? next : value;
+    }
+    return value;
+  }
+
   function transformIncomingWsFrame(data) {
     if (typeof data !== "string") return data;
-    if (!data.includes(MODE_INSTRUCTION_CLOSE)) return data;
+    const hasModeInstruction = data.includes(MODE_INSTRUCTION_CLOSE);
+    const hasPromptEdit = data.includes(PROMPT_EDIT_OPEN) && data.includes(PROMPT_EDIT_CLOSE);
+    if (!hasModeInstruction && !hasPromptEdit) return data;
     let root;
     try {
       root = JSON.parse(data);
@@ -3134,11 +3474,13 @@
       recordBridgeError();
       return data;
     }
-    const stripped = stripModeInstructionDeep(root);
-    if (stripped === root) return data;
+    let next = root;
+    if (hasPromptEdit) next = processPromptEditIncoming(next, true);
+    if (hasModeInstruction) next = stripModeInstructionDeep(next);
+    if (next === root) return data;
     let serialized;
     try {
-      serialized = JSON.stringify(stripped);
+      serialized = JSON.stringify(next);
     } catch {
       recordBridgeError();
       return data;
@@ -3537,17 +3879,22 @@
   let httpBridgeInstalled = false;
 
   function stripModeInstructionsFromJsonText(text) {
-    if (typeof text !== "string" || !text.includes(MODE_INSTRUCTION_CLOSE)) return null;
+    if (typeof text !== "string") return null;
+    const hasModeInstruction = text.includes(MODE_INSTRUCTION_CLOSE);
+    const hasPromptEdit = text.includes(PROMPT_EDIT_OPEN) && text.includes(PROMPT_EDIT_CLOSE);
+    if (!hasModeInstruction && !hasPromptEdit) return null;
     let root;
     try {
       root = JSON.parse(text);
     } catch {
       return null;
     }
-    const stripped = stripModeInstructionDeep(root);
-    if (stripped === root) return null;
+    let next = root;
+    if (hasPromptEdit) next = processPromptEditIncoming(next, false);
+    if (hasModeInstruction) next = stripModeInstructionDeep(next);
+    if (next === root) return null;
     try {
-      return JSON.stringify(stripped);
+      return JSON.stringify(next);
     } catch {
       return null;
     }
@@ -3589,7 +3936,9 @@
             if (!contentTypeLower.includes("json")) return response;
             if (typeof response.clone !== "function" || typeof response.text !== "function") return response;
             const text = await response.clone().text();
-            if (!text.includes(MODE_INSTRUCTION_CLOSE)) return response;
+            const hasModeInstruction = text.includes(MODE_INSTRUCTION_CLOSE);
+            const hasPromptEdit = text.includes(PROMPT_EDIT_OPEN) && text.includes(PROMPT_EDIT_CLOSE);
+            if (!hasModeInstruction && !hasPromptEdit) return response;
             const nextBody = stripModeInstructionsFromJsonText(text);
             if (nextBody === null) return response;
             const ResponseCtor =
@@ -4240,6 +4589,7 @@
       ["injected", "bridgeInjected"],
       ["strippedWs", "bridgeStrippedWs"],
       ["strippedHttp", "bridgeStrippedHttp"],
+      ["promptEdits", "bridgePromptEdits"],
       ["errors", "bridgeErrors"],
     ];
     for (const [key] of statKeys) {
@@ -5248,6 +5598,7 @@
       ["injected", "bridgeInjected"],
       ["strippedWs", "bridgeStrippedWs"],
       ["strippedHttp", "bridgeStrippedHttp"],
+      ["promptEdits", "bridgePromptEdits"],
       ["errors", "bridgeErrors"],
     ];
     for (const [statKey, labelKey] of statDefs) {
@@ -6256,6 +6607,9 @@
     withModeInstruction,
     transformOutgoingWsFrame,
     transformIncomingWsFrame,
+    extractPromptEditBlocks,
+    applyPromptEditBlocks,
+    promptEditDirective,
     modeForText,
     delegationModelLines,
     subagentEntriesFor,

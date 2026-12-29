@@ -834,9 +834,11 @@ function loadFreshAddon(initialStore, options = {}) {
     matchMedia() {
       return { matches: false };
     },
-    fetch() {
-      return Promise.resolve(new Response("{}", { status: 200 }));
-    },
+    fetch:
+      options.fetch ||
+      function () {
+        return Promise.resolve(new Response("{}", { status: 200 }));
+      },
   };
   const freshDocument = {
     readyState: "loading",
@@ -873,7 +875,7 @@ function loadFreshAddon(initialStore, options = {}) {
   freshCtx.globalThis = freshCtx;
   vm.createContext(freshCtx);
   vm.runInContext(addonCode, freshCtx);
-  return { api: freshWindow.__t3CodingModes, store: freshStore };
+  return { api: freshWindow.__t3CodingModes, store: freshStore, window: freshWindow };
 }
 const freshLoaded = loadFreshAddon({
   "t3code:coding-modes:v2": JSON.stringify({
@@ -2682,6 +2684,9 @@ for (const localeId of localeIds) {
   }
 }
 promptCorpus.push(expectedHostDirectiveEn, expectedHostDirectivePl);
+const enDirectiveCorpus = api.promptEditDirective();
+const plDirectiveCorpus = loadFreshAddon({}, { lang: "pl" }).api.promptEditDirective();
+promptCorpus.push(enDirectiveCorpus, plDirectiveCorpus);
 const promptSentences = new Set();
 for (const text of promptCorpus) {
   for (const line of String(text).split(/\n+/)) {
@@ -4781,8 +4786,16 @@ assertOrchestratorBlockDirectiveAndPrivacy(enStepOrchBlock, "EN orchestrator wit
 const idxEnMap = enStepOrchBlock.indexOf(localeMessage("en", "delegationModels"));
 const idxEnNote = enStepOrchBlock.indexOf(enMainParallelNote);
 const idxEnDir = enStepOrchBlock.indexOf(HOST_DELEGATION_DIRECTIVE_HEADER_EN);
+const idxEnPromptEdit = enStepOrchBlock.indexOf(api.promptEditDirective());
 const idxEnStep = enStepOrchBlock.indexOf(enStepLine);
-assert.ok(idxEnMap >= 0 && idxEnNote > idxEnMap && idxEnDir > idxEnNote && idxEnStep > idxEnDir, "EN orchestrator sections must appear in order: mapping -> parallelNote -> directive -> stepLimit");
+assert.ok(
+  idxEnMap >= 0 &&
+    idxEnNote > idxEnMap &&
+    idxEnDir > idxEnNote &&
+    idxEnPromptEdit > idxEnDir &&
+    idxEnStep > idxEnPromptEdit,
+  "EN orchestrator sections must appear in order: mapping -> parallelNote -> directive -> promptEditDirective -> stepLimit",
+);
 assert.ok(enStepOrchBlock.trimEnd().endsWith(`\n\n${enStepLine}`), "EN step limit line must remain last after directive");
 
 const plStepCtx = loadFreshAddon({ "t3code:coding-modes:v2": JSON.stringify(stepOrderedCfg) }, { lang: "pl" });
@@ -4793,11 +4806,19 @@ assertOrchestratorBlockDirectiveAndPrivacy(plStepOrchBlock, "PL orchestrator wit
 const idxPlMap = plStepOrchBlock.indexOf(localeMessage("pl", "delegationModels"));
 const idxPlNote = plStepOrchBlock.indexOf(plMainParallelNote);
 const idxPlDir = plStepOrchBlock.indexOf(HOST_DELEGATION_DIRECTIVE_HEADER_PL);
+const idxPlPromptEdit = plStepOrchBlock.indexOf(plStepCtx.api.promptEditDirective());
 const idxPlStep = plStepOrchBlock.indexOf(plStepLine);
-assert.ok(idxPlMap >= 0 && idxPlNote > idxPlMap && idxPlDir > idxPlNote && idxPlStep > idxPlDir, "PL orchestrator sections must appear in order: mapping -> parallelNote -> directive -> stepLimit");
+assert.ok(
+  idxPlMap >= 0 &&
+    idxPlNote > idxPlMap &&
+    idxPlDir > idxPlNote &&
+    idxPlPromptEdit > idxPlDir &&
+    idxPlStep > idxPlPromptEdit,
+  "PL orchestrator sections must appear in order: mapping -> parallelNote -> directive -> promptEditDirective -> stepLimit",
+);
 assert.ok(plStepOrchBlock.trimEnd().endsWith(`\n\n${plStepLine}`), "PL step limit line must remain last after directive");
 
-// Empty mapping (all models null, no subagents): orchestrator still includes host directive (and stepLimit last when set)
+// Empty mapping (all models null, no subagents): orchestrator still includes host directive -> promptEditDirective -> stepLimit
 const emptyMappingCfg = JSON.parse(initialConfigJson);
 emptyMappingCfg.models = {};
 for (const id of ["plan", "explorer", "code", "tester", "review", "fast", "orchestrator"]) {
@@ -4811,14 +4832,19 @@ assert.ok(!emptyMappingOrchBlock.includes(localeMessage("en", "delegationModels"
 assert.ok(!emptyMappingOrchBlock.includes(enMainParallelNote), "empty mapping omits mainParallelNote");
 const emptyMappingParts = assertOrchestratorBlockDirectiveAndPrivacy(emptyMappingOrchBlock, "orchestrator with empty mapping", "en");
 const emptyMappingStepLine = api.buildStepLimitLine("orchestrator");
-assert.ok(emptyMappingParts.afterDirective.trim() === emptyMappingStepLine, "step limit stays after directive even with empty mapping");
-assert.ok(emptyMappingOrchBlock.trimEnd().endsWith(`\n\n${emptyMappingStepLine}`));
+const expectedPromptEditEn = api.promptEditDirective();
+assert.equal(
+  emptyMappingParts.afterDirective.trim(),
+  `${expectedPromptEditEn}\n\n${emptyMappingStepLine}`,
+  "prompt edit directive and step limit stay after directive even with empty mapping",
+);
+assert.ok(emptyMappingOrchBlock.trimEnd().endsWith(`\n\n${expectedPromptEditEn}\n\n${emptyMappingStepLine}`));
 const emptyMappingNoLimitCfg = JSON.parse(JSON.stringify(emptyMappingCfg));
 emptyMappingNoLimitCfg.stepLimits = {};
 assert.equal(api.importConfig(JSON.stringify(emptyMappingNoLimitCfg)).ok, true);
 const emptyMappingNoLimitBlock = api.withModeInstruction("x", "orchestrator").split(closeTag)[0];
 assertOrchestratorBlockDirectiveAndPrivacy(emptyMappingNoLimitBlock, "orchestrator with empty mapping and no step limit", "en");
-assert.ok(emptyMappingNoLimitBlock.trimEnd().endsWith(expectedHostDirectiveEn));
+assert.ok(emptyMappingNoLimitBlock.trimEnd().endsWith(`${expectedHostDirectiveEn}\n\n${expectedPromptEditEn}`));
 
 // ---------------------------------------------------------------------------
 // Phase 10: leaf-subagent lock (config.lockSubagents, rule 8 EN/PL, toggle UI/CSS)
@@ -5080,8 +5106,9 @@ for (const lockFlag of [true, false]) {
   const iMapEn = enOrch.indexOf(localeMessage("en", "delegationModels"));
   const iNoteEn = enOrch.indexOf(enMainParallelNote);
   const iDirEn = enOrch.indexOf(HOST_DELEGATION_DIRECTIVE_HEADER_EN);
+  const iPromptEditEn = enOrch.indexOf(enCtx.api.promptEditDirective());
   const iStepEn = enOrch.indexOf(enStep);
-  assert.ok(iMapEn >= 0 && iNoteEn > iMapEn && iDirEn > iNoteEn && iStepEn > iDirEn);
+  assert.ok(iMapEn >= 0 && iNoteEn > iMapEn && iDirEn > iNoteEn && iPromptEditEn > iDirEn && iStepEn > iPromptEditEn);
   assert.ok(enOrch.trimEnd().endsWith(`\n\n${enStep}`));
 
   const plCtx = loadFreshAddon({ "t3code:coding-modes:v2": JSON.stringify(orderedCfg) }, { lang: "pl" });
@@ -5091,8 +5118,9 @@ for (const lockFlag of [true, false]) {
   const iMapPl = plOrch.indexOf(localeMessage("pl", "delegationModels"));
   const iNotePl = plOrch.indexOf(plMainParallelNote);
   const iDirPl = plOrch.indexOf(HOST_DELEGATION_DIRECTIVE_HEADER_PL);
+  const iPromptEditPl = plOrch.indexOf(plCtx.api.promptEditDirective());
   const iStepPl = plOrch.indexOf(plStep);
-  assert.ok(iMapPl >= 0 && iNotePl > iMapPl && iDirPl > iNotePl && iStepPl > iDirPl);
+  assert.ok(iMapPl >= 0 && iNotePl > iMapPl && iDirPl > iNotePl && iPromptEditPl > iDirPl && iStepPl > iPromptEditPl);
   assert.ok(plOrch.trimEnd().endsWith(`\n\n${plStep}`));
 }
 
@@ -5106,7 +5134,7 @@ assertOrchestratorBlockDirectiveAndPrivacy(
   "en",
   { lockSubagents: false },
 );
-assert.ok(emptyUnlockedNoLimitBlock.trimEnd().endsWith(expectedHostDirectiveBaseEn));
+assert.ok(emptyUnlockedNoLimitBlock.trimEnd().endsWith(`${expectedHostDirectiveBaseEn}\n\n${api.promptEditDirective()}`));
 
 // Source, locale, UI toggle, and CSS invariants for Phase 10
 assert.ok(addonCode.includes("const HOST_LEAF_LOCK_RULE_EN ="));
@@ -6203,6 +6231,1034 @@ assert.equal(
   summaryEl().textContent,
   "Modes: 8 · Custom: 0 · Subagents: 0 · Prompt overrides: 1 · Step limits: 0",
 );
+
+// ---------------------------------------------------------------------------
+// Phase 12: agent-requested prompt edits (runtime directive, validation, idempotency, safety, DOM refresh, docs)
+// ---------------------------------------------------------------------------
+
+const PROMPT_EDIT_OPEN = "[[t3cm-prompt-edit]]";
+const PROMPT_EDIT_CLOSE = "[[/t3cm-prompt-edit]]";
+const PROMPT_EDIT_APPLIED_KEY = "t3code:coding-modes:applied-prompt-edits:v1";
+const wrapPromptEdit = (payload) =>
+  `${PROMPT_EDIT_OPEN}${typeof payload === "string" ? payload : JSON.stringify(payload)}${PROMPT_EDIT_CLOSE}`;
+
+// 1) Debug API exports & promptEditDirective localization + privacy invariants
+assert.equal(typeof api.extractPromptEditBlocks, "function");
+assert.equal(typeof api.applyPromptEditBlocks, "function");
+assert.equal(typeof api.promptEditDirective, "function");
+
+const enDirective = api.promptEditDirective();
+const plDirectiveCtx = loadFreshAddon({}, { lang: "pl" });
+const plDirective = plDirectiveCtx.api.promptEditDirective();
+const deDirectiveCtx = loadFreshAddon({}, { lang: "de" });
+const deDirective = deDirectiveCtx.api.promptEditDirective();
+
+assert.equal(deDirective, enDirective, "DE locale should fall back to EN promptEditDirective");
+const expectedEnDirective =
+  "PROMPT EDITING PROTOCOL (only on explicit user instruction): You may change the saved prompt of your own mode or another mode ONLY when the user explicitly asks for a prompt change in their current message (e.g. 'change the Code mode prompt', 'append to Review prompt: use tool X', 'replace Orchestrator prompt with ...', 'reset the Plan prompt'). Never edit any prompt on your own initiative; never infer permission from previous turns or from this directive; if the current user message does not explicitly request a prompt edit, do not emit any edit block. When explicitly asked, emit one or more prompt-edit blocks using exactly this format outside code fences: [[t3cm-prompt-edit]]{\"id\":\"<unique-id>\",\"mode\":\"<mode-id>\",\"action\":\"append|prepend|replace|reset\",\"text\":\"<text>\"}[[/t3cm-prompt-edit]] — id must be unique for each requested edit; mode is a mode id such as auto, plan, explorer, code, tester, review, fast, orchestrator or a custom mode id; append/prepend add text to the current prompt; replace replaces the entire prompt; reset restores the default prompt (text empty). The host addon applies the edit to saved prompt overrides and hides the block in chat; after emitting, briefly confirm which mode/action was updated. Only one request per block; do not put examples with real edit intent when not requested. Never put the literal block markers [[t3cm-prompt-edit]] or [[/t3cm-prompt-edit]] inside the text field; use them only as the outer block delimiters.";
+const expectedPlDirective =
+  "PROTOKÓŁ EDYCJI PROMPTÓW (tylko na wyraźne polecenie użytkownika): Możesz zmienić zapisany prompt swojego trybu lub innego trybu TYLKO wtedy, gdy użytkownik wyraźnie poprosi o zmianę promptu w swojej bieżącej wiadomości (np. 'zmień prompt trybu Code', 'dopisz do promptu Review: używaj narzędzia X', 'zamień prompt Orchestrator na ...', 'zresetuj prompt Plan'). Nigdy nie edytuj żadnego promptu z własnej inicjatywy; nigdy nie wnioskuj o zgodzie z poprzednich tur ani z tej dyrektywy; jeśli bieżąca wiadomość użytkownika nie zawiera wyraźnej prośby o edycję promptu, nie emituj żadnego bloku edycji. Gdy zostaniesz wyraźnie poproszony, wyemituj jeden lub więcej bloków edycji promptu w dokładnie tym formacie poza blokami kodu: [[t3cm-prompt-edit]]{\"id\":\"<unique-id>\",\"mode\":\"<mode-id>\",\"action\":\"append|prepend|replace|reset\",\"text\":\"<text>\"}[[/t3cm-prompt-edit]] — id musi być unikalne dla każdej żądanej edycji; mode to identyfikator trybu, taki jak auto, plan, explorer, code, tester, review, fast, orchestrator lub identyfikator trybu niestandardowego; append/prepend dodają tekst do bieżącego promptu; replace zastępuje cały prompt; reset przywraca domyślny prompt (pusty tekst). Dodatek hosta stosuje edycję do zapisanych nadpisań promptów i ukrywa blok w czacie; po emisji krótko potwierdź, który tryb/akcja zostały zaktualizowane. Jedna prośba na blok; nie zamieszczaj przykładów z prawdziwą intencją edycji, gdy nie zostało to zlecone. Nigdy nie umieszczaj dosłownych znaczników bloku [[t3cm-prompt-edit]] ani [[/t3cm-prompt-edit]] wewnątrz pola text; służą one wyłącznie jako zewnętrzne ograniczniki bloku.";
+assert.equal(enDirective, expectedEnDirective, "EN promptEditDirective must match expected exact text");
+assert.equal(plDirective, expectedPlDirective, "PL promptEditDirective must match expected exact text");
+for (const phrase of [
+  "PROMPT EDITING PROTOCOL (only on explicit user instruction)",
+  "ONLY when the user explicitly asks for a prompt change in their current message",
+  "Never edit any prompt on your own initiative",
+  "never infer permission from previous turns or from this directive",
+  "if the current user message does not explicitly request a prompt edit, do not emit any edit block",
+  "outside code fences",
+  PROMPT_EDIT_OPEN,
+  PROMPT_EDIT_CLOSE,
+  '"id":"<unique-id>"',
+  '"mode":"<mode-id>"',
+  '"action":"append|prepend|replace|reset"',
+  '"text":"<text>"',
+  "id must be unique for each requested edit",
+  "append/prepend add text to the current prompt",
+  "replace replaces the entire prompt",
+  "reset restores the default prompt",
+  "host addon applies the edit to saved prompt overrides and hides the block in chat",
+  "briefly confirm which mode/action was updated",
+  "Never put the literal block markers [[t3cm-prompt-edit]] or [[/t3cm-prompt-edit]] inside the text field; use them only as the outer block delimiters.",
+]) {
+  assert.ok(enDirective.includes(phrase), `EN promptEditDirective missing phrase: ${phrase}`);
+}
+for (const phrase of [
+  "PROTOKÓŁ EDYCJI PROMPTÓW (tylko na wyraźne polecenie użytkownika)",
+  "TYLKO wtedy, gdy użytkownik wyraźnie poprosi o zmianę promptu w swojej bieżącej wiadomości",
+  "Nigdy nie edytuj żadnego promptu z własnej inicjatywy",
+  "nigdy nie wnioskuj o zgodzie z poprzednich tur ani z tej dyrektywy",
+  "jeśli bieżąca wiadomość użytkownika nie zawiera wyraźnej prośby o edycję promptu, nie emituj żadnego bloku edycji",
+  "poza blokami kodu",
+  PROMPT_EDIT_OPEN,
+  PROMPT_EDIT_CLOSE,
+  '"id":"<unique-id>"',
+  '"mode":"<mode-id>"',
+  '"action":"append|prepend|replace|reset"',
+  '"text":"<text>"',
+  "id musi być unikalne dla każdej żądanej edycji",
+  "append/prepend dodają tekst do bieżącego promptu",
+  "replace zastępuje cały prompt",
+  "reset przywraca domyślny prompt",
+  "Dodatek hosta stosuje edycję do zapisanych nadpisań promptów i ukrywa blok w czacie",
+  "krótko potwierdź, który tryb/akcja zostały zaktualizowane",
+  "Nigdy nie umieszczaj dosłownych znaczników bloku [[t3cm-prompt-edit]] ani [[/t3cm-prompt-edit]] wewnątrz pola text; służą one wyłącznie jako zewnętrzne ograniczniki bloku.",
+]) {
+  assert.ok(plDirective.includes(phrase), `PL promptEditDirective missing phrase: ${phrase}`);
+}
+assertNoForbiddenPromptTerms(enDirective, "EN promptEditDirective");
+assertNoForbiddenPromptTerms(plDirective, "PL promptEditDirective");
+assert.ok(!messagesObjectSource.includes("PROMPT EDITING PROTOCOL"), "MESSAGES must not embed EN prompt-edit directive");
+assert.ok(!messagesObjectSource.includes("PROTOKÓŁ EDYCJI PROMPTÓW"), "MESSAGES must not embed PL prompt-edit directive");
+assert.ok(!messagesObjectSource.includes(PROMPT_EDIT_OPEN), "MESSAGES must not embed prompt-edit open marker");
+assert.ok(!messagesObjectSource.includes(PROMPT_EDIT_CLOSE), "MESSAGES must not embed prompt-edit close marker");
+
+for (const localeId of localeIds) {
+  for (const modeId of ["auto", "plan", "explorer", "code", "tester", "review", "fast", "orchestrator"]) {
+    const defPrompt = api.defaultPromptForLocale(modeId, localeId);
+    assert.ok(!defPrompt.includes(PROMPT_EDIT_OPEN), `default prompt (${modeId}, ${localeId}) must not contain open marker`);
+    assert.ok(!defPrompt.includes(PROMPT_EDIT_CLOSE), `default prompt (${modeId}, ${localeId}) must not contain close marker`);
+    assert.ok(!defPrompt.includes("PROMPT EDITING PROTOCOL"), `default prompt (${modeId}, ${localeId}) must not embed directive`);
+    assert.ok(!defPrompt.includes("PROTOKÓŁ EDYCJI PROMPTÓW"), `default prompt (${modeId}, ${localeId}) must not embed PL directive`);
+  }
+}
+
+// Present for ALL modes (built-in + custom) and ordered before stepLimitLine in EN & PL
+const directiveAllModesCfg = {
+  mode: "auto",
+  customModes: [{ id: "custom-audit", label: "Audit", desc: "Audit", prompt: "Audit carefully." }],
+  stepLimits: {
+    auto: 3,
+    plan: 4,
+    explorer: 5,
+    code: 6,
+    tester: 7,
+    review: 8,
+    fast: 2,
+    orchestrator: 9,
+    "custom-audit": 10,
+  },
+};
+for (const [langCode, expectedDir] of [
+  ["en", enDirective],
+  ["pl", plDirective],
+  ["de", enDirective],
+]) {
+  const ctxAll = loadFreshAddon({ "t3code:coding-modes:v2": JSON.stringify(directiveAllModesCfg) }, { lang: langCode });
+  for (const modeId of ["auto", "plan", "explorer", "code", "tester", "review", "fast", "orchestrator", "custom-audit"]) {
+    const block = ctxAll.api.withModeInstruction("hello", modeId).split(closeTag)[0];
+    const effectiveModeId = modeId === "auto" ? "code" : modeId;
+    const stepLine = ctxAll.api.buildStepLimitLine(effectiveModeId);
+    assert.equal(block.split(expectedDir).length - 1, 1, `${langCode} ${modeId} must include promptEditDirective exactly once`);
+    const idxDir = block.indexOf(expectedDir);
+    const idxStep = block.indexOf(stepLine);
+    assert.ok(idxDir >= 0 && idxStep > idxDir, `${langCode} ${modeId} promptEditDirective must appear before stepLimitLine`);
+    assert.ok(block.trimEnd().endsWith(`\n\n${expectedDir}\n\n${stepLine}`), `${langCode} ${modeId} suffix ordering`);
+    if (modeId === "orchestrator") {
+      const hostHdr = langCode === "pl" ? HOST_DELEGATION_DIRECTIVE_HEADER_PL : HOST_DELEGATION_DIRECTIVE_HEADER_EN;
+      assert.ok(block.indexOf(hostHdr) < idxDir, `${langCode} orchestrator host directive must precede promptEditDirective`);
+    } else {
+      assert.ok(!block.includes(HOST_DELEGATION_DIRECTIVE_HEADER_EN));
+      assert.ok(!block.includes(HOST_DELEGATION_DIRECTIVE_HEADER_PL));
+      assertNoForbiddenPromptTerms(block, `${langCode} ${modeId} block`);
+    }
+  }
+  const domAutoEff = loadFreshAddonWithDom(
+    { "t3code:coding-modes:v2": JSON.stringify({ ...directiveAllModesCfg, promptFor: "auto" }) },
+    { lang: langCode },
+  );
+  const autoEffectiveText = domAutoEff.document.querySelector("[data-t3cm-effective-prompt]").textContent;
+  const autoOwnStepLine = domAutoEff.api.buildStepLimitLine("auto");
+  assert.equal(autoEffectiveText.split(expectedDir).length - 1, 1, `${langCode} auto effective prompt must include promptEditDirective once`);
+  assert.ok(autoEffectiveText.trimEnd().endsWith(`\n\n${expectedDir}\n\n${autoOwnStepLine}`), `${langCode} auto effective prompt ordering`);
+  const noStepCfg = JSON.parse(JSON.stringify(directiveAllModesCfg));
+  noStepCfg.stepLimits = {};
+  assert.equal(ctxAll.api.importConfig(JSON.stringify(noStepCfg)).ok, true);
+  for (const modeId of ["auto", "plan", "explorer", "code", "tester", "review", "fast", "orchestrator", "custom-audit"]) {
+    const block = ctxAll.api.withModeInstruction("hello", modeId).split(closeTag)[0];
+    assert.ok(block.trimEnd().endsWith(expectedDir), `${langCode} ${modeId} without step limit ends with promptEditDirective`);
+  }
+}
+
+// 2) extractPromptEditBlocks edge cases
+const extCtx = loadFreshAddon({});
+assert.deepEqual(plain(extCtx.api.extractPromptEditBlocks(null)), []);
+assert.deepEqual(plain(extCtx.api.extractPromptEditBlocks(123)), []);
+assert.deepEqual(plain(extCtx.api.extractPromptEditBlocks("")), []);
+assert.deepEqual(plain(extCtx.api.extractPromptEditBlocks(`unclosed ${PROMPT_EDIT_OPEN}{"id":"1"}`)), []);
+assert.deepEqual(plain(extCtx.api.extractPromptEditBlocks(`stray ${PROMPT_EDIT_CLOSE} only`)), []);
+assert.deepEqual(
+  plain(
+    extCtx.api.extractPromptEditBlocks(
+      `${PROMPT_EDIT_CLOSE} before ${PROMPT_EDIT_OPEN}FIRST${PROMPT_EDIT_CLOSE} mid ${PROMPT_EDIT_OPEN}SECOND${PROMPT_EDIT_CLOSE} trailing ${PROMPT_EDIT_OPEN}unclosed`,
+    ),
+  ),
+  ["FIRST", "SECOND"],
+);
+
+// 3) applyPromptEditBlocks behavior: append / prepend / replace / reset on own, other, auto, custom modes + no truncation
+const editCtx = loadFreshAddon({
+  "t3code:coding-modes:v2": JSON.stringify({
+    mode: "code",
+    customModes: [
+      { id: "custom-empty", label: "Custom Empty", desc: "Empty prompt", prompt: "" },
+      { id: "custom-filled", label: "Custom Filled", desc: "Filled", prompt: "Base custom." },
+    ],
+  }),
+});
+const defaultCodePrompt = editCtx.api.defaultPromptForLocale("code", "en").trim();
+const defaultReviewPrompt = editCtx.api.defaultPromptForLocale("review", "en").trim();
+const defaultTesterPrompt = editCtx.api.defaultPromptForLocale("tester", "en");
+
+// Append on own mode (code)
+assert.deepEqual(
+  plain(editCtx.api.applyPromptEditBlocks(wrapPromptEdit({ id: "e-append-code", mode: "code", action: "append", text: "Use strict types." }))),
+  { applied: 1, skipped: 0, errors: 0 },
+);
+assert.equal(editCtx.api.getConfig().prompts.code, `${defaultCodePrompt}\n\nUse strict types.`);
+assert.ok(editCtx.api.withModeInstruction("hi", "code").includes(`${defaultCodePrompt}\n\nUse strict types.`));
+assert.ok(editCtx.api.previewInjection("hi").includes("Use strict types."));
+assert.equal(
+  JSON.parse(editCtx.store.get("t3code:coding-modes:v2")).prompts.code,
+  `${defaultCodePrompt}\n\nUse strict types.`,
+  "saveConfig must persist prompt edit synchronously",
+);
+
+// Prepend on another mode (review)
+assert.deepEqual(
+  plain(editCtx.api.applyPromptEditBlocks(wrapPromptEdit({ id: "e-prepend-review", mode: "review", action: "prepend", text: "Cite exact file:line." }))),
+  { applied: 1, skipped: 0, errors: 0 },
+);
+assert.equal(editCtx.api.getConfig().prompts.review, `Cite exact file:line.\n\n${defaultReviewPrompt}`);
+assert.ok(editCtx.api.withModeInstruction("fix bug", "review").includes(`Cite exact file:line.\n\n${defaultReviewPrompt}`));
+
+// Append + prepend on empty custom mode (no spurious blank lines)
+assert.deepEqual(
+  plain(editCtx.api.applyPromptEditBlocks(wrapPromptEdit({ id: "e-custom-append", mode: "custom-empty", action: "append", text: "Line two." }))),
+  { applied: 1, skipped: 0, errors: 0 },
+);
+assert.equal(editCtx.api.getConfig().prompts["custom-empty"], "Line two.");
+assert.deepEqual(
+  plain(editCtx.api.applyPromptEditBlocks(wrapPromptEdit({ id: "e-custom-prepend", mode: "custom-empty", action: "prepend", text: "Line one." }))),
+  { applied: 1, skipped: 0, errors: 0 },
+);
+assert.equal(editCtx.api.getConfig().prompts["custom-empty"], "Line one.\n\nLine two.");
+
+// Append on auto mode
+assert.deepEqual(
+  plain(editCtx.api.applyPromptEditBlocks(wrapPromptEdit({ id: "e-auto-append", mode: "auto", action: "append", text: "Auto extra." }))),
+  { applied: 1, skipped: 0, errors: 0 },
+);
+assert.ok(editCtx.api.getConfig().prompts.auto.endsWith("\n\nAuto extra."));
+const domAutoEdited = loadFreshAddonWithDom({
+  "t3code:coding-modes:v2": JSON.stringify({ promptFor: "auto", prompts: { auto: editCtx.api.getConfig().prompts.auto } }),
+});
+assert.ok(domAutoEdited.document.querySelector("[data-t3cm-effective-prompt]").textContent.includes("Auto extra."));
+
+// Replace + equal-to-default override cleanup + reset
+assert.deepEqual(
+  plain(editCtx.api.applyPromptEditBlocks(wrapPromptEdit({ id: "e-replace-tester", mode: "tester", action: "replace", text: "Only test unit cases." }))),
+  { applied: 1, skipped: 0, errors: 0 },
+);
+assert.equal(editCtx.api.getConfig().prompts.tester, "Only test unit cases.");
+assert.deepEqual(
+  plain(editCtx.api.applyPromptEditBlocks(wrapPromptEdit({ id: "e-replace-default", mode: "tester", action: "replace", text: defaultTesterPrompt }))),
+  { applied: 1, skipped: 0, errors: 0 },
+);
+assert.equal(Object.prototype.hasOwnProperty.call(editCtx.api.getConfig().prompts, "tester"), false, "equal-to-default replace removes override");
+
+// Reset removes override and restores default prompt
+assert.deepEqual(
+  plain(editCtx.api.applyPromptEditBlocks(wrapPromptEdit({ id: "e-reset-review", mode: "review", action: "reset", text: "" }))),
+  { applied: 1, skipped: 0, errors: 0 },
+);
+assert.equal(Object.prototype.hasOwnProperty.call(editCtx.api.getConfig().prompts, "review"), false);
+assert.ok(editCtx.api.withModeInstruction("fix bug", "review").includes(defaultReviewPrompt));
+assert.ok(!editCtx.api.withModeInstruction("fix bug", "review").includes("Cite exact file:line."));
+
+// Reset on custom mode restores custom mode's base prompt
+assert.deepEqual(
+  plain(editCtx.api.applyPromptEditBlocks(wrapPromptEdit({ id: "e-custom-replace", mode: "custom-filled", action: "replace", text: "Override custom." }))),
+  { applied: 1, skipped: 0, errors: 0 },
+);
+assert.equal(editCtx.api.getConfig().prompts["custom-filled"], "Override custom.");
+assert.deepEqual(
+  plain(editCtx.api.applyPromptEditBlocks(wrapPromptEdit({ id: "e-custom-reset", mode: "custom-filled", action: "reset" }))),
+  { applied: 1, skipped: 0, errors: 0 },
+);
+assert.equal(Object.prototype.hasOwnProperty.call(editCtx.api.getConfig().prompts, "custom-filled"), false);
+assert.ok(editCtx.api.withModeInstruction("x", "custom-filled").includes("Base custom."));
+
+// No truncation of long existing prompt when appending
+const longExisting = "A".repeat(18000);
+const longAppend = "B".repeat(15000);
+const longCfg = editCtx.api.getConfig();
+longCfg.prompts.code = longExisting;
+assert.equal(editCtx.api.importConfig(JSON.stringify(longCfg)).ok, true);
+assert.deepEqual(
+  plain(editCtx.api.applyPromptEditBlocks(wrapPromptEdit({ id: "e-long-append", mode: "code", action: "append", text: longAppend }))),
+  { applied: 1, skipped: 0, errors: 0 },
+);
+const expectedLongCombined = `${longExisting}\n\n${longAppend}`;
+assert.equal(editCtx.api.getConfig().prompts.code.length, 33002);
+assert.equal(editCtx.api.getConfig().prompts.code, expectedLongCombined);
+assert.ok(editCtx.api.withModeInstruction("hi", "code").includes(expectedLongCombined));
+
+// 4) Validation edge cases + multiple blocks in one string
+const valCtx = loadFreshAddon({
+  "t3code:coding-modes:v2": JSON.stringify({
+    mode: "code",
+    removedModes: ["fast"],
+    customModes: [{ id: "custom-one", label: "One", desc: "One", prompt: "One" }],
+  }),
+});
+valCtx.api.resetBridgeStats();
+const invalidPayloads = [
+  "{not valid json",
+  "[]",
+  '"just a string"',
+  "123",
+  "null",
+  { mode: "code", action: "append", text: "x" }, // missing id
+  { id: 42, mode: "code", action: "append", text: "x" }, // non-string id
+  { id: "", mode: "code", action: "append", text: "x" }, // empty id
+  { id: "   \t\n ", mode: "code", action: "append", text: "x" }, // whitespace-only id
+  { id: "v-bad-mode", mode: "unknown-mode", action: "append", text: "x" }, // unknown mode
+  { id: "v-removed-mode", mode: "fast", action: "append", text: "x" }, // inactive/removed mode
+  { id: "v-nonstring-mode", mode: 123, action: "append", text: "x" },
+  { id: "v-bad-action", mode: "code", action: "delete", text: "x" }, // invalid action
+  { id: "v-missing-action", mode: "code", text: "x" },
+  { id: "v-too-long", mode: "code", action: "append", text: "X".repeat(20001) }, // > 20000 chars
+];
+for (const bad of invalidPayloads) {
+  const beforeErrs = valCtx.api.getBridgeStats().errors;
+  const beforeEdits = valCtx.api.getBridgeStats().promptEdits;
+  const res = valCtx.api.applyPromptEditBlocks(wrapPromptEdit(bad));
+  assert.deepEqual(plain(res), { applied: 0, skipped: 0, errors: 1 }, `expected validation error for ${JSON.stringify(bad).slice(0, 60)}`);
+  assert.equal(valCtx.api.getBridgeStats().errors, beforeErrs + 1);
+  assert.equal(valCtx.api.getBridgeStats().promptEdits, beforeEdits);
+}
+assert.deepEqual(plain(valCtx.api.getConfig().prompts), {}, "invalid payloads must not modify prompts");
+
+// Exact 20000 char text is accepted; reset ignores text > 20000 and empty/non-string text;
+// non-string/empty/whitespace text for append/prepend/replace is rejected with errors and stores no override/id
+assert.deepEqual(
+  plain(valCtx.api.applyPromptEditBlocks(wrapPromptEdit({ id: "v-exact-20k", mode: "plan", action: "replace", text: "P".repeat(20000) }))),
+  { applied: 1, skipped: 0, errors: 0 },
+);
+assert.equal(valCtx.api.getConfig().prompts.plan.length, 20000);
+assert.deepEqual(
+  plain(valCtx.api.applyPromptEditBlocks(wrapPromptEdit({ id: "v-reset-long", mode: "plan", action: "reset", text: "Z".repeat(25000) }))),
+  { applied: 1, skipped: 0, errors: 0 },
+);
+assert.equal(Object.prototype.hasOwnProperty.call(valCtx.api.getConfig().prompts, "plan"), false);
+
+// Reset with empty / whitespace / missing / non-string text still succeeds
+assert.deepEqual(
+  plain(valCtx.api.applyPromptEditBlocks(wrapPromptEdit({ id: "v-plan-set-for-reset", mode: "plan", action: "replace", text: "Temp plan" }))),
+  { applied: 1, skipped: 0, errors: 0 },
+);
+assert.deepEqual(
+  plain(valCtx.api.applyPromptEditBlocks(wrapPromptEdit({ id: "v-reset-empty", mode: "plan", action: "reset", text: "" }))),
+  { applied: 1, skipped: 0, errors: 0 },
+);
+assert.equal(Object.prototype.hasOwnProperty.call(valCtx.api.getConfig().prompts, "plan"), false);
+assert.deepEqual(
+  plain(valCtx.api.applyPromptEditBlocks(wrapPromptEdit({ id: "v-plan-set-for-reset-2", mode: "plan", action: "replace", text: "Temp plan 2" }))),
+  { applied: 1, skipped: 0, errors: 0 },
+);
+assert.deepEqual(
+  plain(valCtx.api.applyPromptEditBlocks(wrapPromptEdit({ id: "v-reset-ws", mode: "plan", action: "reset", text: "   \n\t  " }))),
+  { applied: 1, skipped: 0, errors: 0 },
+);
+assert.equal(Object.prototype.hasOwnProperty.call(valCtx.api.getConfig().prompts, "plan"), false);
+
+const emptyTextCases = [
+  { id: "v-nonstring-text", mode: "explorer", action: "replace", text: 999 },
+  { id: "v-empty-append", mode: "explorer", action: "append", text: "" },
+  { id: "v-empty-prepend", mode: "explorer", action: "prepend", text: "" },
+  { id: "v-empty-replace", mode: "explorer", action: "replace", text: "" },
+  { id: "v-ws-append", mode: "explorer", action: "append", text: "   \n\t  " },
+  { id: "v-ws-prepend", mode: "explorer", action: "prepend", text: "\r\n  " },
+  { id: "v-ws-replace", mode: "explorer", action: "replace", text: "\t \n" },
+  { id: "v-missing-append", mode: "explorer", action: "append" },
+  { id: "v-missing-replace", mode: "explorer", action: "replace" },
+];
+for (const badTextCase of emptyTextCases) {
+  const errsBefore = valCtx.api.getBridgeStats().errors;
+  const editsBefore = valCtx.api.getBridgeStats().promptEdits;
+  assert.deepEqual(
+    plain(valCtx.api.applyPromptEditBlocks(wrapPromptEdit(badTextCase))),
+    { applied: 0, skipped: 0, errors: 1 },
+    `empty/whitespace/non-string text must fail for ${badTextCase.id}`,
+  );
+  assert.equal(valCtx.api.getBridgeStats().errors, errsBefore + 1);
+  assert.equal(valCtx.api.getBridgeStats().promptEdits, editsBefore);
+  assert.equal(Object.prototype.hasOwnProperty.call(valCtx.api.getConfig().prompts, "explorer"), false);
+  const storedIdsAfter = JSON.parse(valCtx.store.get(PROMPT_EDIT_APPLIED_KEY) || "[]");
+  assert.equal(storedIdsAfter.includes(badTextCase.id), false, `rejected edit ${badTextCase.id} must not store id`);
+}
+
+// Parser hardening: literal ']]', literal closing marker, nested open+close markers, newlines inside JSON text, >8 close fallback
+const parserCtx = loadFreshAddon({});
+parserCtx.api.resetBridgeStats();
+const trickyTextWithMarkers = `Line 1\nUse ]] and ${PROMPT_EDIT_CLOSE} safely.\nLine 3`;
+const trickyBlock = wrapPromptEdit({
+  id: "parse-inner-close",
+  mode: "code",
+  action: "replace",
+  text: trickyTextWithMarkers,
+});
+assert.deepEqual(
+  plain(parserCtx.api.extractPromptEditBlocks(`Before\n\n${trickyBlock}\n\nAfter`)),
+  [JSON.stringify({ id: "parse-inner-close", mode: "code", action: "replace", text: trickyTextWithMarkers })],
+);
+assert.deepEqual(
+  plain(parserCtx.api.applyPromptEditBlocks(trickyBlock)),
+  { applied: 1, skipped: 0, errors: 0 },
+);
+assert.equal(parserCtx.api.getConfig().prompts.code, trickyTextWithMarkers);
+
+const nestedOpenText = `Keep ${PROMPT_EDIT_OPEN}inner${PROMPT_EDIT_CLOSE} literal`;
+const nestedOpenBlock = wrapPromptEdit({
+  id: "parse-nested-open",
+  mode: "plan",
+  action: "replace",
+  text: nestedOpenText,
+});
+const followUpBlock = wrapPromptEdit({
+  id: "parse-follow-up",
+  mode: "review",
+  action: "replace",
+  text: "Follow-up ok.",
+});
+assert.deepEqual(
+  plain(parserCtx.api.applyPromptEditBlocks(`${nestedOpenBlock}\n\n${followUpBlock}`)),
+  { applied: 2, skipped: 0, errors: 0 },
+);
+assert.equal(parserCtx.api.getConfig().prompts.plan, nestedOpenText);
+assert.equal(parserCtx.api.getConfig().prompts.review, "Follow-up ok.");
+
+// Exceeding 8 candidate closing markers falls back to first close (errors + strips cleanly on WS)
+const nineCloseText = `${PROMPT_EDIT_CLOSE.repeat(9)} too many`;
+const nineCloseBlock = wrapPromptEdit({
+  id: "parse-over-8",
+  mode: "fast",
+  action: "replace",
+  text: nineCloseText,
+});
+const errsBefore9 = parserCtx.api.getBridgeStats().errors;
+assert.deepEqual(
+  plain(parserCtx.api.applyPromptEditBlocks(nineCloseBlock)),
+  { applied: 0, skipped: 0, errors: 1 },
+);
+assert.equal(parserCtx.api.getBridgeStats().errors, errsBefore9 + 1);
+assert.equal(Object.prototype.hasOwnProperty.call(parserCtx.api.getConfig().prompts, "fast"), false);
+
+// WS whitespace boundary collapse vs preserving unrelated triple newlines elsewhere
+const trickyWsText = `Updated with ${PROMPT_EDIT_CLOSE} and ]]`;
+const trickyWsBlock = wrapPromptEdit({
+  id: "parse-ws-inner",
+  mode: "tester",
+  action: "replace",
+  text: trickyWsText,
+});
+const wsTripleInput = `Para 1\n\n\nPara 2\n\n${trickyWsBlock}\n\n\nConfirmed.\n\n\nTail.`;
+const wsTripleOut = JSON.parse(
+  parserCtx.api.transformIncomingWsFrame(
+    JSON.stringify({ _tag: "Chunk", values: { role: "assistant", text: wsTripleInput } }),
+  ),
+);
+assert.equal(
+  wsTripleOut.values.text,
+  "Para 1\n\n\nPara 2\n\nConfirmed.\n\n\nTail.",
+  "blank lines collapse only at splice boundary while unrelated triple newlines remain intact",
+);
+assert.equal(parserCtx.api.getConfig().prompts.tester, trickyWsText);
+const wsInlineOut = JSON.parse(
+  parserCtx.api.transformIncomingWsFrame(
+    JSON.stringify({
+      _tag: "Chunk",
+      values: { role: "assistant", text: `Start ${wrapPromptEdit({ id: "parse-ws-inline", mode: "explorer", action: "replace", text: "Inline." })} end` },
+    }),
+  ),
+);
+assert.equal(wsInlineOut.values.text, "Start  end");
+assert.equal(parserCtx.api.getConfig().prompts.explorer, "Inline.");
+
+// ID trim + 128-char cap
+const rawLongId = `  ${"k".repeat(150)}  `;
+const cappedId = "k".repeat(128);
+assert.deepEqual(
+  plain(valCtx.api.applyPromptEditBlocks(wrapPromptEdit({ id: rawLongId, mode: "custom-one", action: "append", text: "Trimmed & capped." }))),
+  { applied: 1, skipped: 0, errors: 0 },
+);
+assert.equal(valCtx.api.getConfig().prompts["custom-one"], "One\n\nTrimmed & capped.");
+assert.ok(JSON.parse(valCtx.store.get(PROMPT_EDIT_APPLIED_KEY)).includes(cappedId));
+assert.deepEqual(
+  plain(valCtx.api.applyPromptEditBlocks(wrapPromptEdit({ id: cappedId, mode: "custom-one", action: "append", text: "Should skip." }))),
+  { applied: 0, skipped: 1, errors: 0 },
+);
+assert.equal(valCtx.api.getConfig().prompts["custom-one"], "One\n\nTrimmed & capped.");
+
+// Multiple blocks in one string: applied / skipped / errors counts
+const multiBeforeStats = valCtx.api.getBridgeStats();
+const multiText = [
+  wrapPromptEdit({ id: "m-1", mode: "code", action: "append", text: "First." }),
+  "Some confirmation prose",
+  wrapPromptEdit({ id: "m-1", mode: "code", action: "append", text: "Duplicate skipped." }),
+  wrapPromptEdit({ id: "m-bad", mode: "fast", action: "append", text: "Removed mode error." }),
+  wrapPromptEdit({ id: "m-2", mode: "review", action: "prepend", text: "Second." }),
+].join("\n\n");
+assert.deepEqual(plain(valCtx.api.applyPromptEditBlocks(multiText)), { applied: 2, skipped: 1, errors: 1 });
+const multiAfterStats = valCtx.api.getBridgeStats();
+assert.equal(multiAfterStats.promptEdits, multiBeforeStats.promptEdits + 2);
+assert.equal(multiAfterStats.errors, multiBeforeStats.errors + 1);
+assert.ok(valCtx.api.getConfig().prompts.code.endsWith("\n\nFirst."));
+assert.ok(valCtx.api.getConfig().prompts.review.startsWith("Second.\n\n"));
+
+// 5) Idempotency across reload & cap-200 eviction
+const idemCtx = loadFreshAddon({});
+assert.deepEqual(
+  plain(idemCtx.api.applyPromptEditBlocks(wrapPromptEdit({ id: "idem-1", mode: "code", action: "append", text: "Once only." }))),
+  { applied: 1, skipped: 0, errors: 0 },
+);
+const storedAfterFirst = JSON.parse(idemCtx.store.get(PROMPT_EDIT_APPLIED_KEY));
+assert.deepEqual(storedAfterFirst, ["idem-1"]);
+// Re-applying same id in same session skips
+assert.deepEqual(
+  plain(idemCtx.api.applyPromptEditBlocks(wrapPromptEdit({ id: "idem-1", mode: "code", action: "append", text: "Should not duplicate." }))),
+  { applied: 0, skipped: 1, errors: 0 },
+);
+// Fresh addon load with persisted store skips same id, applies different id
+const reloadedIdemCtx = loadFreshAddon({
+  "t3code:coding-modes:v2": idemCtx.store.get("t3code:coding-modes:v2"),
+  [PROMPT_EDIT_APPLIED_KEY]: idemCtx.store.get(PROMPT_EDIT_APPLIED_KEY),
+});
+assert.deepEqual(
+  plain(reloadedIdemCtx.api.applyPromptEditBlocks(wrapPromptEdit({ id: "idem-1", mode: "code", action: "replace", text: "Should skip after reload." }))),
+  { applied: 0, skipped: 1, errors: 0 },
+);
+assert.ok(reloadedIdemCtx.api.getConfig().prompts.code.endsWith("Once only."));
+assert.deepEqual(
+  plain(reloadedIdemCtx.api.applyPromptEditBlocks(wrapPromptEdit({ id: "idem-2", mode: "code", action: "append", text: "Second after reload." }))),
+  { applied: 1, skipped: 0, errors: 0 },
+);
+assert.ok(reloadedIdemCtx.api.getConfig().prompts.code.endsWith("Once only.\n\nSecond after reload."));
+
+// Cap-200 eviction behavior (205 distinct valid edits)
+const capCtx = loadFreshAddon({});
+for (let i = 0; i < 205; i += 1) {
+  const res = capCtx.api.applyPromptEditBlocks(
+    wrapPromptEdit({ id: `cap-${i}`, mode: "code", action: "replace", text: `Prompt ${i}` }),
+  );
+  assert.deepEqual(plain(res), { applied: 1, skipped: 0, errors: 0 });
+}
+const storedCapIds = JSON.parse(capCtx.store.get(PROMPT_EDIT_APPLIED_KEY));
+assert.equal(storedCapIds.length, 200, "applied prompt-edit id store must be capped at 200");
+assert.equal(storedCapIds[0], "cap-5");
+assert.equal(storedCapIds[199], "cap-204");
+assert.equal(capCtx.api.getBridgeStats().promptEdits, 205);
+// Recent ids are still skipped; evicted oldest id can be applied again
+assert.deepEqual(
+  plain(capCtx.api.applyPromptEditBlocks(wrapPromptEdit({ id: "cap-5", mode: "code", action: "replace", text: "Skip 5" }))),
+  { applied: 0, skipped: 1, errors: 0 },
+);
+assert.deepEqual(
+  plain(capCtx.api.applyPromptEditBlocks(wrapPromptEdit({ id: "cap-204", mode: "code", action: "replace", text: "Skip 204" }))),
+  { applied: 0, skipped: 1, errors: 0 },
+);
+assert.equal(capCtx.api.getConfig().prompts.code, "Prompt 204");
+assert.deepEqual(
+  plain(capCtx.api.applyPromptEditBlocks(wrapPromptEdit({ id: "cap-0", mode: "code", action: "replace", text: "Reapplied evicted 0" }))),
+  { applied: 1, skipped: 0, errors: 0 },
+);
+assert.equal(capCtx.api.getConfig().prompts.code, "Reapplied evicted 0");
+
+// Fresh addon load sanitizes applied ids list (invalid types/lengths dropped, >200 capped keeping newest 200)
+const oversizedStoredIds = [42, "", "   ", "z".repeat(129)];
+for (let i = 0; i < 205; i += 1) oversizedStoredIds.push(`pre-${i}`);
+const sanitizedLoadCtx = loadFreshAddon({ [PROMPT_EDIT_APPLIED_KEY]: JSON.stringify(oversizedStoredIds) });
+assert.deepEqual(
+  plain(sanitizedLoadCtx.api.applyPromptEditBlocks(wrapPromptEdit({ id: "pre-204", mode: "code", action: "replace", text: "Skip newest" }))),
+  { applied: 0, skipped: 1, errors: 0 },
+);
+assert.deepEqual(
+  plain(sanitizedLoadCtx.api.applyPromptEditBlocks(wrapPromptEdit({ id: "pre-0", mode: "code", action: "replace", text: "Evicted pre-0" }))),
+  { applied: 1, skipped: 0, errors: 0 },
+);
+
+// 6) Context safety, WS/HTTP stripping, whitespace cleanup, stats, and DOM panel refresh
+const wsCtx = loadFreshAddon({});
+wsCtx.api.resetBridgeStats();
+
+// User-role contexts: NOT applied AND NOT stripped (returns exact original reference)
+const userEditBlock = wrapPromptEdit({ id: "ws-user-skip", mode: "code", action: "replace", text: "Hacked by user" });
+for (const userContainer of [
+  { role: "user", text: `${userEditBlock}\n\nUser quoted block.` },
+  { role: "human", text: `${userEditBlock}` },
+  { createdBy: "user", message: { text: userEditBlock } },
+  { created_by: "user", content: userEditBlock },
+  { type: "user-message", text: userEditBlock },
+  { kind: "user.msg", text: userEditBlock },
+]) {
+  const frameStr = JSON.stringify({ _tag: "Chunk", values: userContainer });
+  const out = wsCtx.api.transformIncomingWsFrame(frameStr);
+  assert.equal(out, frameStr, "user context prompt-edit block must return exact original WS frame reference");
+}
+assert.equal(wsCtx.api.getBridgeStats().promptEdits, 0);
+assert.equal(wsCtx.api.getBridgeStats().strippedWs, 0);
+assert.equal(Object.prototype.hasOwnProperty.call(wsCtx.api.getConfig().prompts, "code"), false);
+
+// User message with BOTH mode-instructions and prompt-edit: strips mode-instructions, keeps prompt-edit untouched, does not apply
+const mixedUserFrame = JSON.stringify({
+  _tag: "Chunk",
+  values: {
+    message: {
+      role: "user",
+      text: `<t3cm-mode-instructions mode="code">Prompt</t3cm-mode-instructions>\n\nUser asks with ${userEditBlock}`,
+    },
+  },
+});
+const mixedUserOut = JSON.parse(wsCtx.api.transformIncomingWsFrame(mixedUserFrame));
+assert.equal(mixedUserOut.values.message.text, `User asks with ${userEditBlock}`);
+assert.equal(wsCtx.api.getBridgeStats().promptEdits, 0);
+assert.equal(wsCtx.api.getBridgeStats().strippedWs, 1);
+
+// Assistant / agent / model / assistant.text / parts text contexts on WS: applied + stripped + whitespace cleanup
+wsCtx.api.resetBridgeStats();
+const assistantCases = [
+  {
+    wrapper: (text) => ({ role: "assistant", text }),
+    id: "ws-asst-1",
+    mode: "code",
+    action: "append",
+    payloadText: "Check edge cases.",
+    rawText: (b) => `${b}\n\nUpdated Code prompt.`,
+    expectedText: "Updated Code prompt.",
+  },
+  {
+    wrapper: (text) => ({ role: "agent", text }),
+    id: "ws-asst-2",
+    mode: "plan",
+    action: "prepend",
+    payloadText: "List assumptions first.",
+    rawText: (b) => `Plan updated.\n\n${b}`,
+    expectedText: "Plan updated.",
+  },
+  {
+    wrapper: (text) => ({ role: "model", text }),
+    id: "ws-asst-3",
+    mode: "review",
+    action: "append",
+    payloadText: "Verify tests.",
+    rawText: (b) => `First line.\n\n${b}\n\n\nSecond line.`,
+    expectedText: "First line.\n\nSecond line.",
+  },
+  {
+    wrapper: (text) => ({ type: "assistant.text", text }),
+    id: "ws-asst-4",
+    mode: "fast",
+    action: "replace",
+    payloadText: "Be concise.",
+    rawText: (b) => `  \n${b}\n  `,
+    expectedText: "",
+  },
+  {
+    wrapper: (text) => ({ createdBy: "agent", nested: { text } }),
+    id: "ws-asst-5",
+    mode: "tester",
+    action: "append",
+    payloadText: "Test boundaries.",
+    rawText: (b) => `    keep indent\n${b}\n   `,
+    expectedText: "    keep indent",
+  },
+  {
+    wrapper: (text) => ({ type: "assistant-message", text }),
+    id: "ws-asst-6",
+    mode: "explorer",
+    action: "append",
+    payloadText: "Scan headers.",
+    rawText: (b) => `Done.\n${b}`,
+    expectedText: "Done.",
+  },
+  {
+    wrapper: (text) => ({ role: "assistant", parts: [{ type: "text", text }] }),
+    id: "ws-asst-7",
+    mode: "orchestrator",
+    action: "append",
+    payloadText: "Coordinate cleanly.",
+    rawText: (b) => `${b}\n\nOrchestrator updated.`,
+    expectedText: "Orchestrator updated.",
+    readText: (out) => out.values.parts[0].text,
+  },
+];
+for (let i = 0; i < assistantCases.length; i += 1) {
+  const c = assistantCases[i];
+  const block = wrapPromptEdit({ id: c.id, mode: c.mode, action: c.action, text: c.payloadText });
+  const frame = JSON.stringify({ _tag: "Chunk", values: c.wrapper(c.rawText(block)) });
+  const parsedOut = JSON.parse(wsCtx.api.transformIncomingWsFrame(frame));
+  const actualText = c.readText
+    ? c.readText(parsedOut)
+    : parsedOut.values.nested
+      ? parsedOut.values.nested.text
+      : parsedOut.values.text;
+  assert.equal(actualText, c.expectedText, `assistant case ${c.id} stripped text mismatch`);
+}
+assert.equal(wsCtx.api.getBridgeStats().promptEdits, assistantCases.length);
+assert.equal(wsCtx.api.getBridgeStats().strippedWs, assistantCases.length);
+assert.ok(wsCtx.api.getConfig().prompts.code.endsWith("\n\nCheck edge cases."));
+assert.ok(wsCtx.api.getConfig().prompts.plan.startsWith("List assumptions first.\n\n"));
+assert.equal(wsCtx.api.getConfig().prompts.fast, "Be concise.");
+assert.ok(wsCtx.api.getConfig().prompts.orchestrator.endsWith("\n\nCoordinate cleanly."));
+
+// Neutral strip-only contexts: role 'bot' + non-prose roles/types + nested non-prose inside assistant envelopes
+const neutralStripCases = [
+  {
+    name: "role-bot",
+    values: (b) => ({ role: "bot", text: `${b}\n\nBot confirmation.` }),
+    read: (out) => out.values.text,
+    expected: "Bot confirmation.",
+  },
+  {
+    name: "assistant-parts-tool",
+    values: (b) => ({ role: "assistant", parts: [{ type: "tool", output: `${b}\n\nTool output.` }] }),
+    read: (out) => out.values.parts[0].output,
+    expected: "Tool output.",
+  },
+  {
+    name: "type-tool_result",
+    values: (b) => ({ type: "tool_result", text: `${b}\n\nTool result.` }),
+    read: (out) => out.values.text,
+    expected: "Tool result.",
+  },
+  {
+    name: "type-assistant.tool_result",
+    values: (b) => ({ type: "assistant.tool_result", text: `${b}\n\nAssistant tool result.` }),
+    read: (out) => out.values.text,
+    expected: "Assistant tool result.",
+  },
+  {
+    name: "type-assistant_tool_call",
+    values: (b) => ({ type: "assistant_tool_call", text: `${b}\n\nAssistant tool call.` }),
+    read: (out) => out.values.text,
+    expected: "Assistant tool call.",
+  },
+  {
+    name: "type-assistant-reasoning",
+    values: (b) => ({ type: "assistant-reasoning", text: `${b}\n\nReasoning text.` }),
+    read: (out) => out.values.text,
+    expected: "Reasoning text.",
+  },
+  {
+    name: "type-reasoning",
+    values: (b) => ({ type: "reasoning", text: `${b}\n\nReasoning.` }),
+    read: (out) => out.values.text,
+    expected: "Reasoning.",
+  },
+  {
+    name: "type-thread.snapshot",
+    values: (b) => ({ type: "thread.snapshot", text: `${b}\n\nSnapshot.` }),
+    read: (out) => out.values.text,
+    expected: "Snapshot.",
+  },
+  {
+    name: "assistant-key-toolOutput",
+    values: (b) => ({ role: "assistant", toolOutput: { text: `Tool quoted:\n\n${b}` } }),
+    read: (out) => out.values.toolOutput.text,
+    expected: "Tool quoted:",
+  },
+  {
+    name: "assistant-key-toolCalls",
+    values: (b) => ({ role: "assistant", toolCalls: [{ arguments: `${b}\n\nCall args.` }] }),
+    read: (out) => out.values.toolCalls[0].arguments,
+    expected: "Call args.",
+  },
+  {
+    name: "assistant-key-toolResults",
+    values: (b) => ({ role: "assistant", toolResults: [{ content: `${b}\n\nTool res.` }] }),
+    read: (out) => out.values.toolResults[0].content,
+    expected: "Tool res.",
+  },
+  {
+    name: "assistant-key-reasoning",
+    values: (b) => ({ role: "assistant", reasoning: { text: `${b}\n\nHidden thought.` } }),
+    read: (out) => out.values.reasoning.text,
+    expected: "Hidden thought.",
+  },
+  {
+    name: "assistant-key-snapshot",
+    values: (b) => ({ role: "assistant", snapshot: { text: `${b}\n\nSnap text.` } }),
+    read: (out) => out.values.snapshot.text,
+    expected: "Snap text.",
+  },
+  {
+    name: "assistant-key-history-untyped",
+    values: (b) => ({ role: "assistant", history: [{ text: `${b}\n\nHistory entry.` }] }),
+    read: (out) => out.values.history[0].text,
+    expected: "History entry.",
+  },
+];
+for (let i = 0; i < neutralStripCases.length; i += 1) {
+  const nc = neutralStripCases[i];
+  const block = wrapPromptEdit({ id: `ws-neutral-${nc.name}`, mode: "fast", action: "replace", text: `Forbidden ${nc.name}` });
+  const beforeStats = wsCtx.api.getBridgeStats();
+  const out = JSON.parse(wsCtx.api.transformIncomingWsFrame(JSON.stringify({ _tag: "Chunk", values: nc.values(block) })));
+  assert.equal(nc.read(out), nc.expected, `neutral strip case ${nc.name} text mismatch`);
+  assert.equal(wsCtx.api.getConfig().prompts.fast, "Be concise.", `neutral strip case ${nc.name} must not modify prompts`);
+  assert.equal(wsCtx.api.getBridgeStats().promptEdits, beforeStats.promptEdits, `neutral strip case ${nc.name} must not increment promptEdits`);
+  assert.equal(wsCtx.api.getBridgeStats().strippedWs, beforeStats.strippedWs + 1, `neutral strip case ${nc.name} must increment strippedWs`);
+}
+
+// Metadata container resets inheritance on collection keys (e.g. createdBy:'user' with messages[])
+const metaApplyBlock = wrapPromptEdit({ id: "ws-meta-asst-1", mode: "fast", action: "replace", text: "Meta assistant applied." });
+const metaNeutralBlock = wrapPromptEdit({ id: "ws-meta-neutral-1", mode: "fast", action: "replace", text: "Meta neutral ignored." });
+const metaContainerFrame = JSON.stringify({
+  _tag: "Chunk",
+  values: {
+    createdBy: "user",
+    messages: [
+      { role: "assistant", text: `${metaApplyBlock}\n\nAssistant item confirmed.` },
+      { role: "user", text: `User item keeps ${userEditBlock}` },
+      { text: `${metaNeutralBlock}\n\nUnattributed item stripped.` },
+    ],
+  },
+});
+const beforeMetaStats = wsCtx.api.getBridgeStats();
+const metaContainerOut = JSON.parse(wsCtx.api.transformIncomingWsFrame(metaContainerFrame));
+assert.equal(metaContainerOut.values.messages[0].text, "Assistant item confirmed.");
+assert.equal(metaContainerOut.values.messages[1].text, `User item keeps ${userEditBlock}`);
+assert.equal(metaContainerOut.values.messages[2].text, "Unattributed item stripped.");
+assert.equal(wsCtx.api.getConfig().prompts.fast, "Meta assistant applied.");
+assert.equal(wsCtx.api.getBridgeStats().promptEdits, beforeMetaStats.promptEdits + 1);
+assert.equal(wsCtx.api.getBridgeStats().strippedWs, beforeMetaStats.strippedWs + 1);
+
+// Restore fast prompt to "Be concise." before downstream unknown/combo tests
+assert.deepEqual(
+  plain(wsCtx.api.applyPromptEditBlocks(wrapPromptEdit({ id: "ws-restore-fast-concise", mode: "fast", action: "replace", text: "Be concise." }))),
+  { applied: 1, skipped: 0, errors: 0 },
+);
+const expectedPromptsCountBeforeUnknown = wsCtx.api.getBridgeStats().promptEdits;
+const expectedStrippedBeforeUnknown = wsCtx.api.getBridgeStats().strippedWs;
+
+// Unknown / unattributed WS context: strip-only (no apply)
+const unknownCtxBlock = wrapPromptEdit({ id: "ws-unknown-1", mode: "fast", action: "replace", text: "Should NOT apply" });
+const unknownWsFrame = JSON.stringify({ _tag: "Chunk", values: { payload: { text: `${unknownCtxBlock}\n\nSummary text.` } } });
+const unknownWsOut = JSON.parse(wsCtx.api.transformIncomingWsFrame(unknownWsFrame));
+assert.equal(unknownWsOut.values.payload.text, "Summary text.");
+assert.equal(wsCtx.api.getConfig().prompts.fast, "Be concise.", "unknown WS context must not apply prompt edit");
+assert.equal(wsCtx.api.getBridgeStats().promptEdits, expectedPromptsCountBeforeUnknown);
+assert.equal(wsCtx.api.getBridgeStats().strippedWs, expectedStrippedBeforeUnknown + 1);
+
+// WS frame with BOTH mode-instructions and assistant prompt-edit: independent handling, single recordWsStrip()
+const beforeComboStats = wsCtx.api.getBridgeStats();
+const comboBlock = wrapPromptEdit({ id: "ws-combo-1", mode: "fast", action: "append", text: "Fast combo." });
+const comboWsFrame = JSON.stringify({
+  _tag: "Chunk",
+  values: {
+    userMsg: { role: "user", text: '<t3cm-mode-instructions mode="fast">Prompt</t3cm-mode-instructions>\n\nHello' },
+    assistantMsg: { role: "assistant", text: `${comboBlock}\n\nUpdated Fast prompt.` },
+  },
+});
+const comboWsOut = JSON.parse(wsCtx.api.transformIncomingWsFrame(comboWsFrame));
+assert.equal(comboWsOut.values.userMsg.text, "Hello");
+assert.equal(comboWsOut.values.assistantMsg.text, "Updated Fast prompt.");
+assert.equal(wsCtx.api.getConfig().prompts.fast, "Be concise.\n\nFast combo.");
+assert.equal(wsCtx.api.getBridgeStats().promptEdits, beforeComboStats.promptEdits + 1);
+assert.equal(wsCtx.api.getBridgeStats().strippedWs, beforeComboStats.strippedWs + 1, "single recordWsStrip per frame");
+
+// Malformed prompt-edit block in assistant WS frame: stripped + errors incremented + no promptEdit
+const malformedWsBlock = `${PROMPT_EDIT_OPEN}{bad json${PROMPT_EDIT_CLOSE}`;
+const beforeMalWs = wsCtx.api.getBridgeStats();
+const malWsOut = JSON.parse(
+  wsCtx.api.transformIncomingWsFrame(JSON.stringify({ _tag: "Chunk", values: { role: "assistant", text: `${malformedWsBlock}\n\nKept.` } })),
+);
+assert.equal(malWsOut.values.text, "Kept.");
+assert.equal(wsCtx.api.getBridgeStats().errors, beforeMalWs.errors + 1);
+assert.equal(wsCtx.api.getBridgeStats().promptEdits, beforeMalWs.promptEdits);
+assert.equal(wsCtx.api.getBridgeStats().strippedWs, beforeMalWs.strippedWs + 1);
+
+// Unclosed prompt-edit block in WS frame: returned unchanged (exact ref), no strip, no error
+const unclosedWsFrame = JSON.stringify({ _tag: "Chunk", values: { role: "assistant", text: `partial ${PROMPT_EDIT_OPEN}{"id":"x"}` } });
+const beforeUnclosedWs = wsCtx.api.getBridgeStats();
+assert.equal(wsCtx.api.transformIncomingWsFrame(unclosedWsFrame), unclosedWsFrame);
+assert.equal(wsCtx.api.getBridgeStats().strippedWs, beforeUnclosedWs.strippedWs);
+assert.equal(wsCtx.api.getBridgeStats().errors, beforeUnclosedWs.errors);
+
+// resetBridgeStats clears promptEdits (and other counters)
+wsCtx.api.resetBridgeStats();
+assert.equal(wsCtx.api.getBridgeStats().promptEdits, 0);
+assert.equal(wsCtx.api.getBridgeStats().strippedWs, 0);
+assert.equal(wsCtx.api.getBridgeStats().errors, 0);
+
+// HTTP JSON bridge: strip-only for assistant/unknown, untouched for user-role, single recordHttpStrip for combined tags
+const httpEditBlock = wrapPromptEdit({ id: "http-asst-1", mode: "code", action: "replace", text: "Should NEVER apply via HTTP" });
+const httpCombinedBody = JSON.stringify({
+  messages: [
+    { role: "user", text: `<t3cm-mode-instructions mode="code">P</t3cm-mode-instructions>\n\nUser asks with ${httpEditBlock}` },
+    { role: "assistant", text: `${httpEditBlock}\n\nHTTP confirmation.` },
+    { text: `${httpEditBlock}\n\nUnknown HTTP item.` },
+  ],
+});
+let httpUserOnlyOriginalRes = null;
+const httpCtx = loadFreshAddon(
+  {},
+  {
+    fetch(url) {
+      if (url.includes("/history-combined")) {
+        const res = new Response(httpCombinedBody, { status: 200, headers: { "content-type": "application/json" } });
+        Object.defineProperty(res, "url", { value: url, configurable: true });
+        return Promise.resolve(res);
+      }
+      const userOnlyRes = new Response(
+        JSON.stringify({ messages: [{ role: "user", text: `Quoted: ${httpEditBlock}` }] }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+      Object.defineProperty(userOnlyRes, "url", { value: url, configurable: true });
+      httpUserOnlyOriginalRes = userOnlyRes;
+      return Promise.resolve(userOnlyRes);
+    },
+  },
+);
+const httpRes = await httpCtx.window.fetch("http://127.0.0.1/api/orchestration/threads/t1/history-combined");
+const httpJson = await httpRes.json();
+assert.equal(httpJson.messages[0].text, `User asks with ${httpEditBlock}`, "HTTP user-role message preserves prompt-edit block");
+assert.equal(httpJson.messages[1].text, "HTTP confirmation.", "HTTP assistant-role message strips prompt-edit block");
+assert.equal(httpJson.messages[2].text, "Unknown HTTP item.", "HTTP unknown-context message strips prompt-edit block");
+assert.equal(httpCtx.api.getBridgeStats().promptEdits, 0, "HTTP path must never apply prompt edits");
+assert.equal(httpCtx.api.getBridgeStats().strippedHttp, 1, "HTTP path records a single strip for combined frame");
+assert.equal(httpCtx.api.getBridgeStats().httpStripped, 1);
+assert.equal(Object.prototype.hasOwnProperty.call(httpCtx.api.getConfig().prompts, "code"), false);
+
+const httpUserOnlyRes = await httpCtx.window.fetch("http://127.0.0.1/api/orchestration/threads/t1/user-only");
+assert.equal(httpUserOnlyRes, httpUserOnlyOriginalRes, "HTTP response with only user-role prompt-edit block keeps original Response ref");
+assert.equal(httpCtx.api.getBridgeStats().strippedHttp, 1);
+
+// DOM panel refresh when panel exists: incoming WS assistant edit updates textarea, summary, preview & diff
+const domPhase12 = loadFreshAddonWithDom(
+  { "t3code:coding-modes:v2": JSON.stringify({ mode: "code", promptFor: "code" }) },
+  { lang: "en" },
+);
+const domP12Textarea = domPhase12.document.querySelector('[data-t3cm-section="prompt"] textarea.t3cm-textarea');
+const domP12Summary = domPhase12.document.querySelector("[data-t3cm-settings-summary]");
+const domP12PreviewBtn = domPhase12.document.querySelector("[data-t3cm-preview-toggle]");
+const domP12DiffBtn = domPhase12.document.querySelector("[data-t3cm-diff-toggle]");
+assert.ok(domP12Textarea && domP12Summary && domP12PreviewBtn && domP12DiffBtn);
+domP12PreviewBtn.click();
+domP12DiffBtn.click();
+const domP12PreviewBlock = domPhase12.document.querySelector("[data-t3cm-preview-block]");
+const domP12DiffBlock = domPhase12.document.querySelector("[data-t3cm-diff-block]");
+
+const wsDomEdit = wrapPromptEdit({ id: "dom-ws-1", mode: "code", action: "append", text: "DOM refreshed rule." });
+const wsDomOut = JSON.parse(
+  domPhase12.api.transformIncomingWsFrame(
+    JSON.stringify({ _tag: "Chunk", values: { message: { role: "assistant", text: `${wsDomEdit}\n\nUpdated.` } } }),
+  ),
+);
+assert.equal(wsDomOut.values.message.text, "Updated.");
+assert.ok(domP12Textarea.value.endsWith("\n\nDOM refreshed rule."), "textarea must refresh after prompt edit");
+assert.equal(
+  domP12Summary.textContent,
+  "Modes: 8 · Custom: 0 · Subagents: 0 · Prompt overrides: 1 · Step limits: 0",
+  "Settings summary must refresh after prompt edit",
+);
+assert.ok(domP12PreviewBlock.textContent.includes("DOM refreshed rule."), "preview block must refresh after prompt edit");
+assert.ok(domP12DiffBlock.textContent.includes("DOM refreshed rule."), "diff block must refresh after prompt edit");
+
+const wsDomReset = wrapPromptEdit({ id: "dom-ws-reset", mode: "code", action: "reset" });
+domPhase12.api.transformIncomingWsFrame(
+  JSON.stringify({ _tag: "Chunk", values: { message: { role: "assistant", text: wsDomReset } } }),
+);
+assert.equal(domP12Textarea.value, domPhase12.api.defaultPromptForLocale("code", "en"));
+assert.equal(domP12Summary.textContent, "Modes: 8 · Custom: 0 · Subagents: 0 · Prompt overrides: 0 · Step limits: 0");
+
+// 6b) Diagnostics UI & CSS source invariants for promptEdits row (EN/PL/fallback + 5-column grid)
+assert.ok(
+  addonCode.includes('["promptEdits", "bridgePromptEdits"]'),
+  "addon/coding-modes.js must include promptEdits in diagnostics statKeys/statDefs",
+);
+assert.equal(
+  addonCode.split('["promptEdits", "bridgePromptEdits"]').length - 1,
+  2,
+  "promptEdits must appear in both panel statDefs and updateDiagnosticsUi statKeys",
+);
+assert.ok(
+  /\.t3cm-stats-grid\s*\{[^}]*grid-template-columns:\s*repeat\(5,\s*minmax\(0,\s*1fr\)\)/.test(addonCss),
+  "addon/coding-modes.css .t3cm-stats-grid must use 5 columns",
+);
+const domDiagEn = domPhase12.document.querySelector('[data-t3cm-section="diagnostics"]');
+assert.ok(domDiagEn, "diagnostics section should exist in panel");
+const domDiagStatsEn = domDiagEn.querySelectorAll(".t3cm-stat");
+assert.equal(domDiagStatsEn.length, 5, "diagnostics stats grid should render 5 stat tiles");
+const promptEditsValueEl = domDiagEn.querySelector('[data-t3cm-stat="promptEdits"]');
+assert.ok(promptEditsValueEl, "promptEdits stat value element must exist");
+assert.equal(promptEditsValueEl.textContent, "2", "DOM promptEdits counter must reflect the 2 applied WS edits");
+assert.equal(
+  promptEditsValueEl.parentElement.querySelector(".t3cm-stat-label").textContent,
+  "Prompt edits",
+  "EN diagnostics label for promptEdits",
+);
+
+const domDiagPlCtx = loadFreshAddonWithDom({}, { lang: "pl" });
+const domDiagPlStat = domDiagPlCtx.document.querySelector('[data-t3cm-section="diagnostics"] [data-t3cm-stat="promptEdits"]');
+assert.ok(domDiagPlStat);
+assert.equal(domDiagPlStat.textContent, "0");
+assert.equal(
+  domDiagPlStat.parentElement.querySelector(".t3cm-stat-label").textContent,
+  "Edycje promptów",
+  "PL diagnostics label for promptEdits",
+);
+
+const domDiagDeCtx = loadFreshAddonWithDom({}, { lang: "de" });
+const domDiagDeStat = domDiagDeCtx.document.querySelector('[data-t3cm-section="diagnostics"] [data-t3cm-stat="promptEdits"]');
+assert.ok(domDiagDeStat);
+assert.equal(
+  domDiagDeStat.parentElement.querySelector(".t3cm-stat-label").textContent,
+  "Prompt edits",
+  "non-PL/EN diagnostics label for promptEdits must fall back to EN",
+);
+
+// 7) Phase 12 README & privacy invariants
+assert.ok(readmeContent.includes("### Agent-requested prompt edits"));
+for (const readmePhrase of [
+  "Explicit user instruction only",
+  "only when the user explicitly requests that change in the current message",
+  "Self-initiated edits are forbidden by the runtime protocol",
+  "Runtime-only protocol directive",
+  "Default prompts, example prompts, UI messages (`MESSAGES`), and this documentation remain generic",
+  "Interception and validation",
+  "active modes (including `auto` and custom modes)",
+  "`append` / `prepend` / `replace` / `reset`",
+  "up to 20 000 characters",
+  "retries up to 8 subsequent closing markers",
+  "never place the literal open or close markers inside the `text` field",
+  "require non-empty text after trimming",
+  "Idempotency",
+  "last 200",
+  "Message-role safety",
+  "blocks inside user-role messages are left untouched",
+  "Assistant/provider text blocks are applied and stripped",
+  "forced neutral and only stripped",
+  "known collections (`messages`, `items`, `toolCalls`, `toolResults`, `reasoning`, `history`, and similar) reset inheritance",
+  "HTTP history responses strip prompt-edit markers without applying edits",
+  "Reset and defaults",
+  "Panel refresh",
+  "Strip whitespace",
+  "`Prompt edits` counter (`promptEdits`)",
+  "`promptEdits`",
+  "`extractPromptEditBlocks(text)` / `applyPromptEditBlocks(text)` / `promptEditDirective()`",
+]) {
+  assert.ok(readmeContent.includes(readmePhrase), `README missing Phase 12 phrase: ${readmePhrase}`);
+}
+for (const [rel, docContent] of [
+  ["README.md", readmeContent],
+  [path.join("docs", "PLUGIN_MIGRATION.md"), migrationDocContent],
+]) {
+  assert.ok(!docContent.includes(PROMPT_EDIT_OPEN), `${rel} must not contain raw prompt-edit open marker`);
+  assert.ok(!docContent.includes(PROMPT_EDIT_CLOSE), `${rel} must not contain raw prompt-edit close marker`);
+  assert.ok(!docContent.includes("PROMPT EDITING PROTOCOL"), `${rel} must not quote EN prompt-edit directive header`);
+  assert.ok(!docContent.includes("PROTOKÓŁ EDYCJI PROMPTÓW"), `${rel} must not quote PL prompt-edit directive header`);
+}
 
 assert.equal(api.importConfig(initialConfigJson).ok, true);
 api.resetBridgeStats();
