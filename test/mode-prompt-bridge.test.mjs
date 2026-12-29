@@ -657,18 +657,38 @@ assert.equal(parsedExport.models.review.label, "Gemini Hydrogen");
 assert.deepEqual(parsedExport.ui.sections, {
   modes: true,
   models: true,
+  delegation: false,
   access: false,
   prompt: true,
+  settings: true,
   diagnostics: false,
-  delegation: false,
 });
+assert.deepEqual(Object.keys(parsedExport.ui.sections), [
+  "modes",
+  "models",
+  "delegation",
+  "access",
+  "prompt",
+  "settings",
+  "diagnostics",
+]);
 const uiCfg = JSON.parse(exported);
-uiCfg.ui = { sections: { modes: false, diagnostics: true, bogus: true } };
+uiCfg.ui = { sections: { modes: false, settings: false, diagnostics: true, bogus: true } };
 assert.equal(api.importConfig(JSON.stringify(uiCfg)).ok, true);
 const uiSections = api.getConfig().ui.sections;
 assert.equal(uiSections.modes, false);
+assert.equal(uiSections.settings, false);
 assert.equal(uiSections.diagnostics, true);
 assert.equal(uiSections.access, false);
+assert.deepEqual(Object.keys(uiSections), [
+  "modes",
+  "models",
+  "delegation",
+  "access",
+  "prompt",
+  "settings",
+  "diagnostics",
+]);
 assert.equal(api.importConfig(exported).ok, true);
 const invalidJsonResult = api.importConfig("{not json");
 assert.equal(invalidJsonResult.ok, false);
@@ -728,9 +748,20 @@ const defaultSections = {
   delegation: false,
   access: false,
   prompt: true,
+  settings: true,
   diagnostics: false,
 };
-assert.deepEqual(JSON.parse(api.exportConfig()).ui.sections, defaultSections);
+const exportedDefaultSections = JSON.parse(api.exportConfig()).ui.sections;
+assert.deepEqual(exportedDefaultSections, defaultSections);
+assert.deepEqual(Object.keys(exportedDefaultSections), [
+  "modes",
+  "models",
+  "delegation",
+  "access",
+  "prompt",
+  "settings",
+  "diagnostics",
+]);
 const partialSectionsCfg = JSON.parse(initialConfigJson);
 partialSectionsCfg.ui = {
   sections: {
@@ -738,6 +769,7 @@ partialSectionsCfg.ui = {
     models: "false",
     access: 1,
     prompt: null,
+    settings: "false",
     diagnostics: true,
     rogue: true,
   },
@@ -748,6 +780,7 @@ assert.equal(partialSections.modes, false);
 assert.equal(partialSections.models, true);
 assert.equal(partialSections.access, false);
 assert.equal(partialSections.prompt, true);
+assert.equal(partialSections.settings, true);
 assert.equal(partialSections.diagnostics, true);
 assert.equal(Object.prototype.hasOwnProperty.call(partialSections, "rogue"), false);
 assert.deepEqual(Object.keys(partialSections), Object.keys(defaultSections));
@@ -755,17 +788,27 @@ assert.deepEqual(JSON.parse(api.exportConfig()).ui.sections, plain(partialSectio
 
 const allClosedSectionsCfg = JSON.parse(initialConfigJson);
 allClosedSectionsCfg.ui = {
-  sections: { modes: false, models: false, access: false, prompt: false, diagnostics: false, delegation: false },
+  sections: {
+    modes: false,
+    models: false,
+    delegation: false,
+    access: false,
+    prompt: false,
+    settings: false,
+    diagnostics: false,
+  },
 };
 assert.equal(api.importConfig(JSON.stringify(allClosedSectionsCfg)).ok, true);
 assert.deepEqual(plain(api.getConfig().ui.sections), {
   modes: false,
   models: false,
+  delegation: false,
   access: false,
   prompt: false,
+  settings: false,
   diagnostics: false,
-  delegation: false,
 });
+assert.deepEqual(Object.keys(api.getConfig().ui.sections), Object.keys(defaultSections));
 
 const arraySectionsCfg = JSON.parse(initialConfigJson);
 arraySectionsCfg.ui = { sections: ["modes", false] };
@@ -841,7 +884,17 @@ const freshLoaded = loadFreshAddon({
       unknown: { label: "X" },
     },
     prompts: { code: 123, plan: "Planned prompt" },
-    ui: { sections: { modes: false, models: "nope", access: true, prompt: null, diagnostics: "yes", rogue: true } },
+    ui: {
+      sections: {
+        modes: false,
+        models: "nope",
+        access: true,
+        prompt: null,
+        settings: "yes",
+        diagnostics: "yes",
+        rogue: true,
+      },
+    },
   }),
 });
 const freshCfg = freshLoaded.api.getConfig();
@@ -859,11 +912,13 @@ assert.equal(Object.prototype.hasOwnProperty.call(freshCfg.prompts, "code"), fal
 assert.deepEqual(plain(freshCfg.ui.sections), {
   modes: false,
   models: true,
+  delegation: false,
   access: true,
   prompt: true,
+  settings: true,
   diagnostics: false,
-  delegation: false,
 });
+assert.deepEqual(Object.keys(freshCfg.ui.sections), Object.keys(defaultSections));
 assert.equal(freshLoaded.api.importConfig(freshLoaded.api.exportConfig()).ok, true);
 const freshPersisted = JSON.parse(freshLoaded.store.get("t3code:coding-modes:v2"));
 assert.equal(freshPersisted.ui.sections.models, true);
@@ -2559,6 +2614,12 @@ const obsoleteMessageKeys = [
   "failoverPromote",
   "failoverEmpty",
   "failoverMaxReached",
+  "bridgeExportConfig",
+  "bridgeExportTitle",
+  "bridgeImportConfig",
+  "bridgeImportTitle",
+  "bridgeImportOk",
+  "bridgeImportError",
 ];
 for (const localeId of localeIds) {
   const block = localeBlocks.get(localeId) || "";
@@ -5128,6 +5189,1019 @@ assert.ok(/\.t3cm-switch\[aria-checked="true"\]\s+\.t3cm-switch-thumb\s*\{/.test
 assert.ok(/\.t3cm-switch:focus-visible/.test(addonCss));
 assert.ok(
   /@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{[^}]*\.t3cm-switch,\s*\n\s*\.t3cm-switch-thumb/.test(addonCss),
+);
+
+// ---------------------------------------------------------------------------
+// Phase 11: Settings Import/Export section, BOM handling, UI/CSS/README invariants
+// ---------------------------------------------------------------------------
+
+// Phase 11 i18n keys: EN + PL copy, fallback across all 11 locales, no forbidden prompt terms
+const phase11MessagesEn = {
+  sectionSettings: "Settings",
+  settingsHint:
+    "Export or import all add-on settings as a JSON file: mode and model mapping, Main model and Subagents roles, step limits, prompt overrides, RO/MCP options, custom and hidden modes, the leaf-subagent lock toggle, and panel section state. No secrets are stored by the add-on.",
+  settingsSummary:
+    "Modes: {modes} · Custom: {custom} · Subagents: {subagents} · Prompt overrides: {prompts} · Step limits: {limits}",
+  exportSettings: "Export settings",
+  exportSettingsTitle: "Download all add-on settings as t3code-coding-modes-settings.json",
+  exportSettingsError: "Export failed: download is not available in this client",
+  importSettings: "Import settings",
+  importSettingsTitle: "Load all add-on settings from a JSON file",
+  importSettingsOk: "Settings imported.",
+  importSettingsError: "Import failed: {error}",
+};
+const phase11MessagesPl = {
+  sectionSettings: "Ustawienia",
+  settingsHint:
+    "Eksportuj lub importuj wszystkie ustawienia dodatku jako plik JSON: tryb i mapowanie modeli, role Modelu głównego i Subagentów, limity kroków, nadpisania promptów, opcje RO/MCP, tryby własne i ukryte, przełącznik blokady subagenta liściowego oraz stan sekcji panelu. Dodatek nie przechowuje żadnych sekretów.",
+  settingsSummary:
+    "Tryby: {modes} · Własne: {custom} · Subagenci: {subagents} · Nadpisania promptów: {prompts} · Limity kroków: {limits}",
+  exportSettings: "Eksportuj ustawienia",
+  exportSettingsTitle: "Pobierz wszystkie ustawienia dodatku jako t3code-coding-modes-settings.json",
+  exportSettingsError: "Eksport nie powiódł się: pobieranie jest niedostępne w tym kliencie",
+  importSettings: "Importuj ustawienia",
+  importSettingsTitle: "Wczytaj wszystkie ustawienia dodatku z pliku JSON",
+  importSettingsOk: "Ustawienia zaimportowane.",
+  importSettingsError: "Import nie powiódł się: {error}",
+};
+for (const key of Object.keys(phase11MessagesEn)) {
+  assert.ok(new RegExp(`\\n      ${key}:`).test(localeBlocks.get("en") || ""), `${key} missing in en block`);
+  assert.ok(new RegExp(`\\n      ${key}:`).test(localeBlocks.get("pl") || ""), `${key} missing in pl block`);
+  assert.equal(localeMessage("en", key), phase11MessagesEn[key]);
+  assert.equal(localeMessage("pl", key), phase11MessagesPl[key]);
+  assert.ok(localeMessage("en", key) !== localeMessage("pl", key), `${key} should have distinct EN/PL copy`);
+  for (const localeId of localeIds) {
+    const val = localeMessage(localeId, key);
+    assert.ok(typeof val === "string" && val.length > 0, `${key} missing for ${localeId}`);
+    assertNoForbiddenPromptTerms(val, `${key} (${localeId})`);
+    if (localeId !== "en" && localeId !== "pl") {
+      assert.equal(val, phase11MessagesEn[key], `${key} should fall back to EN (${localeId})`);
+    }
+  }
+}
+
+// Old bridge* export/import attributes, keys, and legacy filename must be completely absent
+for (const removedToken of [
+  "bridgeExportConfig",
+  "bridgeExportTitle",
+  "bridgeImportConfig",
+  "bridgeImportTitle",
+  "bridgeImportOk",
+  "bridgeImportError",
+  "data-t3cm-bridge-export",
+  "data-t3cm-bridge-import",
+  "data-t3cm-bridge-import-input",
+  "data-t3cm-bridge-import-status",
+  "data-t3cm-import-input",
+  "data-t3cm-import-status",
+  "t3code-coding-modes-config.json",
+]) {
+  assert.ok(!addonCode.includes(removedToken), `addon/coding-modes.js must not contain ${removedToken}`);
+  assert.ok(!addonCss.includes(removedToken), `addon/coding-modes.css must not contain ${removedToken}`);
+  assert.ok(!readmeContent.includes(removedToken), `README.md must not contain ${removedToken}`);
+}
+
+// Behavior/config tests: BOM stripping, invalid non-object JSON rejection, full roundtrip, settings section toggle
+const bomSession = loadFreshAddon({
+  "t3code:coding-modes:v2": JSON.stringify({ mode: "code", ui: { sections: { settings: true } } }),
+});
+const bomExport = bomSession.api.exportConfig();
+assert.ok(!bomExport.startsWith("\uFEFF"), "exportConfig must not prepend a UTF-8 BOM");
+const bomPayload = JSON.parse(bomExport);
+bomPayload.mode = "plan";
+bomPayload.lockSubagents = false;
+bomPayload.ui.sections.settings = false;
+const bomOk = bomSession.api.importConfig(`\uFEFF${JSON.stringify(bomPayload)}`);
+assert.deepEqual(plain(bomOk), { ok: true });
+assert.equal(bomSession.api.getConfig().mode, "plan");
+assert.equal(bomSession.api.getConfig().lockSubagents, false);
+assert.equal(bomSession.api.getConfig().ui.sections.settings, false);
+const bomPersisted = JSON.parse(bomSession.store.get("t3code:coding-modes:v2"));
+assert.equal(bomPersisted.mode, "plan");
+assert.equal(bomPersisted.ui.sections.settings, false);
+
+// BOM + invalid JSON and non-object JSON inputs are rejected cleanly without overwriting state
+for (const badInput of [
+  "\uFEFF{not valid json",
+  "\uFEFF",
+  "\uFEFFnull",
+  "\uFEFF[]",
+  '\uFEFF"string"',
+  "\uFEFF123",
+  "\uFEFFtrue",
+  "",
+  "null",
+  "[]",
+  '"hello"',
+  "42",
+  "false",
+  null,
+  undefined,
+  42,
+  true,
+  [],
+  "plain text",
+]) {
+  const res = bomSession.api.importConfig(badInput);
+  assert.equal(res.ok, false, `invalid input ${JSON.stringify(badInput)} must be rejected`);
+  assert.ok(typeof res.error === "string" && res.error.length > 0, "error message must be non-empty");
+}
+assert.equal(bomSession.api.getConfig().mode, "plan", "failed import must not overwrite existing config");
+assert.equal(bomSession.api.getConfig().ui.sections.settings, false);
+
+// Full roundtrip covering every config field including ui.sections.settings = false and true
+const fullRoundtripCfg = {
+  mode: "custom-audit",
+  models: {
+    plan: { label: "Gemini Hydrogen", meta: "Antigravity", providerInstanceId: "antigravity", model: "gemini-4-hydrogen" },
+    explorer: { label: "DeepSeek V4.1 Flash 1214", meta: "OpenCode Go" },
+    code: { label: "DeepSeek V4.1 Flash 1214", meta: "OpenCode Go", providerInstanceId: "opencode", model: "opencode-go/deepseek-v4.1-flash" },
+    tester: { label: "Gemini Neon", meta: "Antigravity" },
+    review: { label: "Gemini Carbon", meta: "Antigravity" },
+    orchestrator: { label: "Orchestrator (Neon)", meta: "Antigravity" },
+    "custom-audit": { label: "Claude Haiku 5.5", meta: "OpenCode Go" },
+  },
+  prompts: {
+    code: "Custom code override",
+    "custom-audit": "Override audit prompt",
+  },
+  options: {
+    auto: { readOnly: false, mcp: "inherit" },
+    plan: { readOnly: true, mcp: "allow" },
+    explorer: { readOnly: true, mcp: "off" },
+    code: { readOnly: false, mcp: "allow" },
+    tester: { readOnly: false, mcp: "off" },
+    review: { readOnly: true, mcp: "allow" },
+    orchestrator: { readOnly: true, mcp: "allow" },
+    "custom-audit": { readOnly: true, mcp: "off" },
+  },
+  stepLimits: {
+    auto: 4,
+    code: 12,
+    "custom-audit": 8,
+  },
+  lockSubagents: false,
+  subagents: {
+    review: [
+      { label: "DeepSeek V4.1 Flash 1214", meta: "OpenCode Go", role: "main" },
+      { label: "Gemini Neon", meta: "Antigravity", role: "failover" },
+    ],
+    "custom-audit": [{ label: "Gemini Hydrogen", meta: "Antigravity", role: "main" }],
+  },
+  customModes: [{ id: "custom-audit", label: "Audit", desc: "Security audit", prompt: "Default audit prompt" }],
+  removedModes: ["fast"],
+  open: true,
+  promptFor: "custom-audit",
+  ui: {
+    sections: {
+      modes: false,
+      models: false,
+      delegation: true,
+      access: true,
+      prompt: false,
+      settings: false,
+      diagnostics: true,
+    },
+  },
+};
+const roundtripSource = loadFreshAddon({});
+assert.equal(roundtripSource.api.importConfig(JSON.stringify(fullRoundtripCfg)).ok, true);
+const roundtripExportedJson = roundtripSource.api.exportConfig();
+const roundtripParsed = JSON.parse(roundtripExportedJson);
+assert.deepEqual(roundtripParsed, fullRoundtripCfg);
+assert.deepEqual(Object.keys(roundtripParsed.ui.sections), [
+  "modes",
+  "models",
+  "delegation",
+  "access",
+  "prompt",
+  "settings",
+  "diagnostics",
+]);
+const roundtripTarget = loadFreshAddon({});
+assert.equal(roundtripTarget.api.importConfig(roundtripExportedJson).ok, true);
+assert.deepEqual(plain(roundtripTarget.api.getConfig()), fullRoundtripCfg);
+assert.deepEqual(JSON.parse(roundtripTarget.api.exportConfig()), fullRoundtripCfg);
+assert.deepEqual(JSON.parse(roundtripTarget.store.get("t3code:coding-modes:v2")), fullRoundtripCfg);
+
+// ui.sections.settings exported/imported as true and false, and non-boolean values ignored
+for (const val of [true, false]) {
+  const secCfg = JSON.parse(initialConfigJson);
+  secCfg.ui = { sections: { settings: val } };
+  assert.equal(roundtripTarget.api.importConfig(JSON.stringify(secCfg)).ok, true);
+  assert.equal(roundtripTarget.api.getConfig().ui.sections.settings, val);
+  assert.equal(JSON.parse(roundtripTarget.api.exportConfig()).ui.sections.settings, val);
+}
+for (const invalidSettingState of ["false", "true", 0, 1, null, {}, []]) {
+  const secCfg = JSON.parse(initialConfigJson);
+  secCfg.ui = { sections: { settings: invalidSettingState } };
+  assert.equal(roundtripTarget.api.importConfig(JSON.stringify(secCfg)).ok, true);
+  assert.equal(roundtripTarget.api.getConfig().ui.sections.settings, true);
+  assert.equal(JSON.parse(roundtripTarget.api.exportConfig()).ui.sections.settings, true);
+}
+
+// Source invariants: DEFAULT_SECTION_STATE, downloadConfigFile, Settings section, summary/status updates
+const defaultSectionMatch = /const DEFAULT_SECTION_STATE = \{([\s\S]*?)\};/.exec(addonCode);
+assert.ok(defaultSectionMatch, "DEFAULT_SECTION_STATE should exist in addon");
+const sectionKeysFromSource = Array.from(
+  defaultSectionMatch[1].matchAll(/^\s*([a-z]+):\s*(true|false),/gm),
+  (m) => [m[1], m[2] === "true"],
+);
+assert.deepEqual(sectionKeysFromSource, [
+  ["modes", true],
+  ["models", true],
+  ["delegation", false],
+  ["access", false],
+  ["prompt", true],
+  ["settings", true],
+  ["diagnostics", false],
+]);
+
+const downloadFnBody = topLevelFunctionSource("downloadConfigFile");
+assert.ok(downloadFnBody.includes('link.download = "t3code-coding-modes-settings.json";'));
+assert.ok(downloadFnBody.includes('new Blob([exportConfig()], { type: "application/json" })'));
+assert.ok(downloadFnBody.includes("URL.createObjectURL(blob)"));
+assert.ok(downloadFnBody.includes("URL.revokeObjectURL(url)"));
+assert.ok(downloadFnBody.includes("typeof Blob === \"undefined\""));
+assert.ok(downloadFnBody.includes("typeof URL === \"undefined\""));
+assert.ok(downloadFnBody.includes("typeof URL.createObjectURL !== \"function\""));
+assert.ok(downloadFnBody.includes("typeof document === \"undefined\""));
+assert.ok(downloadFnBody.includes("typeof document.createElement !== \"function\""));
+assert.ok(downloadFnBody.includes("!document.body"));
+assert.ok(downloadFnBody.includes("return false;"));
+assert.ok(downloadFnBody.includes("return true;"));
+assert.ok(downloadFnBody.includes("catch {"));
+const idxTryDownload = downloadFnBody.indexOf("try {");
+const idxCatchDownload = downloadFnBody.indexOf("catch {");
+assert.ok(idxTryDownload > 0 && idxCatchDownload > idxTryDownload, "downloadConfigFile should wrap work in try/catch");
+const downloadBeforeTry = downloadFnBody.slice(0, idxTryDownload);
+const downloadCatch = downloadFnBody.slice(idxCatchDownload);
+assert.ok(downloadBeforeTry.includes("let url = null;"), "url must be declared before try for catch cleanup");
+assert.ok(downloadBeforeTry.includes("let link = null;"), "link must be declared before try for catch cleanup");
+assert.ok(downloadCatch.includes("if (url)"), "catch must guard url revocation");
+assert.ok(downloadCatch.includes("URL.revokeObjectURL(url)"), "catch must revoke blob URL on failure");
+assert.ok(downloadCatch.includes("if (link)"), "catch must guard link removal");
+assert.ok(downloadCatch.includes("link.remove()"), "catch must remove anchor element on failure");
+assert.ok(downloadCatch.includes("return false;"), "catch must return false");
+
+const ensurePanelBody = topLevelFunctionSource("ensurePanel");
+const idxPromptCreate = ensurePanelBody.indexOf('createSection("prompt", L("sectionPrompt"))');
+const idxSettingsCreate = ensurePanelBody.indexOf('createSection("settings", L("sectionSettings"))');
+const idxDiagCreate = ensurePanelBody.indexOf('createSection("diagnostics", L("sectionDiagnostics"))');
+assert.ok(
+  idxPromptCreate >= 0 && idxSettingsCreate > idxPromptCreate && idxDiagCreate > idxSettingsCreate,
+  "Settings section must be built via createSection('settings', ...) between Prompt and Diagnostics",
+);
+const idxPromptAppend = ensurePanelBody.indexOf("body.appendChild(promptSection.section);");
+const idxSettingsAppend = ensurePanelBody.indexOf("body.appendChild(settingsSection.section);");
+const idxDiagAppend = ensurePanelBody.indexOf("body.appendChild(diagnosticsSection.section);");
+assert.ok(
+  idxPromptAppend >= 0 && idxSettingsAppend > idxPromptAppend && idxDiagAppend > idxSettingsAppend,
+  "Settings section must be appended after Prompt and before Diagnostics",
+);
+const promptSegment = ensurePanelBody.slice(idxPromptCreate, idxSettingsCreate);
+assert.ok(!promptSegment.includes("settings-export"), "Prompt section must not render export button");
+assert.ok(!promptSegment.includes("settings-import"), "Prompt section must not render import button");
+assert.ok(!promptSegment.includes("downloadConfigFile"), "Prompt section must not wire downloadConfigFile");
+
+const settingsSegment = ensurePanelBody.slice(idxSettingsCreate, idxDiagCreate);
+for (const marker of [
+  'L("settingsHint")',
+  '"data-t3cm-settings-summary": "true"',
+  "settingsSummaryText()",
+  'type: "file"',
+  'accept: "application/json,.json"',
+  '"data-t3cm-settings-import-input": "true"',
+  "hidden: true",
+  'class: "t3cm-btn t3cm-btn-primary"',
+  '"data-t3cm-settings-export": "true"',
+  'L("exportSettingsTitle")',
+  'L("exportSettings")',
+  'class: "t3cm-btn"',
+  '"data-t3cm-settings-import": "true"',
+  'L("importSettingsTitle")',
+  'L("importSettings")',
+  'class: "t3cm-settings-actions"',
+  'class: "t3cm-hint t3cm-import-status t3cm-settings-status"',
+  '"data-t3cm-settings-status": "true"',
+  'role: "status"',
+  '"aria-live": "polite"',
+  "downloadConfigFile()",
+  "settingsImportMessage = null;",
+  'settingsImportMessage = { kind: "error", key: "exportSettingsError" };',
+  "const result = importConfig(text);",
+  '{ kind: "ok", key: "importSettingsOk" }',
+  '{ kind: "error", key: "importSettingsError", params: { error: result.error || "" } }',
+  'key: "importSettingsError"',
+  "refreshUi();",
+]) {
+  assert.ok(settingsSegment.includes(marker), `Settings section missing marker: ${marker}`);
+}
+// settingsImportMessage stores {kind, key, params}, never pretranslated text
+assert.ok(!settingsSegment.includes("text: L("), "settingsImportMessage must store localization key, not pretranslated text");
+const statusDeclIdx = settingsSegment.indexOf("const statusEl = h(");
+const statusBodyEndIdx = settingsSegment.indexOf("settingsSection.section.appendChild(statusEl);", statusDeclIdx);
+assert.ok(statusDeclIdx >= 0 && statusBodyEndIdx > statusDeclIdx, "statusEl must be appended directly to settingsSection.section");
+const statusElSource = settingsSegment.slice(statusDeclIdx, statusBodyEndIdx);
+assert.ok(!statusElSource.includes("hidden"), "statusEl must not carry a hidden attribute (CSS :empty handles empty state)");
+assert.ok(
+  !settingsSegment.includes("settingsSection.body.appendChild(statusEl)"),
+  "statusEl must sit outside settingsSection.body so it stays visible when Settings is collapsed",
+);
+assert.ok(addonCode.includes("let settingsImportMessage = null;"), "module-level settingsImportMessage should exist");
+
+const summaryFnBody = topLevelFunctionSource("settingsSummaryText");
+for (const marker of [
+  "activeModeIds().length",
+  "config.customModes.length",
+  "Object.values(config.subagents)",
+  "Object.keys(config.prompts || {}).length",
+  "Object.keys(config.stepLimits || {}).length",
+  'L("settingsSummary"',
+]) {
+  assert.ok(summaryFnBody.includes(marker), `settingsSummaryText missing ${marker}`);
+}
+
+const updateSettingsSummaryBody = topLevelFunctionSource("updateSettingsSummary");
+for (const marker of [
+  "if (!panelEl) return;",
+  'panelEl.querySelector("[data-t3cm-settings-summary]")',
+  "setTextIfChanged(settingsSummary, settingsSummaryText())",
+]) {
+  assert.ok(updateSettingsSummaryBody.includes(marker), `updateSettingsSummary missing ${marker}`);
+}
+
+const updatePromptDerivedBody = topLevelFunctionSource("updatePromptDerived");
+assert.ok(updatePromptDerivedBody.includes("updateSettingsSummary();"), "updatePromptDerived must call updateSettingsSummary()");
+assert.ok(
+  ensurePanelBody.includes("setPrompt(key, promptTextarea.value);\n      updatePromptDerived();"),
+  "prompt textarea input must trigger updatePromptDerived -> updateSettingsSummary",
+);
+assert.ok(
+  ensurePanelBody.includes("applyStepLimitInput") &&
+    ensurePanelBody.slice(ensurePanelBody.indexOf("applyStepLimitInput")).includes("updatePromptDerived();"),
+  "step limit edits must trigger updatePromptDerived -> updateSettingsSummary",
+);
+
+const updateDiagBody = topLevelFunctionSource("updateDiagnosticsUi");
+for (const marker of [
+  'panelEl.querySelector("[data-t3cm-settings-status]")',
+  "settingsImportMessage && settingsImportMessage.key",
+  "setTextIfChanged(importStatus, L(settingsImportMessage.key, settingsImportMessage.params))",
+  'importStatus.classList.toggle("t3cm-error", settingsImportMessage.kind === "error")',
+  'importStatus.classList.toggle("t3cm-success", settingsImportMessage.kind === "ok")',
+  'setTextIfChanged(importStatus, "")',
+  'importStatus.classList.remove("t3cm-error", "t3cm-success")',
+  "updateSettingsSummary();",
+]) {
+  assert.ok(updateDiagBody.includes(marker), `updateDiagnosticsUi missing ${marker}`);
+}
+assert.ok(!updateDiagBody.includes("importStatus.hidden"), "updateDiagnosticsUi must not toggle importStatus.hidden");
+assert.ok(!updateDiagBody.includes("settingsImportMessage.text"), "updateDiagnosticsUi must localize key, not read .text");
+assert.ok(!updateDiagBody.includes("data-t3cm-settings-summary"), "updateDiagnosticsUi must delegate summary updates to updateSettingsSummary()");
+assert.ok(!updateDiagBody.includes("settingsSummaryText()"), "updateDiagnosticsUi must not inline settingsSummaryText()");
+assert.ok(refreshUiBody.includes("updatePromptDerived();"), "refreshUi must call updatePromptDerived()");
+assert.ok(refreshUiBody.includes("updateDiagnosticsUi();"), "refreshUi must call updateDiagnosticsUi()");
+
+const rebuildLocaleBody = topLevelFunctionSource("rebuildForLocale");
+assert.ok(rebuildLocaleBody.includes("ensurePanel();"), "rebuildForLocale must rebuild panel");
+assert.ok(rebuildLocaleBody.includes("refreshUi();"), "rebuildForLocale must call refreshUi() so status/summary relocalize");
+
+// CSS invariants for Phase 11 Settings section
+const media820Idx = addonCss.lastIndexOf("@media (max-width: 820px)");
+assert.ok(media820Idx >= 0, "mobile @media (max-width: 820px) block should exist");
+const cssBeforeMedia = addonCss.slice(0, media820Idx);
+const cssInMedia820 = addonCss.slice(media820Idx, addonCss.indexOf("@media (prefers-reduced-motion: reduce)", media820Idx));
+const cssReducedMotion = addonCss.slice(addonCss.indexOf("@media (prefers-reduced-motion: reduce)", media820Idx));
+assert.ok(/\.t3cm-settings-actions\s*\{/.test(cssBeforeMedia));
+assert.ok(/\.t3cm-settings-actions\s+\.t3cm-btn\s*\{/.test(cssBeforeMedia));
+assert.ok(/\.t3cm-settings-summary\s*\{/.test(cssBeforeMedia));
+assert.ok(/\.t3cm-import-status\s*\{/.test(cssBeforeMedia));
+assert.ok(/\.t3cm-import-status:empty\s*\{\s*display:\s*none;\s*\}/.test(cssBeforeMedia));
+assert.ok(/\.t3cm-btn:focus-visible/.test(cssBeforeMedia));
+assert.ok(/\.t3cm-settings-actions\s*\{[^}]*flex-direction:\s*column;[^}]*align-items:\s*stretch;/.test(cssInMedia820));
+assert.ok(
+  /\.t3cm-settings-actions\s+\.t3cm-btn\s*\{[^}]*min-height:\s*44px;[^}]*width:\s*100%;/.test(cssInMedia820),
+);
+assert.ok(!cssReducedMotion.includes("t3cm-settings-"), "reduced-motion block should remain untouched for settings");
+
+// README invariants for Phase 11
+assert.ok(readmeContent.includes("**Modes**, **Models for tasks**, **Prompt**, and **Settings** are expanded by default"));
+assert.ok(readmeContent.includes("**Settings** sits between **Prompt** and **Bridge & diagnostics**"));
+assert.ok(readmeContent.includes("config.ui.sections.settings"));
+assert.ok(readmeContent.includes("- **Settings** —"));
+assert.ok(readmeContent.includes("data-t3cm-settings-export"));
+assert.ok(readmeContent.includes("data-t3cm-settings-import"));
+assert.ok(readmeContent.includes("data-t3cm-settings-import-input"));
+assert.ok(readmeContent.includes("data-t3cm-settings-status"));
+assert.ok(readmeContent.includes('accept="application/json,.json"'));
+assert.ok(readmeContent.includes("t3code-coding-modes-settings.json"));
+assert.ok(readmeContent.includes("application/json"));
+assert.ok(readmeContent.includes("UTF-8 BOM"));
+assert.ok(readmeContent.includes("No secrets are stored by the add-on"));
+assert.ok(readmeContent.includes('role="status"'));
+assert.ok(readmeContent.includes('aria-live="polite"'));
+assert.ok(readmeContent.includes("String input strips a leading UTF-8 BOM before `JSON.parse`."));
+const readmePromptBulletMatch = /\n- \*\*Prompt\*\* —[\s\S]*?\n- \*\*Settings\*\* —/.exec(readmeContent);
+assert.ok(readmePromptBulletMatch, "Prompt bullet before Settings bullet should exist in README");
+assert.ok(!readmePromptBulletMatch[0].includes("Export"), "Prompt bullet must not mention Export");
+assert.ok(!readmePromptBulletMatch[0].includes("Import"), "Prompt bullet must not mention Import");
+const readmeSettingsBulletMatch = /\n- \*\*Settings\*\* —[\s\S]*?\n- \*\*Bridge & diagnostics\*\* —/.exec(readmeContent);
+assert.ok(readmeSettingsBulletMatch, "Settings bullet before Bridge & diagnostics bullet should exist in README");
+const readmeSettingsBullet = readmeSettingsBulletMatch[0];
+for (const phrase of [
+  "counts active modes, custom modes, subagents, prompt overrides, and step limits",
+  "summary counts refresh immediately on prompt, step-limit, option, subagent, and lock edits",
+  "sits outside the collapsible Settings body",
+  "stays visible when Settings is collapsed",
+  "config.ui.sections.settings = false",
+  "empty state hidden by CSS",
+  "stored as a localization key and re-localizes on language change",
+  "shows an export error instead of throwing and cleans up by revoking the blob URL and removing the anchor",
+]) {
+  assert.ok(readmeSettingsBullet.includes(phrase), `README Settings bullet missing phrase: ${phrase}`);
+}
+
+// Runtime DOM tests: live summary updates, status outside collapsible body, relocalization, and failed-export cleanup
+function loadFreshAddonWithDom(initialStore = {}, options = {}) {
+  const freshStore = new Map(Object.entries(initialStore));
+  let currentLang = options.lang || "en";
+  const intervals = [];
+  const timeouts = new Map();
+  let nextTimerId = 1;
+  const createdUrls = [];
+  const revokedUrls = [];
+  const createdAnchors = [];
+  let urlSeq = 0;
+
+  function splitSelectorList(sel) {
+    return sel.split(",").map((s) => s.trim()).filter(Boolean);
+  }
+  function matchesSimple(el, part) {
+    let rest = part;
+    const tagMatch = /^[a-zA-Z0-9-]+/.exec(rest);
+    if (tagMatch) {
+      if (el.tagName !== tagMatch[0].toUpperCase()) return false;
+      rest = rest.slice(tagMatch[0].length);
+    }
+    while (rest.length > 0) {
+      if (rest[0] === "#") {
+        const m = /^#([^\s.#[]+)/.exec(rest);
+        if (!m || el.id !== m[1]) return false;
+        rest = rest.slice(m[0].length);
+      } else if (rest[0] === ".") {
+        const m = /^\.([^\s.#[]+)/.exec(rest);
+        if (!m || !el.classList.contains(m[1])) return false;
+        rest = rest.slice(m[0].length);
+      } else if (rest[0] === "[") {
+        const m = /^\[([^\s=\]]+)(?:="([^"]*)"|='([^']*)')?\]/.exec(rest);
+        if (!m) return false;
+        const attrName = m[1];
+        const expected = m[2] !== undefined ? m[2] : m[3];
+        if (!el.hasAttribute(attrName)) return false;
+        if (expected !== undefined && el.getAttribute(attrName) !== expected) return false;
+        rest = rest.slice(m[0].length);
+      } else {
+        return false;
+      }
+    }
+    return true;
+  }
+  function matchesCompound(el, selector) {
+    const parts = selector.trim().split(/\s+/);
+    if (!matchesSimple(el, parts[parts.length - 1])) return false;
+    let cur = el.parentElement;
+    for (let i = parts.length - 2; i >= 0; i -= 1) {
+      while (cur && !matchesSimple(cur, parts[i])) cur = cur.parentElement;
+      if (!cur) return false;
+      cur = cur.parentElement;
+    }
+    return true;
+  }
+  function matchesSelector(el, selector) {
+    return splitSelectorList(selector).some((s) => matchesCompound(el, s));
+  }
+
+  class FakeTextNode {
+    constructor(text) {
+      this.nodeType = 3;
+      this.textContent = String(text);
+      this.parentNode = null;
+    }
+  }
+
+  class FakeElement {
+    constructor(tag) {
+      this.nodeType = 1;
+      this.tagName = String(tag).toUpperCase();
+      this._attrs = new Map();
+      this._classes = new Set();
+      this._listeners = new Map();
+      this.childNodes = [];
+      this.parentNode = null;
+      this.value = "";
+      this.checked = false;
+      this.disabled = false;
+      this.title = "";
+      this.type = "";
+      this.placeholder = "";
+      this.href = "";
+      this.download = "";
+      this.rel = "";
+      this.scrollTop = 0;
+      this.style = { setProperty() {} };
+      this.classList = {
+        add: (...names) => names.forEach((n) => n && this._classes.add(n)),
+        remove: (...names) => names.forEach((n) => this._classes.delete(n)),
+        toggle: (name, force) => {
+          if (force === undefined) {
+            if (this._classes.has(name)) {
+              this._classes.delete(name);
+              return false;
+            }
+            this._classes.add(name);
+            return true;
+          }
+          if (force) this._classes.add(name);
+          else this._classes.delete(name);
+          return !!force;
+        },
+        contains: (name) => this._classes.has(name),
+      };
+      this.dataset = new Proxy(
+        {},
+        {
+          get: (_, prop) => {
+            const attr = `data-${String(prop).replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`)}`;
+            return this._attrs.has(attr) ? this._attrs.get(attr) : undefined;
+          },
+          set: (_, prop, val) => {
+            const attr = `data-${String(prop).replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`)}`;
+            this._attrs.set(attr, String(val));
+            return true;
+          },
+          deleteProperty: (_, prop) => {
+            const attr = `data-${String(prop).replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`)}`;
+            this._attrs.delete(attr);
+            return true;
+          },
+        },
+      );
+    }
+    get id() {
+      return this._attrs.get("id") || "";
+    }
+    set id(val) {
+      this._attrs.set("id", String(val));
+    }
+    get hidden() {
+      return this._attrs.has("hidden");
+    }
+    set hidden(val) {
+      if (val) this._attrs.set("hidden", "");
+      else this._attrs.delete("hidden");
+    }
+    get className() {
+      return Array.from(this._classes).join(" ");
+    }
+    set className(val) {
+      this._classes = new Set(String(val || "").split(/\s+/).filter(Boolean));
+    }
+    get children() {
+      return this.childNodes.filter((n) => n.nodeType === 1);
+    }
+    get options() {
+      return this.children.filter((n) => n.tagName === "OPTION");
+    }
+    get firstChild() {
+      return this.childNodes[0] || null;
+    }
+    get parentElement() {
+      return this.parentNode && this.parentNode.nodeType === 1 ? this.parentNode : null;
+    }
+    get nextElementSibling() {
+      if (!this.parentNode) return null;
+      const siblings = this.parentNode.children;
+      const idx = siblings.indexOf(this);
+      return idx >= 0 && idx + 1 < siblings.length ? siblings[idx + 1] : null;
+    }
+    get isConnected() {
+      let cur = this;
+      while (cur) {
+        if (cur === fakeDocument.body || cur === fakeDocument.documentElement) return true;
+        cur = cur.parentNode;
+      }
+      return false;
+    }
+    get textContent() {
+      return this.childNodes.map((n) => n.textContent || "").join("");
+    }
+    set textContent(val) {
+      this.childNodes = [];
+      if (val !== null && val !== undefined && String(val) !== "") {
+        this.appendChild(new FakeTextNode(String(val)));
+      }
+    }
+    get innerHTML() {
+      return this._innerHTML || "";
+    }
+    set innerHTML(val) {
+      this._innerHTML = String(val);
+      this.childNodes = [];
+    }
+    setAttribute(name, val) {
+      const k = String(name);
+      const v = String(val);
+      if (k === "class") this.className = v;
+      else if (k === "value") this.value = v;
+      else if (k === "type") this.type = v;
+      else if (k === "placeholder") this.placeholder = v;
+      else if (k === "title") this.title = v;
+      this._attrs.set(k, v);
+    }
+    getAttribute(name) {
+      const k = String(name);
+      if (k === "class") return this.className;
+      return this._attrs.has(k) ? this._attrs.get(k) : null;
+    }
+    hasAttribute(name) {
+      return this._attrs.has(String(name));
+    }
+    removeAttribute(name) {
+      this._attrs.delete(String(name));
+    }
+    appendChild(child) {
+      if (child.parentNode) child.parentNode.removeChild(child);
+      child.parentNode = this;
+      this.childNodes.push(child);
+      return child;
+    }
+    insertBefore(child, ref) {
+      if (!ref) return this.appendChild(child);
+      const idx = this.childNodes.indexOf(ref);
+      if (idx < 0) return this.appendChild(child);
+      if (child.parentNode) child.parentNode.removeChild(child);
+      child.parentNode = this;
+      this.childNodes.splice(idx, 0, child);
+      return child;
+    }
+    removeChild(child) {
+      const idx = this.childNodes.indexOf(child);
+      if (idx >= 0) {
+        this.childNodes.splice(idx, 1);
+        child.parentNode = null;
+      }
+      return child;
+    }
+    remove() {
+      if (this.parentNode) this.parentNode.removeChild(this);
+    }
+    contains(other) {
+      let cur = other;
+      while (cur) {
+        if (cur === this) return true;
+        cur = cur.parentNode;
+      }
+      return false;
+    }
+    addEventListener(type, fn) {
+      if (!this._listeners.has(type)) this._listeners.set(type, []);
+      this._listeners.get(type).push(fn);
+    }
+    removeEventListener(type, fn) {
+      const list = this._listeners.get(type);
+      if (!list) return;
+      const idx = list.indexOf(fn);
+      if (idx >= 0) list.splice(idx, 1);
+    }
+    dispatchEvent(event) {
+      const evt = typeof event === "string" ? { type: event } : { ...event };
+      if (!evt.target) evt.target = this;
+      if (!evt.preventDefault) evt.preventDefault = () => {};
+      if (!evt.stopPropagation) evt.stopPropagation = () => {};
+      const list = (this._listeners.get(evt.type) || []).slice();
+      for (const fn of list) fn.call(this, evt);
+    }
+    click() {
+      this.dispatchEvent({ type: "click" });
+    }
+    focus() {}
+    getBoundingClientRect() {
+      return { top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0 };
+    }
+    closest(selector) {
+      let cur = this;
+      while (cur && cur.nodeType === 1) {
+        if (matchesSelector(cur, selector)) return cur;
+        cur = cur.parentElement;
+      }
+      return null;
+    }
+    querySelectorAll(selector) {
+      const out = [];
+      const visit = (node) => {
+        for (const child of node.children) {
+          if (matchesSelector(child, selector)) out.push(child);
+          visit(child);
+        }
+      };
+      visit(this);
+      return out;
+    }
+    querySelector(selector) {
+      return this.querySelectorAll(selector)[0] || null;
+    }
+  }
+
+  const fakeRoot = new FakeElement("html");
+  Object.defineProperty(fakeRoot, "lang", {
+    get: () => currentLang,
+    set: (val) => {
+      currentLang = String(val);
+    },
+  });
+  const fakeBody = new FakeElement("body");
+  fakeRoot.appendChild(fakeBody);
+
+  const fakeDocument = {
+    readyState: "complete",
+    documentElement: fakeRoot,
+    body: fakeBody,
+    activeElement: null,
+    cookie: "",
+    createElement(tag) {
+      const el = new FakeElement(tag);
+      if (String(tag).toLowerCase() === "a") {
+        if (options.throwOnAnchorClick) {
+          el.click = () => {
+            throw new Error("Simulated anchor click failure");
+          };
+        }
+        createdAnchors.push(el);
+      }
+      return el;
+    },
+    createTextNode(text) {
+      return new FakeTextNode(text);
+    },
+    getElementById(id) {
+      return fakeBody.querySelector(`#${id}`);
+    },
+    querySelector(selector) {
+      return fakeBody.querySelector(selector);
+    },
+    querySelectorAll(selector) {
+      return fakeBody.querySelectorAll(selector);
+    },
+    addEventListener() {},
+    removeEventListener() {},
+  };
+
+  class FakeBlob {
+    constructor(parts, opts = {}) {
+      this.parts = parts;
+      this.type = opts.type || "";
+    }
+  }
+
+  const fakeUrl = {
+    createObjectURL(blob) {
+      if (options.throwOnCreateObjectUrl) throw new Error("Simulated createObjectURL failure");
+      const u = `blob:test/${++urlSeq}`;
+      createdUrls.push({ url: u, blob });
+      return u;
+    },
+    revokeObjectURL(url) {
+      revokedUrls.push(url);
+    },
+  };
+
+  const freshWindow = {
+    WebSocket: FakeNativeWebSocket,
+    addEventListener() {},
+    removeEventListener() {},
+    getSelection() {
+      return null;
+    },
+    matchMedia() {
+      return { matches: false };
+    },
+    fetch() {
+      return Promise.resolve(new Response("{}", { status: 200 }));
+    },
+  };
+
+  const freshCtx = {
+    window: freshWindow,
+    document: fakeDocument,
+    Blob: FakeBlob,
+    URL: fakeUrl,
+    MutationObserver: class {
+      observe() {}
+      disconnect() {}
+    },
+    localStorage: {
+      getItem(key) {
+        return freshStore.has(key) ? freshStore.get(key) : null;
+      },
+      setItem(key, value) {
+        freshStore.set(key, String(value));
+      },
+      removeItem(key) {
+        freshStore.delete(key);
+      },
+    },
+    navigator: { language: options.navigatorLanguage || currentLang },
+    Response,
+    console,
+    setTimeout(fn, delay) {
+      const id = nextTimerId++;
+      timeouts.set(id, { id, fn, delay });
+      return id;
+    },
+    clearTimeout(id) {
+      timeouts.delete(id);
+    },
+    setInterval(fn) {
+      intervals.push(fn);
+      return nextTimerId++;
+    },
+    clearInterval() {},
+  };
+  freshCtx.globalThis = freshCtx;
+  vm.createContext(freshCtx);
+  vm.runInContext(addonCode, freshCtx);
+  return {
+    api: freshWindow.__t3CodingModes,
+    store: freshStore,
+    document: fakeDocument,
+    createdUrls,
+    revokedUrls,
+    createdAnchors,
+    setLang(next) {
+      currentLang = next;
+      for (const fn of intervals) fn();
+    },
+    flushTimeouts(minDelay = 0) {
+      for (const [id, entry] of Array.from(timeouts.entries())) {
+        if (entry.delay >= minDelay) {
+          timeouts.delete(id);
+          entry.fn();
+        }
+      }
+    },
+  };
+}
+
+// 1) Status placement outside collapsible body + visibility when Settings is collapsed
+const domCollapsed = loadFreshAddonWithDom(
+  {
+    "t3code:coding-modes:v2": JSON.stringify({
+      mode: "code",
+      ui: { sections: { settings: false } },
+    }),
+  },
+  { lang: "en" },
+);
+const settingsSectionEl = domCollapsed.document.querySelector('[data-t3cm-section="settings"]');
+assert.ok(settingsSectionEl, "Settings section should be rendered in DOM");
+const settingsBodyEl = settingsSectionEl.querySelector(".t3cm-section-body");
+assert.ok(settingsBodyEl, "Settings section should contain .t3cm-section-body");
+assert.equal(settingsBodyEl.hidden, true, "Settings body must be hidden when ui.sections.settings = false");
+assert.equal(settingsSectionEl.classList.contains("is-open"), false);
+const settingsStatusEl = settingsSectionEl.querySelector("[data-t3cm-settings-status]");
+assert.ok(settingsStatusEl, "Settings status element must exist in Settings section");
+assert.equal(settingsStatusEl.parentElement, settingsSectionEl, "Status element must be a direct child of settingsSection.section");
+assert.equal(settingsBodyEl.contains(settingsStatusEl), false, "Status element must live outside .t3cm-section-body");
+assert.equal(settingsStatusEl.hasAttribute("hidden"), false, "Status element must not use hidden attribute");
+assert.equal(settingsStatusEl.getAttribute("role"), "status");
+assert.equal(settingsStatusEl.getAttribute("aria-live"), "polite");
+assert.equal(settingsStatusEl.textContent, "", "Initial status element is empty so CSS :empty hides it");
+
+// 2) Failed export cleanup: link.click() throws -> URL.revokeObjectURL + link.remove() called in catch, error localized & relocalized
+const domClickFail = loadFreshAddonWithDom(
+  { "t3code:coding-modes:v2": JSON.stringify({ mode: "code", ui: { sections: { settings: false } } }) },
+  { lang: "en", throwOnAnchorClick: true },
+);
+const failExportBtn = domClickFail.document.querySelector("[data-t3cm-settings-export]");
+assert.ok(failExportBtn, "Export button should exist");
+failExportBtn.click();
+assert.equal(domClickFail.createdUrls.length, 1);
+assert.deepEqual(domClickFail.revokedUrls, [domClickFail.createdUrls[0].url], "catch must immediately revoke created blob URL");
+assert.equal(domClickFail.createdAnchors.length, 1);
+assert.equal(domClickFail.createdAnchors[0].isConnected, false, "catch must remove anchor element from DOM");
+const failStatusEl = domClickFail.document.querySelector("[data-t3cm-settings-status]");
+assert.equal(failStatusEl.textContent, phase11MessagesEn.exportSettingsError);
+assert.equal(failStatusEl.classList.contains("t3cm-error"), true);
+assert.equal(failStatusEl.classList.contains("t3cm-success"), false);
+// Relocalize export error when language changes EN -> PL
+domClickFail.setLang("pl");
+const failStatusAfterLocale = domClickFail.document.querySelector("[data-t3cm-settings-status]");
+assert.equal(failStatusAfterLocale.textContent, phase11MessagesPl.exportSettingsError);
+assert.equal(failStatusAfterLocale.classList.contains("t3cm-error"), true);
+assert.equal(
+  domClickFail.document.querySelector('[data-t3cm-section="settings"] .t3cm-section-body').contains(failStatusAfterLocale),
+  false,
+  "Status remains outside .t3cm-section-body after rebuildForLocale()",
+);
+
+// 2b) Failed export cleanup: URL.createObjectURL throws -> no throw, no leaked URL/anchor, error status shown
+const domUrlFail = loadFreshAddonWithDom({}, { lang: "en", throwOnCreateObjectUrl: true });
+domUrlFail.document.querySelector("[data-t3cm-settings-export]").click();
+assert.deepEqual(domUrlFail.createdUrls, []);
+assert.deepEqual(domUrlFail.revokedUrls, []);
+assert.deepEqual(domUrlFail.createdAnchors, []);
+const urlFailStatus = domUrlFail.document.querySelector("[data-t3cm-settings-status]");
+assert.equal(urlFailStatus.textContent, phase11MessagesEn.exportSettingsError);
+assert.equal(urlFailStatus.classList.contains("t3cm-error"), true);
+
+// 3) Successful export clears previous status message; import success/error relocalize; importing ui.sections.settings=false collapses body while keeping status visible
+const domFlow = loadFreshAddonWithDom({}, { lang: "en" });
+const flowImportInput = domFlow.document.querySelector("[data-t3cm-settings-import-input]");
+assert.ok(flowImportInput, "Import file input should exist");
+const importedPayload = JSON.parse(domFlow.api.exportConfig());
+importedPayload.mode = "plan";
+importedPayload.customModes = [{ id: "custom-sec", label: "Sec", desc: "D", prompt: "P" }];
+importedPayload.subagents = { review: [{ label: "R1", meta: "A", role: "main" }] };
+importedPayload.prompts = { plan: "Custom plan prompt" };
+importedPayload.stepLimits = { plan: 7 };
+importedPayload.ui.sections.settings = false;
+flowImportInput.files = [{ text: async () => `\uFEFF${JSON.stringify(importedPayload)}` }];
+flowImportInput.dispatchEvent({ type: "change" });
+await new Promise((resolve) => setImmediate(resolve));
+assert.equal(
+  domFlow.document.querySelector("[data-t3cm-settings-summary]").textContent,
+  "Modes: 9 · Custom: 1 · Subagents: 1 · Prompt overrides: 1 · Step limits: 1",
+);
+const flowSettingsSec = domFlow.document.querySelector('[data-t3cm-section="settings"]');
+assert.equal(flowSettingsSec.querySelector(".t3cm-section-body").hidden, true, "Imported settings=false collapses Settings body");
+let flowStatusEl = flowSettingsSec.querySelector("[data-t3cm-settings-status]");
+assert.equal(flowSettingsSec.querySelector(".t3cm-section-body").contains(flowStatusEl), false);
+assert.equal(flowStatusEl.textContent, phase11MessagesEn.importSettingsOk);
+assert.equal(flowStatusEl.classList.contains("t3cm-success"), true);
+assert.equal(flowStatusEl.classList.contains("t3cm-error"), false);
+domFlow.setLang("pl");
+flowStatusEl = domFlow.document.querySelector("[data-t3cm-settings-status]");
+assert.equal(flowStatusEl.textContent, phase11MessagesPl.importSettingsOk);
+assert.equal(flowStatusEl.classList.contains("t3cm-success"), true);
+// Clicking export when download succeeds sets settingsImportMessage = null and clears status text/classes
+domFlow.document.querySelector("[data-t3cm-settings-export]").click();
+flowStatusEl = domFlow.document.querySelector("[data-t3cm-settings-status]");
+assert.equal(flowStatusEl.textContent, "");
+assert.equal(flowStatusEl.classList.contains("t3cm-error"), false);
+assert.equal(flowStatusEl.classList.contains("t3cm-success"), false);
+assert.equal(domFlow.revokedUrls.length, 0, "Successful export defers URL revocation to timeout");
+domFlow.flushTimeouts(1000);
+assert.equal(domFlow.revokedUrls.length, 1);
+// Invalid JSON import sets error status and relocalizes EN -> PL
+const flowImportInputAfterPl = domFlow.document.querySelector("[data-t3cm-settings-import-input]");
+flowImportInputAfterPl.files = [{ text: async () => "{broken" }];
+flowImportInputAfterPl.dispatchEvent({ type: "change" });
+await new Promise((resolve) => setImmediate(resolve));
+flowStatusEl = domFlow.document.querySelector("[data-t3cm-settings-status]");
+assert.ok(flowStatusEl.textContent.startsWith("Import nie powiódł się: "), `Expected PL import error, got ${flowStatusEl.textContent}`);
+assert.equal(flowStatusEl.classList.contains("t3cm-error"), true);
+domFlow.setLang("en");
+flowStatusEl = domFlow.document.querySelector("[data-t3cm-settings-status]");
+assert.ok(flowStatusEl.textContent.startsWith("Import failed: "), `Expected EN import error after locale switch, got ${flowStatusEl.textContent}`);
+
+// 4) Live summary count updates on prompt, step-limit, RO/MCP, and lock edits
+const domLive = loadFreshAddonWithDom({}, { lang: "en" });
+const summaryEl = () => domLive.document.querySelector("[data-t3cm-settings-summary]");
+assert.equal(
+  summaryEl().textContent,
+  "Modes: 8 · Custom: 0 · Subagents: 0 · Prompt overrides: 0 · Step limits: 0",
+);
+const promptArea = domLive.document.querySelector('[data-t3cm-section="prompt"] textarea.t3cm-textarea');
+assert.ok(promptArea, "Prompt textarea should exist");
+promptArea.value = "Edited prompt override";
+promptArea.dispatchEvent({ type: "input" });
+assert.equal(
+  summaryEl().textContent,
+  "Modes: 8 · Custom: 0 · Subagents: 0 · Prompt overrides: 1 · Step limits: 0",
+  "Prompt input edit must refresh Settings summary immediately",
+);
+const codeStepInput = domLive.document.querySelector('input[data-t3cm-step-limit="code"]');
+assert.ok(codeStepInput, "Code step limit input should exist");
+codeStepInput.value = "12";
+codeStepInput.dispatchEvent({ type: "input" });
+assert.equal(
+  summaryEl().textContent,
+  "Modes: 8 · Custom: 0 · Subagents: 0 · Prompt overrides: 1 · Step limits: 1",
+  "Step limit input edit must refresh Settings summary immediately",
+);
+codeStepInput.value = "";
+codeStepInput.dispatchEvent({ type: "input" });
+assert.equal(
+  summaryEl().textContent,
+  "Modes: 8 · Custom: 0 · Subagents: 0 · Prompt overrides: 1 · Step limits: 0",
+  "Clearing step limit must refresh Settings summary immediately",
+);
+domLive.document.querySelector('input[data-t3cm-ro="code"]').dispatchEvent({ type: "change" });
+domLive.document.querySelector("[data-t3cm-lock-subagents]").click();
+assert.equal(
+  summaryEl().textContent,
+  "Modes: 8 · Custom: 0 · Subagents: 0 · Prompt overrides: 1 · Step limits: 0",
 );
 
 assert.equal(api.importConfig(initialConfigJson).ok, true);

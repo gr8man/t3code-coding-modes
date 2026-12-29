@@ -37,6 +37,7 @@
       sectionMode: "Mode",
       sectionModels: "Models for tasks",
       sectionPrompt: "Prompt",
+      sectionSettings: "Settings",
       refresh: "Refresh",
       refreshTitle: "Refresh model list from picker",
       loadingModels: "Loading models…",
@@ -95,11 +96,15 @@
       bridgeTestTitle: "Dry-run prompt injection with sample text (nothing is sent)",
       bridgeTestRun: "Test injection (dry-run)",
       bridgeResetCounters: "Reset counters",
-      bridgeExportConfig: "Export config",
-      bridgeExportTitle: "Download config as t3code-coding-modes-config.json",
-      bridgeImportConfig: "Import config",
-      bridgeImportOk: "Config imported.",
-      bridgeImportError: "Import failed: {error}",
+      settingsHint: "Export or import all add-on settings as a JSON file: mode and model mapping, Main model and Subagents roles, step limits, prompt overrides, RO/MCP options, custom and hidden modes, the leaf-subagent lock toggle, and panel section state. No secrets are stored by the add-on.",
+      settingsSummary: "Modes: {modes} · Custom: {custom} · Subagents: {subagents} · Prompt overrides: {prompts} · Step limits: {limits}",
+      exportSettings: "Export settings",
+      exportSettingsTitle: "Download all add-on settings as t3code-coding-modes-settings.json",
+      exportSettingsError: "Export failed: download is not available in this client",
+      importSettings: "Import settings",
+      importSettingsTitle: "Load all add-on settings from a JSON file",
+      importSettingsOk: "Settings imported.",
+      importSettingsError: "Import failed: {error}",
       crossModelWarning: "Cross-model review recommended: Review/debug and Code use the same provider.",
       effectivePrompt: "Effective prompt",
       effectivePromptHint: "Prompt that will be injected, including RO/MCP constraints and delegation mapping.",
@@ -205,6 +210,7 @@
       sectionMode: "Tryb",
       sectionModels: "Modele do zadań",
       sectionPrompt: "Prompt",
+      sectionSettings: "Ustawienia",
       refresh: "Odśwież",
       refreshTitle: "Odśwież listę modeli z pickera",
       loadingModels: "Wczytywanie modeli…",
@@ -263,11 +269,15 @@
       bridgeTestTitle: "Próbny test wstrzyknięcia promptu na tekście przykładowym (nic nie zostanie wysłane)",
       bridgeTestRun: "Testuj wstrzyknięcie (dry-run)",
       bridgeResetCounters: "Zeruj liczniki",
-      bridgeExportConfig: "Eksportuj konfigurację",
-      bridgeExportTitle: "Pobierz konfigurację jako t3code-coding-modes-config.json",
-      bridgeImportConfig: "Importuj konfigurację",
-      bridgeImportOk: "Konfiguracja zaimportowana.",
-      bridgeImportError: "Błąd importu: {error}",
+      settingsHint: "Eksportuj lub importuj wszystkie ustawienia dodatku jako plik JSON: tryb i mapowanie modeli, role Modelu głównego i Subagentów, limity kroków, nadpisania promptów, opcje RO/MCP, tryby własne i ukryte, przełącznik blokady subagenta liściowego oraz stan sekcji panelu. Dodatek nie przechowuje żadnych sekretów.",
+      settingsSummary: "Tryby: {modes} · Własne: {custom} · Subagenci: {subagents} · Nadpisania promptów: {prompts} · Limity kroków: {limits}",
+      exportSettings: "Eksportuj ustawienia",
+      exportSettingsTitle: "Pobierz wszystkie ustawienia dodatku jako t3code-coding-modes-settings.json",
+      exportSettingsError: "Eksport nie powiódł się: pobieranie jest niedostępne w tym kliencie",
+      importSettings: "Importuj ustawienia",
+      importSettingsTitle: "Wczytaj wszystkie ustawienia dodatku z pliku JSON",
+      importSettingsOk: "Ustawienia zaimportowane.",
+      importSettingsError: "Import nie powiódł się: {error}",
       crossModelWarning: "Zalecany cross-model review: Review/debug i Kod używają tego samego dostawcy.",
       effectivePrompt: "Efektywny prompt",
       effectivePromptHint: "Prompt, który zostanie wstrzyknięty, z ograniczeniami RO/MCP i mapowaniem delegacji.",
@@ -1197,6 +1207,7 @@
     delegation: false,
     access: false,
     prompt: true,
+    settings: true,
     diagnostics: false,
   };
 
@@ -1445,8 +1456,9 @@
   function importConfig(json) {
     let raw;
     if (typeof json === "string") {
+      const source = json.startsWith("\uFEFF") ? json.slice(1) : json;
       try {
-        raw = JSON.parse(json);
+        raw = JSON.parse(source);
       } catch (error) {
         return { ok: false, error: error instanceof Error ? error.message : "Invalid JSON" };
       }
@@ -1543,7 +1555,7 @@
   let detectHintEl = null;
   let promptPreviewOpen = false;
   let promptDiffOpen = false;
-  let bridgeImportMessage = null;
+  let settingsImportMessage = null;
   let autoTimer = null;
   let activeModelsStatus = null;
   let pickingCategory = null;
@@ -4204,6 +4216,7 @@
       diffBlock.hidden = !promptDiffOpen;
       if (promptDiffOpen) setTextIfChanged(diffBlock, buildPromptDiffText());
     }
+    updateSettingsSummary();
   }
 
   function updateDiagnosticsUi() {
@@ -4298,18 +4311,40 @@
         }
       }
     }
-    const importStatus = panelEl.querySelector("[data-t3cm-import-status]");
+    const importStatus = panelEl.querySelector("[data-t3cm-settings-status]");
     if (importStatus) {
-      if (bridgeImportMessage && bridgeImportMessage.text) {
-        importStatus.hidden = false;
-        setTextIfChanged(importStatus, bridgeImportMessage.text);
-        importStatus.classList.toggle("t3cm-error", bridgeImportMessage.kind === "error");
-        importStatus.classList.toggle("t3cm-success", bridgeImportMessage.kind === "ok");
+      if (settingsImportMessage && settingsImportMessage.key) {
+        setTextIfChanged(importStatus, L(settingsImportMessage.key, settingsImportMessage.params));
+        importStatus.classList.toggle("t3cm-error", settingsImportMessage.kind === "error");
+        importStatus.classList.toggle("t3cm-success", settingsImportMessage.kind === "ok");
       } else {
-        importStatus.hidden = true;
         setTextIfChanged(importStatus, "");
+        importStatus.classList.remove("t3cm-error", "t3cm-success");
       }
     }
+    updateSettingsSummary();
+  }
+
+  function updateSettingsSummary() {
+    if (!panelEl) return;
+    const settingsSummary = panelEl.querySelector("[data-t3cm-settings-summary]");
+    if (settingsSummary) setTextIfChanged(settingsSummary, settingsSummaryText());
+  }
+
+  function settingsSummaryText() {
+    let subagents = 0;
+    if (config.subagents && typeof config.subagents === "object") {
+      for (const list of Object.values(config.subagents)) {
+        if (Array.isArray(list)) subagents += list.length;
+      }
+    }
+    return L("settingsSummary", {
+      modes: activeModeIds().length,
+      custom: config.customModes.length,
+      subagents,
+      prompts: Object.keys(config.prompts || {}).length,
+      limits: Object.keys(config.stepLimits || {}).length,
+    });
   }
 
   function readFileAsText(file) {
@@ -4327,19 +4362,24 @@
   }
 
   function downloadConfigFile() {
+    let url = null;
+    let link = null;
     try {
       if (
         typeof Blob === "undefined" ||
         typeof URL === "undefined" ||
-        typeof URL.createObjectURL !== "function"
+        typeof URL.createObjectURL !== "function" ||
+        typeof document === "undefined" ||
+        typeof document.createElement !== "function" ||
+        !document.body
       ) {
         return false;
       }
       const blob = new Blob([exportConfig()], { type: "application/json" });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
+      url = URL.createObjectURL(blob);
+      link = document.createElement("a");
       link.href = url;
-      link.download = "t3code-coding-modes-config.json";
+      link.download = "t3code-coding-modes-settings.json";
       link.rel = "noopener";
       link.style.display = "none";
       document.body.appendChild(link);
@@ -4352,6 +4392,16 @@
       }, 1000);
       return true;
     } catch {
+      if (url) {
+        try {
+          URL.revokeObjectURL(url);
+        } catch {}
+      }
+      if (link) {
+        try {
+          link.remove();
+        } catch {}
+      }
       return false;
     }
   }
@@ -4956,60 +5006,7 @@
     body.appendChild(accessSection.section);
 
     // Prompt section
-    const promptExportBtn = h(
-      "button",
-      {
-        type: "button",
-        class: "t3cm-small-btn",
-        "data-t3cm-bridge-export": "true",
-        title: L("bridgeExportTitle"),
-      },
-      L("bridgeExportConfig"),
-    );
-    promptExportBtn.addEventListener("click", () => {
-      downloadConfigFile();
-    });
-    const promptImportInput = h("input", {
-      type: "file",
-      accept: "application/json,.json",
-      "data-t3cm-import-input": "true",
-      hidden: true,
-    });
-    promptImportInput.addEventListener("change", async () => {
-      const file = promptImportInput.files && promptImportInput.files[0];
-      if (!file) return;
-      try {
-        const text = await readFileAsText(file);
-        const result = importConfig(text);
-        bridgeImportMessage = result.ok
-          ? { kind: "ok", text: L("bridgeImportOk") }
-          : { kind: "error", text: L("bridgeImportError", { error: result.error || "" }) };
-        if (typeof promptImportInput.value === "string") promptImportInput.value = "";
-        refreshUi();
-      } catch (error) {
-        bridgeImportMessage = {
-          kind: "error",
-          text: L("bridgeImportError", { error: error && error.message ? error.message : String(error) }),
-        };
-        if (typeof promptImportInput.value === "string") promptImportInput.value = "";
-        refreshUi();
-      }
-    });
-    const promptImportBtn = h(
-      "button",
-      {
-        type: "button",
-        class: "t3cm-small-btn",
-        "data-t3cm-bridge-import": "true",
-        title: L("bridgeImportConfig"),
-      },
-      L("bridgeImportConfig"),
-    );
-    promptImportBtn.addEventListener("click", () => {
-      if (typeof promptImportInput.click === "function") promptImportInput.click();
-    });
-    const promptHeadActions = h("div", { class: "t3cm-section-actions" }, promptExportBtn, promptImportBtn);
-    const promptSection = createSection("prompt", L("sectionPrompt"), promptHeadActions);
+    const promptSection = createSection("prompt", L("sectionPrompt"));
     promptSelect = h("select", {
       class: "t3cm-select",
       "data-t3cm-prompt-for": "true",
@@ -5086,10 +5083,6 @@
     promptActions.appendChild(resetBtn);
     promptActions.appendChild(copyBtn);
     promptSection.body.appendChild(promptActions);
-    promptSection.body.appendChild(promptImportInput);
-    promptSection.body.appendChild(
-      h("div", { class: "t3cm-hint t3cm-import-status", "data-t3cm-import-status": "true", hidden: true }),
-    );
     const diffToggle = h(
       "button",
       {
@@ -5158,6 +5151,87 @@
       h("div", { class: "t3cm-hint", title: L("promptHint") }, L("promptHint")),
     );
     body.appendChild(promptSection.section);
+
+    // Settings section
+    const settingsSection = createSection("settings", L("sectionSettings"));
+    settingsSection.body.appendChild(
+      h("div", { class: "t3cm-hint t3cm-note", title: L("settingsHint") }, L("settingsHint")),
+    );
+    settingsSection.body.appendChild(
+      h(
+        "div",
+        { class: "t3cm-hint t3cm-settings-summary", "data-t3cm-settings-summary": "true" },
+        settingsSummaryText(),
+      ),
+    );
+    const settingsImportInput = h("input", {
+      type: "file",
+      accept: "application/json,.json",
+      "data-t3cm-settings-import-input": "true",
+      hidden: true,
+    });
+    settingsImportInput.addEventListener("change", async () => {
+      const file = settingsImportInput.files && settingsImportInput.files[0];
+      if (!file) return;
+      try {
+        const text = await readFileAsText(file);
+        const result = importConfig(text);
+        settingsImportMessage = result.ok
+          ? { kind: "ok", key: "importSettingsOk" }
+          : { kind: "error", key: "importSettingsError", params: { error: result.error || "" } };
+      } catch (error) {
+        settingsImportMessage = {
+          kind: "error",
+          key: "importSettingsError",
+          params: { error: error && error.message ? error.message : String(error) },
+        };
+      }
+      if (typeof settingsImportInput.value === "string") settingsImportInput.value = "";
+      refreshUi();
+    });
+    const settingsExportBtn = h(
+      "button",
+      {
+        type: "button",
+        class: "t3cm-btn t3cm-btn-primary",
+        "data-t3cm-settings-export": "true",
+        title: L("exportSettingsTitle"),
+      },
+      L("exportSettings"),
+    );
+    settingsExportBtn.addEventListener("click", () => {
+      if (downloadConfigFile()) {
+        settingsImportMessage = null;
+        refreshUi();
+        return;
+      }
+      settingsImportMessage = { kind: "error", key: "exportSettingsError" };
+      refreshUi();
+    });
+    const settingsImportBtn = h(
+      "button",
+      {
+        type: "button",
+        class: "t3cm-btn",
+        "data-t3cm-settings-import": "true",
+        title: L("importSettingsTitle"),
+      },
+      L("importSettings"),
+    );
+    settingsImportBtn.addEventListener("click", () => {
+      if (typeof settingsImportInput.click === "function") settingsImportInput.click();
+    });
+    settingsSection.body.appendChild(
+      h("div", { class: "t3cm-settings-actions" }, settingsExportBtn, settingsImportBtn, settingsImportInput),
+    );
+    const statusEl = h("div", {
+      class: "t3cm-hint t3cm-import-status t3cm-settings-status",
+      "data-t3cm-settings-status": "true",
+      role: "status",
+      "aria-live": "polite",
+    });
+    settingsSection.section.appendChild(statusEl);
+    body.appendChild(settingsSection.section);
 
     // Bridge & diagnostics section
     const diagnosticsSection = createSection("diagnostics", L("sectionDiagnostics"));
